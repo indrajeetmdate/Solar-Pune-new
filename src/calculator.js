@@ -457,9 +457,28 @@ function getPanelRate(panelType, pricing, inputPanelType = null) {
   return optionIsDcr ? pricing.panelDcrRatePerWp : pricing.panelNonDcrRatePerWp;
 }
 
-export function findInverterForCapacity(capacityKw, connectionPhase = "1-phase", priceTier = "price1") {
+export function findInverterForCapacity(capacityKw, connectionPhase = "1-phase", priceTier = "price1", inverterModelOverride = "") {
   const reqKw = Number(capacityKw) || 0;
   const tier = priceTier === "price2" ? "price2" : "price1";
+
+  const overrideKey = String(inverterModelOverride || "").trim();
+  if (overrideKey && overrideKey.toLowerCase() !== "auto") {
+    const exact = INVERTER_PRICE_CATALOG.find(
+      (it) => it.id === overrideKey || it.label.toLowerCase() === overrideKey.toLowerCase()
+    );
+    if (exact) {
+      return {
+        cost: exact[tier],
+        modelName: exact.label,
+        ratingKw: exact.capacityKw,
+        phase: exact.phase,
+        type: exact.type || "string",
+        quantity: 1,
+        priceTier: tier,
+        items: [{ ...exact, quantity: 1, cost: exact[tier] }],
+      };
+    }
+  }
 
   if (reqKw <= 0) {
     return {
@@ -479,7 +498,7 @@ export function findInverterForCapacity(capacityKw, connectionPhase = "1-phase",
   if (targetPhase === "1-phase") {
     const singleCatalog = INVERTER_PRICE_CATALOG
       .filter((it) => it.phase === "1-phase")
-      .sort((a, b) => a.capacityKw - b.capacityKw);
+      .sort((a, b) => a.capacityKw - b.capacityKw || (a.type === "micro" ? 1 : -1));
 
     const match = singleCatalog.find((it) => it.capacityKw >= reqKw) || singleCatalog[singleCatalog.length - 1];
     return {
@@ -632,7 +651,7 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
   // On-grid inverter capacity defaults to 1:1 match with recommended solar capacity (dcCapacityKw).
   // For hybrid/offgrid, apply DC:AC clipping ratio and minimum backup load requirements.
   const dcToAcRatio = 1.2;
-  const inverterCapacityKw =
+  let inverterCapacityKw =
     input.inverterOverride > 0
       ? input.inverterOverride
       : (systemType.startsWith("ongrid")
@@ -896,9 +915,13 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
     inverterSelection = findInverterForCapacity(
       inverterCapacityKw,
       input.connectionPhase,
-      pricing.inverterPriceTier || "price1"
+      pricing.inverterPriceTier || "price1",
+      input.inverterModelOverride
     );
     inverterCost = inverterSelection.cost;
+    if (input.inverterModelOverride && input.inverterModelOverride !== "auto" && inverterSelection.ratingKw > 0) {
+      inverterCapacityKw = inverterSelection.ratingKw;
+    }
   }
   let batteryCost = batteryCapacityWh * pricing.batteryRatePerWh;
   let backupInverterCost = 0;
@@ -939,10 +962,13 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
     ? pricing.safetyAndEarthingCost
     : (pricing.protectionCost !== undefined ? pricing.protectionCost : getProtectionCost(dcCapacityKw));
   const consultancyCost = dcCapacityWp * (pricing.consultancyRatePerW !== undefined ? pricing.consultancyRatePerW : 1);
+  const transportCost = pricing.transportCost !== undefined && pricing.transportCost !== null && !isNaN(pricing.transportCost)
+    ? Math.max(0, Number(pricing.transportCost))
+    : (DEFAULT_CONFIG.pricing.transportCost ?? 3000);
 
   const preTaxSubtotal =
     panelCost + structureCost + inverterCost + backupInverterCost + batteryCost +
-    safetyAndEarthingCost + wiringCost + cablingCost + installationCost + consultancyCost;
+    safetyAndEarthingCost + wiringCost + cablingCost + installationCost + consultancyCost + transportCost;
 
   // Contingency on pre-tax component subtotal
   const contingency = preTaxSubtotal * ((pricing.contingencyRate || 0) / 100);
@@ -1108,6 +1134,7 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
       cabling: round(cablingCost, 0),
       installation: round(installationCost, 0),
       consultancy: round(consultancyCost, 0),
+      transport: round(transportCost, 0),
       contingency: round(contingency, 0),
       preTaxSubtotal: round(preTaxSubtotal, 0),
       costBeforeMargin: round(costBeforeMargin, 0),

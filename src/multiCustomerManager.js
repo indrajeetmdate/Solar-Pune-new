@@ -373,8 +373,11 @@ export function calculateBuildingLedger({
 
   const installationCost = totalDcWatts * installationRate;
   const consultancyCost = totalDcWatts * consultancyRate;
+  const transportCost = pricing.transportCost !== undefined && pricing.transportCost !== null && !isNaN(pricing.transportCost)
+    ? Math.max(0, Number(pricing.transportCost))
+    : (DEFAULT_CONFIG.pricing.transportCost ?? 3000);
 
-  const preTaxSubtotal = panelCost + structureCost + inverterCost + installationCost + consultancyCost + safetyAndEarthingCostTotal + wiringCost + cablingCost;
+  const preTaxSubtotal = panelCost + structureCost + inverterCost + installationCost + consultancyCost + safetyAndEarthingCostTotal + wiringCost + cablingCost + transportCost;
   const contingency = preTaxSubtotal * ((pricing.contingencyRate || 0) / 100);
   const costBeforeMargin = preTaxSubtotal + contingency;
   const marginRatePct = pricing.marginRate !== undefined ? Number(pricing.marginRate) : (DEFAULT_CONFIG.pricing.marginRate || 25);
@@ -585,6 +588,7 @@ export function calculateBuildingLedger({
       cabling: Math.round(cablingCost),
       installation: Math.round(installationCost),
       consultancy: Math.round(consultancyCost),
+      transport: Math.round(transportCost),
       contingency: Math.round(contingency),
       preTaxSubtotal: Math.round(preTaxSubtotal),
       costBeforeMargin: Math.round(costBeforeMargin),

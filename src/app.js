@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG, TARIFF_PROFILES, PANEL_LABELS, STRUCTURE_LABELS, SYSTEM_LABELS, getPanelSpecificationText } from "./config.js";
+import { DEFAULT_CONFIG, TARIFF_PROFILES, PANEL_LABELS, STRUCTURE_LABELS, SYSTEM_LABELS, getPanelSpecificationText, INVERTER_PRICE_CATALOG, findPanelMakePreset } from "./config.js";
 import { calculateEstimate, calculateSolarFinancing, getPanelConfigurations, calculateSingleMeterSubsidy, distributeCapacityAcrossMeters, calculateLifetimeSavings, findInverterForCapacity } from "./calculator.js";
 import { buildLoanScheduleSummary } from "./loanEngine.js";
 import { parseMsebBillFile, parseMultipleMsebBillFiles } from "./billParser.js";
@@ -80,9 +80,9 @@ if (typeof window !== "undefined") {
 }
 
 const ASSUMPTION_IDS = [
-  "panelType", "structureType", "capacityOverride", "inverterOverride", "batteryOverride", "backupLoad", "backupHours",
+  "panelType", "structureType", "capacityOverride", "inverterOverride", "inverterModelOverride", "batteryOverride", "backupLoad", "backupHours",
   "panelDcrRate", "panelNonDcrRate", "batteryRate", "inverterPriceTier",
-  "hotDipStructureRate", "galvalumeStructureRate", "gpPurlinStructureRate", "wiringRate", "acCableRate", "dcRedCableRate", "dcBlackCableRate", "installationRate", "consultancyRate",
+  "hotDipStructureRate", "galvalumeStructureRate", "gpPurlinStructureRate", "wiringRate", "acCableRate", "dcRedCableRate", "dcBlackCableRate", "installationRate", "consultancyRate", "transportCost",
   "contingencyRate", "marginRate",
   "panelWp", "ratesPanelWp", "panelEfficiency",
   "dailyGeneration", "shadingLoss", "orientationLoss", "systemLoss", "degradationRate", "batteryDod", "inverterEfficiency", "selfConsumptionPct",
@@ -135,6 +135,7 @@ const ids = [
   "subsidyCategory",
   "capacityOverride",
   "inverterOverride",
+  "inverterModelOverride",
   "batteryOverride",
   "backupLoad",
   "backupHours",
@@ -156,6 +157,7 @@ const ids = [
   "dcCableLength",
   "installationRate",
   "consultancyRate",
+  "transportCost",
   "contingencyRate",
   "marginRate",
   "panelWp",
@@ -361,6 +363,7 @@ function readInput() {
     structureType: safeStr("structureType"),
     capacityOverride: numberValue("capacityOverride"),
     inverterOverride: numberValue("inverterOverride"),
+    inverterModelOverride: $("inverterModelOverride")?.value || "auto",
     billFixedCharges: state.billBreakdownManualOverride && $("billFixedCharges") && $("billFixedCharges").value !== "" ? numberValue("billFixedCharges") : null,
     billEnergyCharges: state.billBreakdownManualOverride && $("billEnergyCharges") && $("billEnergyCharges").value !== "" ? numberValue("billEnergyCharges") : null,
     billElectricityDuty: state.billBreakdownManualOverride && $("billElectricityDuty") && $("billElectricityDuty").value !== "" ? numberValue("billElectricityDuty") : null,
@@ -434,6 +437,7 @@ function readConfig() {
       dcBlackCableRatePerM: $("dcBlackCableRate") && $("dcBlackCableRate").value !== "" ? numberValue("dcBlackCableRate") : DEFAULT_CONFIG.pricing.dcBlackCableRatePerM,
       installationRatePerW: $("installationRate") && $("installationRate").value !== "" ? numberValue("installationRate") : DEFAULT_CONFIG.pricing.installationRatePerW,
       consultancyRatePerW: $("consultancyRate") && $("consultancyRate").value !== "" ? numberValue("consultancyRate") : DEFAULT_CONFIG.pricing.consultancyRatePerW,
+      transportCost: $("transportCost") && $("transportCost").value !== "" ? Math.max(0, numberValue("transportCost")) : DEFAULT_CONFIG.pricing.transportCost,
       contingencyRate: $("contingencyRate") && $("contingencyRate").value !== "" ? numberValue("contingencyRate") : 0,
       marginRate: $("marginRate") && $("marginRate").value !== "" ? numberValue("marginRate") : 25,
       inverterPriceTier: $("inverterPriceTier") ? $("inverterPriceTier").value : (DEFAULT_CONFIG.pricing.inverterPriceTier || "price1"),
@@ -760,6 +764,7 @@ function renderBreakup(option, input, customerView, config) {
       : `Protection switchgear only`;
     calcDetails['installation'] = `${pricing.installationRatePerW || 0} Rs/W × ${displayDcWp.toLocaleString('en-IN')} W`;
     calcDetails['consultancy'] = `${pricing.consultancyRatePerW || 0} Rs/W × ${displayDcWp.toLocaleString('en-IN')} W`;
+    calcDetails['transport'] = `Site delivery, loading & logistics (default ₹3,000)`;
 
     // Compact cost table
     itemsHtml += `<table style="width: 100%; border-collapse: collapse; font-size: 13px;">`;
@@ -6953,7 +6958,40 @@ function attachEvents() {
     }
     render();
   });
-  $("panelMake")?.addEventListener("input", () => render());
+  const invSelectEl = $("inverterModelOverride");
+  if (invSelectEl && invSelectEl.options.length <= 3) {
+    const existingVals = new Set(Array.from(invSelectEl.options).map((o) => o.value));
+    INVERTER_PRICE_CATALOG.forEach((inv) => {
+      const val = inv.id || inv.label;
+      if (existingVals.has(val)) return;
+      const opt = document.createElement("option");
+      opt.value = val;
+      opt.textContent = `${inv.label} (${inv.phase}, ₹${inv.price1.toLocaleString("en-IN")})`;
+      invSelectEl.appendChild(opt);
+    });
+  }
+
+  const applyPanelMakeDefaults = (rawMake) => {
+    const preset = findPanelMakePreset(rawMake);
+    if (!preset) return;
+    if ($("panelRate")) {
+      $("panelRate").value = preset.ratePerWp;
+      const pType = $("panelType")?.value || "dcr";
+      const isDcr = pType.startsWith("dcr") || pType === "mono_dcr" || pType === "topcon_dcr";
+      if (isDcr && $("panelDcrRate")) $("panelDcrRate").value = preset.ratePerWp;
+      if (!isDcr && $("panelNonDcrRate")) $("panelNonDcrRate").value = preset.ratePerWp;
+    }
+    if ($("panelWp")) $("panelWp").value = preset.defaultWp;
+    if ($("ratesPanelWp")) $("ratesPanelWp").value = preset.defaultWp;
+  };
+  $("panelMake")?.addEventListener("input", (e) => {
+    applyPanelMakeDefaults(e.target.value);
+    render();
+  });
+  $("panelMake")?.addEventListener("change", (e) => {
+    applyPanelMakeDefaults(e.target.value);
+    render();
+  });
   $("panelRate")?.addEventListener("input", (e) => {
     const val = e.target.value;
     const pType = $("panelType")?.value || "dcr";
@@ -8450,12 +8488,17 @@ function applyBreakupConfig(estimate, input, config = readConfig()) {
     const cablingVal = (isBuildingMode && bSum?.costBreakup) ? (bSum.costBreakup.cabling || 0) : (option.costBreakup.cabling || 0);
     const cablingLabel = `AC & DC Solar Cabling (${cablingAcLen}m AC, ${cablingDcLen}m DC)`;
 
+    const transportVal = (isBuildingMode && bSum?.costBreakup && bSum.costBreakup.transport !== undefined)
+      ? bSum.costBreakup.transport
+      : (option.costBreakup.transport !== undefined ? option.costBreakup.transport : 3000);
+
     defaultItems.push(
       { id: 'safetyAndEarthing', label: 'Safety and earthing', value: (isBuildingMode && bSum?.costBreakup) ? bSum.costBreakup.safetyAndEarthing : option.costBreakup.safetyAndEarthing },
       { id: 'wiringExcludingCable', label: 'Wiring excluding cable cost', value: (isBuildingMode && bSum?.costBreakup) ? bSum.costBreakup.wiringExcludingCable : option.costBreakup.wiringExcludingCable },
       ...(hasCabling ? [{ id: 'cabling', label: cablingLabel, value: cablingVal }] : []),
       { id: 'installation', label: 'Installation & Commissioning', value: (isBuildingMode && bSum?.costBreakup) ? bSum.costBreakup.installation : option.costBreakup.installation },
-      { id: 'consultancy', label: 'Consultancy', value: (isBuildingMode && bSum?.costBreakup) ? bSum.costBreakup.consultancy : option.costBreakup.consultancy }
+      { id: 'consultancy', label: 'Consultancy', value: (isBuildingMode && bSum?.costBreakup) ? bSum.costBreakup.consultancy : option.costBreakup.consultancy },
+      { id: 'transport', label: 'Transport Cost', value: transportVal }
     );
 
     // If config doesn't exist for this sysType, seed it
@@ -8509,6 +8552,18 @@ function applyBreakupConfig(estimate, input, config = readConfig()) {
         state.breakupConfig[sysType][cabIdx].label = cablingLabel;
       } else if (!hasCabling && cabIdx !== -1) {
         state.breakupConfig[sysType].splice(cabIdx, 1);
+      }
+
+      // Ensure Transport Cost item is present in existing breakupConfig
+      if (!state.breakupConfig[sysType].some(x => x.id === 'transport')) {
+        state.breakupConfig[sysType].push({
+          id: 'transport',
+          label: 'Transport Cost',
+          isHeader: false,
+          isHidden: false,
+          isOverride: false,
+          overrideValue: transportVal,
+        });
       }
     }
 
@@ -8656,6 +8711,7 @@ function buildProposalSnapshot() {
     dcBlackCableRate: numberValue("dcBlackCableRate"),
     installationRate: numberValue("installationRate"),
     consultancyRate: numberValue("consultancyRate"),
+    transportCost: numberValue("transportCost"),
     contingencyRate: numberValue("contingencyRate"),
     marginRate: numberValue("marginRate"),
     panelWp: numberValue("panelWp"),
@@ -8704,6 +8760,7 @@ function buildProposalSnapshot() {
     billBreakdownManualOverride: Boolean(state.billBreakdownManualOverride),
     capacityOverride: numberValue("capacityOverride"),
     inverterOverride: numberValue("inverterOverride"),
+    inverterModelOverride: $("inverterModelOverride")?.value || "auto",
     batteryOverride: numberValue("batteryOverride"),
     backupLoad: numberValue("backupLoad"),
     backupHours: numberValue("backupHours"),
@@ -9579,6 +9636,7 @@ window.loadProposalState = function(data) {
       if ($("dcBlackCableRate") && p.dcBlackCableRatePerM !== undefined) $("dcBlackCableRate").value = p.dcBlackCableRatePerM;
       if ($("installationRate") && p.installationRatePerW !== undefined) $("installationRate").value = p.installationRatePerW;
       if ($("consultancyRate") && p.consultancyRatePerW !== undefined) $("consultancyRate").value = p.consultancyRatePerW;
+      if ($("transportCost") && p.transportCost !== undefined) $("transportCost").value = p.transportCost;
       if ($("contingencyRate") && p.contingencyRate !== undefined) $("contingencyRate").value = p.contingencyRate;
       if ($("marginRate") && p.marginRate !== undefined) $("marginRate").value = p.marginRate;
       if ($("inverterPriceTier") && p.inverterPriceTier !== undefined) $("inverterPriceTier").value = p.inverterPriceTier;

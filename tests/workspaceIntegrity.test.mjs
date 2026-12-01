@@ -1276,4 +1276,47 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Optional AC & DC Cabling Ticker, Editable Rates & PDF Reflection verified successfully!");
 }
 
+// =========================================================================
+// TEST 11: Panel Make Presets, Transport Cost (₹3,000) & Feston Micro Inverters UI
+// =========================================================================
+{
+  console.log("\nTesting Panel Make Presets, Transport Cost & Feston Micro Inverters UI...");
+  const panelMakeInput = document.getElementById("panelMake");
+  const panelRateInput = document.getElementById("panelRate");
+  const panelWpInput = document.getElementById("panelWp");
+  const transportInput = document.getElementById("transportCost");
+  const invModelSelect = document.getElementById("inverterModelOverride");
+
+  assert.ok(transportInput, "Transport Cost input must exist in Pricing & Settings");
+  assert.equal(transportInput.value, "3000", "Default Transport Cost must be 3000");
+
+  assert.ok(invModelSelect, "Inverter option/model select must exist");
+  const invOptVals = Array.from(invModelSelect.options).map((o) => o.value);
+  assert.ok(invOptVals.includes("feston_micro_1kw"), "FESTON MICRO 1 KW 1 PHASE option must exist");
+  assert.ok(invOptVals.includes("feston_micro_2_2kw"), "FESTON 2.2 KW 1 PHASE MICRO INVERTER option must exist");
+
+  // Select Adani panel make -> rate 25.5, default 630 Wp
+  panelMakeInput.value = "Adani";
+  panelMakeInput.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(panelRateInput.value, "25.5", "Adani must set panel rate to 25.5");
+  assert.equal(panelWpInput.value, "630", "Adani must set default panel Wp to 630");
+
+  // Select Waaree -> 24.7, 615 Wp
+  panelMakeInput.value = "Waaree";
+  panelMakeInput.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(panelRateInput.value, "24.7", "Waaree must set panel rate to 24.7");
+  assert.equal(panelWpInput.value, "615", "Waaree must set default panel Wp to 615");
+
+  // Select Feston 2.2 kW Micro Inverter
+  invModelSelect.value = "feston_micro_2_2kw";
+  invModelSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.ok(document.getElementById("costBreakup").innerHTML.includes("Transport Cost"), "Cost breakup must include Transport Cost");
+
+  // Restore defaults
+  invModelSelect.value = "auto";
+  invModelSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+
+  console.log("✓ Panel Make Presets, Transport Cost & Feston Micro Inverters UI verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

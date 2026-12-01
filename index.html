@@ -239,12 +239,16 @@
                 <span>Panel make *</span>
                 <input id="panelMake" type="text" list="panelMakeOptions" placeholder="e.g. Tata Power Solar" value="Tata Power Solar">
                 <datalist id="panelMakeOptions">
+                  <option value="Adani">Adani (₹25.5/Wp | 630 Wp)</option>
+                  <option value="Waaree">Waaree (₹24.7/Wp | 615 Wp)</option>
+                  <option value="Premier">Premier (₹24.5/Wp | 620 Wp)</option>
+                  <option value="Usha">Usha (₹24.25/Wp | 585 Wp)</option>
+                  <option value="Sova">Sova (₹22/Wp | 590 Wp)</option>
+                  <option value="UTL">UTL (₹23/Wp | 600 Wp)</option>
+                  <option value="Gautam">Gautam (₹23/Wp | 600 Wp)</option>
                   <option value="Tata Power Solar">
-                  <option value="Adani Solar">
-                  <option value="Waaree Energies">
                   <option value="Vikram Solar">
                   <option value="Goldi Solar">
-                  <option value="Premier Energies">
                   <option value="RenewSys">
                   <option value="Rayzon Solar">
                   <option value="Canadian Solar">
@@ -332,6 +336,14 @@
               <label class="field compact">
                 <span>Inverter capacity (kW)</span>
                 <input id="inverterOverride" type="number" min="0" step="0.1" placeholder="Auto">
+              </label>
+              <label class="field compact" style="grid-column: 1 / -1;">
+                <span>Inverter option / model</span>
+                <select id="inverterModelOverride">
+                  <option value="auto" selected>Auto (Based on Capacity &amp; Phase)</option>
+                  <option value="feston_micro_1kw">FESTON MICRO 1 KW 1 PHASE (₹8,500)</option>
+                  <option value="feston_micro_2_2kw">FESTON 2.2 KW 1 PHASE MICRO INVERTER (₹14,200)</option>
+                </select>
               </label>
             </div>
 
@@ -575,6 +587,10 @@
               <label class="field">
                 <span>Consultancy (Rs/W)</span>
                 <input id="consultancyRate" type="number" min="0" step="0.1" value="1">
+              </label>
+              <label class="field">
+                <span>Transport Cost (Rs)</span>
+                <input id="transportCost" type="number" min="0" step="100" value="3000">
               </label>
               <label class="field">
                 <span>Contingency (%)</span>

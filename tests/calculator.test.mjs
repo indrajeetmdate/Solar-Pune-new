@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { DEFAULT_CONFIG } from "../src/config.js";
+import { DEFAULT_CONFIG, findPanelMakePreset } from "../src/config.js";
 import {
   calculateBill,
   calculateEstimate,
@@ -702,10 +702,10 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
 // ─────────────────────────────────────────────────────────────────────────────
 {
   // 1. Catalog Integrity
-  assert.equal(INVERTER_PRICE_CATALOG.length, 27, "Catalog must contain exactly 27 inverter specifications");
+  assert.equal(INVERTER_PRICE_CATALOG.length, 29, "Catalog must contain 29 inverter specifications (including 2 Feston micro inverters)");
   const singlePhaseItems = INVERTER_PRICE_CATALOG.filter(it => it.phase === "1-phase");
   const threePhaseItems = INVERTER_PRICE_CATALOG.filter(it => it.phase === "3-phase");
-  assert.equal(singlePhaseItems.length, 7, "Catalog must have 7 single-phase models (2.2 kW to 5.0 kW)");
+  assert.equal(singlePhaseItems.length, 9, "Catalog must have 9 single-phase models (7 string + 2 Feston micro inverters)");
   assert.equal(threePhaseItems.length, 20, "Catalog must have 20 three-phase models (5.0 kW to 136.0 kW)");
 
   // 2. Single-Phase Lookup & Sizing
@@ -842,6 +842,53 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   assert.ok(!cabScopeItems.some(it => /wiring\s*excluding\s*cable/i.test(it)), "PDF Scope of Work must not say excluding cable when cabling is included");
 
   console.log("✓ Optional AC & DC Solar Cabling pricing & scope tests verified!");
+}
+
+// Panel Make Presets, Default Transport Cost (3000 Rs) & Feston Micro Inverters Tests
+{
+  // 1. Panel Make & Rates & Default Wp presets
+  const expectedMakes = [
+    ["Adani", 25.5, 630],
+    ["Waaree", 24.7, 615],
+    ["Premier", 24.5, 620],
+    ["Usha", 24.25, 585],
+    ["Sova", 22, 590],
+    ["UTL", 23, 600],
+    ["Gautam", 23, 600],
+  ];
+  for (const [name, rate, wp] of expectedMakes) {
+    const preset = findPanelMakePreset(name);
+    assert.ok(preset, `Panel make preset '${name}' must exist`);
+    assert.equal(preset.ratePerWp, rate, `${name} rate must be ₹${rate}/Wp`);
+    assert.equal(preset.defaultWp, wp, `${name} default Wp must be ${wp} Wp`);
+  }
+
+  // 2. Transport Cost default = 3000 Rs
+  const estTransport = calculateEstimate(makeInput(), DEFAULT_CONFIG);
+  assert.equal(estTransport.recommended.costBreakup.transport, 3000, "Default transport cost must be ₹3,000");
+
+  const customTransportEst = calculateEstimate(makeInput(), {
+    ...DEFAULT_CONFIG,
+    pricing: { ...DEFAULT_CONFIG.pricing, transportCost: 4500 },
+  });
+  assert.equal(customTransportEst.recommended.costBreakup.transport, 4500, "Custom transport cost must be applied");
+
+  // 3. Feston Micro Inverters (1 kW = 8,500 Rs, 2.2 kW = 14,200 Rs)
+  const feston1 = findInverterForCapacity(1.0, "1-phase", "price1", "feston_micro_1kw");
+  assert.equal(feston1.modelName, "FESTON MICRO 1 KW 1 PHASE");
+  assert.equal(feston1.cost, 8500);
+  assert.equal(feston1.ratingKw, 1.0);
+
+  const feston22 = findInverterForCapacity(4.4, "1-phase", "price1", "feston_micro_2_2kw");
+  assert.equal(feston22.modelName, "FESTON 2.2 KW 1 PHASE MICRO INVERTER");
+  assert.equal(feston22.cost, 14200);
+  assert.equal(feston22.ratingKw, 2.2);
+
+  const estFeston = calculateEstimate(makeInput({ inverterModelOverride: "feston_micro_2_2kw" }), DEFAULT_CONFIG);
+  assert.equal(estFeston.recommended.inverterModel, "FESTON 2.2 KW 1 PHASE MICRO INVERTER");
+  assert.equal(estFeston.recommended.costBreakup.inverter, 14200);
+
+  console.log("✓ Panel Make Presets, Transport Cost (₹3,000) & Feston Micro Inverters verified!");
 }
 
 console.log("calculator tests passed");

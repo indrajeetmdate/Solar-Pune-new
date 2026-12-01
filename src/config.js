@@ -168,11 +168,34 @@ export const TARIFF_PROFILES = {
   },
 };
 
+// ─── Panel Make & Rate / Default Wp Catalog ────────────────────────────────────
+export const PANEL_MAKE_CATALOG = [
+  { id: "adani",   name: "Adani",   aliases: ["adani", "adani solar"],         ratePerWp: 25.5,  defaultWp: 630 },
+  { id: "waaree",  name: "Waaree",  aliases: ["waaree", "waaree energies"],    ratePerWp: 24.7,  defaultWp: 615 },
+  { id: "premier", name: "Premier", aliases: ["premier", "premier energies"],  ratePerWp: 24.5,  defaultWp: 620 },
+  { id: "usha",    name: "Usha",    aliases: ["usha", "usha solar"],           ratePerWp: 24.25, defaultWp: 585 },
+  { id: "sova",    name: "Sova",    aliases: ["sova", "sova solar"],           ratePerWp: 22,    defaultWp: 590 },
+  { id: "utl",     name: "UTL",     aliases: ["utl", "utl solar"],             ratePerWp: 23,    defaultWp: 600 },
+  { id: "gautam",  name: "Gautam",  aliases: ["gautam", "gautam solar"],       ratePerWp: 23,    defaultWp: 600 },
+];
+
+export function findPanelMakePreset(makeName = "") {
+  const norm = String(makeName || "").trim().toLowerCase();
+  if (!norm) return null;
+  return PANEL_MAKE_CATALOG.find(
+    (p) => p.name.toLowerCase() === norm || p.aliases.includes(norm)
+  ) || null;
+}
+
 // ─── Discrete Inverter Pricing Catalog ────────────────────────────────────────
-// Standard discrete string inverter price list by capacity & connection phase.
+// Standard discrete string & micro inverter price list by capacity & connection phase.
 // price1: Standard List Price, price2: Cash / Discounted Price.
 export const INVERTER_PRICE_CATALOG = [
-  // Single Phase (1-Phase)
+  // Single Phase (1-Phase) - Micro Inverters
+  { id: "feston_micro_1kw",   capacityKw: 1.0, phase: "1-phase", type: "micro", label: "FESTON MICRO 1 KW 1 PHASE",             price1: 8500,  price2: 8500 },
+  { id: "feston_micro_2_2kw", capacityKw: 2.2, phase: "1-phase", type: "micro", label: "FESTON 2.2 KW 1 PHASE MICRO INVERTER", price1: 14200, price2: 14200 },
+
+  // Single Phase (1-Phase) - String Inverters
   { capacityKw: 2.2, phase: "1-phase", label: "2.2Kw Single Phase", price1: 14429, price2: 13944 },
   { capacityKw: 2.7, phase: "1-phase", label: "2.7Kw Single Phase", price1: 14573, price2: 14083 },
   { capacityKw: 3.0, phase: "1-phase", label: "3kw Single Phase",   price1: 14862, price2: 14362 },
@@ -224,6 +247,7 @@ export const DEFAULT_CONFIG = {
     dcBlackCableRatePerM: 59,  // 4 sq mm DC Cable Black (Rs/m)
     installationRatePerW: 2.5,
     consultancyRatePerW: 1,
+    transportCost: 3000,       // Default Rs 3,000 transport cost
     contingencyRate: 0,
     marginRate: 25, // Default 25% margin on pre-tax component costs & contingency
   },
