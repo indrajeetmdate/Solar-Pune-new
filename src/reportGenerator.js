@@ -562,9 +562,40 @@ export async function generateBuildingProposalPDF({
       },
       margin: { left: margin, right: margin }
     });
-    yPos = (doc.lastAutoTable?.finalY || yPos + 35) + 8;
+    yPos = (doc.lastAutoTable?.finalY || yPos + 35) + 6;
   } else {
     yPos += 45;
+  }
+
+  // Panel Brand Category Cost Options (A / B / C - Total System Cost only)
+  if (Array.isArray(summary.panelTierOptions) && summary.panelTierOptions.length > 0 && doc.autoTable) {
+    doc.setTextColor(COLORS.primary);
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "bold");
+    doc.text("Panel Brand Category Options (Total System Cost)", margin, yPos);
+    yPos += 4;
+    const tierBody = summary.panelTierOptions.map((t) => [
+      `${t.label}${t.isDefault ? " (Proposed)" : ""}`,
+      t.brands,
+      formatCurrency(t.totalPreSubsidy),
+      formatCurrency(t.netCost),
+    ]);
+    doc.autoTable({
+      startY: yPos,
+      head: [["Category", "Panel Brands", "Total System Cost (Inc. GST)", "Net Investment"]],
+      body: tierBody,
+      theme: "grid",
+      headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold", fontSize: 7.5 },
+      styles: { fontSize: 7.5, cellPadding: 2, textColor: [51, 65, 85] },
+      columnStyles: {
+        0: { cellWidth: 36, fontStyle: "bold" },
+        1: { cellWidth: 64 },
+        2: { cellWidth: 42, halign: "right", fontStyle: "bold" },
+        3: { cellWidth: 38, halign: "right" },
+      },
+      margin: { left: margin, right: margin },
+    });
+    yPos = (doc.lastAutoTable?.finalY || yPos + 20) + 6;
   }
 
   // Shared Technical Architecture Box
@@ -2045,6 +2076,37 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       yPos += 3.8;
     });
     yPos += 2;
+
+    // Panel Brand Category Options (A / B / C - Total System Cost only, no per-Wp rates)
+    if (Array.isArray(option.panelTierOptions) && option.panelTierOptions.length > 0 && doc.autoTable) {
+      const showNetCol = !hideSubsidy && (option.subsidy || 0) > 0;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.setTextColor(COLORS.black);
+      doc.text("Panel Brand Category Options (Total System Cost):", margin, yPos + 1.5);
+      yPos += 3.5;
+      const tierHead = showNetCol
+        ? [["Category", "Panel Brands", "Total System Cost (Inc. GST)", "Net Payable Cost"]]
+        : [["Category", "Panel Brands", "Total System Cost (Inc. GST)"]];
+      const tierRows = option.panelTierOptions.map((t) => {
+        const base = [`${t.label}${t.isDefault ? " (Proposed)" : ""}`, t.brands, formatCurrency(t.totalPreSubsidy)];
+        if (showNetCol) base.push(formatCurrency(t.netCost));
+        return base;
+      });
+      doc.autoTable({
+        startY: yPos,
+        head: tierHead,
+        body: tierRows,
+        theme: "grid",
+        headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold", fontSize: 7.2 },
+        styles: { fontSize: 7.2, cellPadding: 1.6, textColor: [51, 65, 85] },
+        columnStyles: showNetCol
+          ? { 0: { cellWidth: 36, fontStyle: "bold" }, 1: { cellWidth: 66 }, 2: { cellWidth: 42, halign: "right", fontStyle: "bold" }, 3: { cellWidth: 36, halign: "right" } }
+          : { 0: { cellWidth: 40, fontStyle: "bold" }, 1: { cellWidth: 85 }, 2: { cellWidth: 55, halign: "right", fontStyle: "bold" } },
+        margin: { left: margin, right: margin },
+      });
+      yPos = doc.lastAutoTable.finalY + 3;
+    }
   } else {
     doc.addPage();
     yPos = 30;

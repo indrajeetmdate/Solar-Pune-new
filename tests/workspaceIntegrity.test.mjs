@@ -1066,7 +1066,7 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   assert.equal(Number(pRateEl.value), 15, "Switching panelType to nonDcr must sync quick panelRate to 15");
   pTypeEl.value = "dcr";
   pTypeEl.dispatchEvent(new window.Event("change"));
-  assert.equal(Number(pRateEl.value), 25, "Switching panelType back to dcr must sync quick panelRate to 25");
+  assert.equal(Number(pRateEl.value), 25.5, "Switching panelType back to dcr must sync quick panelRate to 25.5");
 }
 
 // 16. Regression Test: Multi-Meter Separate Inverters Visible in Financials & Savings
@@ -1317,6 +1317,41 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   invModelSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
 
   console.log("✓ Panel Make Presets, Transport Cost & Feston Micro Inverters UI verified successfully!");
+}
+
+// =========================================================================
+// TEST 12: Panel Brand Cost Categories (A, B, C) in Pricing, Financials & PDF (No per-Wp rates in Proposal)
+// =========================================================================
+{
+  console.log("\nTesting Panel Brand Cost Categories (A, B, C) in Pricing, Financials & PDF...");
+  const tierBDcrInput = document.getElementById("tierBDcrRate");
+  const tierBNonDcrInput = document.getElementById("tierBNonDcrRate");
+  const tierCDcrInput = document.getElementById("tierCDcrRate");
+  const tierCNonDcrInput = document.getElementById("tierCNonDcrRate");
+  assert.ok(tierBDcrInput && tierBNonDcrInput && tierCDcrInput && tierCNonDcrInput, "Tier B & C rate inputs must exist in Pricing & Settings");
+  assert.equal(tierBDcrInput.value, "23");
+  assert.equal(tierBNonDcrInput.value, "14");
+  assert.equal(tierCDcrInput.value, "22");
+  assert.equal(tierCNonDcrInput.value, "13.5");
+
+  const tierListEl = document.getElementById("panelTierOptionsList");
+  assert.ok(tierListEl, "Panel tier options list must exist in Financials & Savings");
+  const finHtml = tierListEl.innerHTML;
+  assert.ok(finHtml.includes("Category A") && finHtml.includes("Category B") && finHtml.includes("Category C"), "Financials must display Categories A, B, C");
+  assert.ok(finHtml.includes("Adani") && finHtml.includes("UTL") && finHtml.includes("Sova"), "Financials must list brand options");
+  assert.ok(!finHtml.includes("/Wp"), "Financials tier cards must NOT show per-Wp rates");
+
+  // Verify PDF Sample View shows Categories A, B, C Total System Cost without per-Wp rates
+  const sampleBtn = document.getElementById("openSampleViewBtn");
+  sampleBtn.click();
+  const modalBody = document.getElementById("pdfSampleViewPages");
+  assert.ok(modalBody.innerHTML.includes("Panel Brand Category Options"), "PDF Sample View must include Panel Brand Category Options table");
+  assert.ok(modalBody.innerHTML.includes("Category A") && modalBody.innerHTML.includes("Category B") && modalBody.innerHTML.includes("Category C"));
+  assert.ok(!modalBody.innerHTML.includes("25.5/Wp") && !modalBody.innerHTML.includes("23/Wp") && !modalBody.innerHTML.includes("22/Wp"), "Proposal PDF must NOT show per-Wp rates");
+  const sampleModalEl = document.getElementById("pdfSampleViewModal");
+  if (sampleModalEl) sampleModalEl.style.display = "none";
+
+  console.log("✓ Panel Brand Cost Categories (A, B, C) verified successfully!");
 }
 
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

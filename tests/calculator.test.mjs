@@ -392,7 +392,7 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
 // ─────────────────────────────────────────────────────────────────────────────
 {
   // 1. Verify default pricing values match requirements
-  assert.equal(DEFAULT_CONFIG.pricing.panelDcrRatePerWp, 25, "Default DCR rate should be ₹25/Wp");
+  assert.equal(DEFAULT_CONFIG.pricing.panelDcrRatePerWp, 25.5, "Default Tier A DCR rate should be ₹25.5/Wp");
   assert.equal(DEFAULT_CONFIG.pricing.panelNonDcrRatePerWp, 15, "Default Non-DCR rate should be ₹15/Wp");
   assert.equal(DEFAULT_CONFIG.pricing.batteryRatePerWh, 17.5, "Default Battery rate should be ₹17.5/Wh");
   assert.equal(DEFAULT_CONFIG.pricing.structureRates.hotDip, 6, "Default Hot-dip structure rate should be ₹6/W");
@@ -889,6 +889,36 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   assert.equal(estFeston.recommended.costBreakup.inverter, 14200);
 
   console.log("✓ Panel Make Presets, Transport Cost (₹3,000) & Feston Micro Inverters verified!");
+}
+
+// Panel Brand Cost Categories (A, B, C) Tests
+{
+  const est = calculateEstimate(makeInput({ panelType: "dcr" }), DEFAULT_CONFIG);
+  const opt = est.recommended;
+  assert.ok(Array.isArray(opt.panelTierOptions) && opt.panelTierOptions.length === 3, "Must expose 3 panel cost categories A, B, C");
+  const [tierA, tierB, tierC] = opt.panelTierOptions;
+  assert.equal(tierA.tier, "A");
+  assert.equal(tierB.tier, "B");
+  assert.equal(tierC.tier, "C");
+  assert.equal(tierA.totalPreSubsidy, opt.totalPreSubsidy, "Total proposal cost must match Category A (25.5/15)");
+  assert.ok(tierA.totalPreSubsidy > tierB.totalPreSubsidy && tierB.totalPreSubsidy > tierC.totalPreSubsidy, "Tier A > Tier B > Tier C cost");
+
+  // Non-DCR check
+  const estNonDcr = calculateEstimate(makeInput({ panelType: "nonDcr" }), DEFAULT_CONFIG);
+  const optNonDcr = estNonDcr.recommended;
+  assert.equal(optNonDcr.panelTierOptions[0].totalPreSubsidy, optNonDcr.totalPreSubsidy, "Non-DCR total proposal cost must match Category A (15 Rs/Wp)");
+  assert.ok(optNonDcr.panelTierOptions[0].totalPreSubsidy > optNonDcr.panelTierOptions[1].totalPreSubsidy);
+  assert.ok(optNonDcr.panelTierOptions[1].totalPreSubsidy > optNonDcr.panelTierOptions[2].totalPreSubsidy);
+
+  // Custom editable Tier B & Tier C rates
+  const customTierEst = calculateEstimate(makeInput({ panelType: "dcr" }), {
+    ...DEFAULT_CONFIG,
+    pricing: { ...DEFAULT_CONFIG.pricing, tierBDcrRatePerWp: 24, tierCDcrRatePerWp: 21 },
+  });
+  assert.ok(customTierEst.recommended.panelTierOptions[1].totalPreSubsidy > tierB.totalPreSubsidy);
+  assert.ok(customTierEst.recommended.panelTierOptions[2].totalPreSubsidy < tierC.totalPreSubsidy);
+
+  console.log("✓ Panel Brand Cost Categories (A, B, C) verified!");
 }
 
 console.log("calculator tests passed");

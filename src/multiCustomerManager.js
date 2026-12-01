@@ -6,7 +6,7 @@
 
 import { DEFAULT_CONFIG } from "./config.js";
 import { calculateSolarFinancing } from "./loanEngine.js";
-import { findInverterForCapacity } from "./calculator.js";
+import { findInverterForCapacity, calculatePanelTierOptions } from "./calculator.js";
 
 // Distinct high-contrast color palette for up to 50 flats
 export const FLAT_COLOR_PALETTE = [
@@ -600,6 +600,16 @@ export function calculateBuildingLedger({
       baseCostInclGst: Math.round(taxableSubtotal),
       totalBuildingGrossCost,
     },
+    panelTierOptions: calculatePanelTierOptions({
+      dcCapacityWp: totalDcWatts,
+      otherPreTax: preTaxSubtotal - panelCost,
+      subsidy: effectiveTotalSubsidies,
+      contingencyRate: pricing.contingencyRate || 0,
+      marginRate: marginRatePct,
+      effectiveGstRate: 8.9,
+      isDcr,
+      pricing,
+    }),
   };
 
   const summary = {

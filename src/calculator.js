@@ -1,7 +1,55 @@
-import { DEFAULT_CONFIG, TARIFF_PROFILES, getPanelSpecificationText, INVERTER_PRICE_CATALOG } from "./config.js";
+import { DEFAULT_CONFIG, TARIFF_PROFILES, getPanelSpecificationText, INVERTER_PRICE_CATALOG, PANEL_COST_CATEGORIES } from "./config.js";
 import { calculateSolarFinancing } from "./loanEngine.js";
 
-export { INVERTER_PRICE_CATALOG };
+export { INVERTER_PRICE_CATALOG, PANEL_COST_CATEGORIES };
+
+export function calculatePanelTierOptions({
+  dcCapacityWp = 0,
+  otherPreTax = 0,
+  subsidy = 0,
+  contingencyRate = 0,
+  marginRate = 25,
+  effectiveGstRate = 8.9,
+  isDcr = true,
+  pricing = DEFAULT_CONFIG.pricing,
+} = {}) {
+  const rateForTier = (cat) => {
+    if (cat.tier === "A") {
+      return isDcr
+        ? (pricing?.panelDcrRatePerWp !== undefined && !isNaN(pricing.panelDcrRatePerWp) ? Number(pricing.panelDcrRatePerWp) : cat.defaultDcrRate)
+        : (pricing?.panelNonDcrRatePerWp !== undefined && !isNaN(pricing.panelNonDcrRatePerWp) ? Number(pricing.panelNonDcrRatePerWp) : cat.defaultNonDcrRate);
+    }
+    if (cat.tier === "B") {
+      return isDcr
+        ? (pricing?.tierBDcrRatePerWp !== undefined && !isNaN(pricing.tierBDcrRatePerWp) ? Number(pricing.tierBDcrRatePerWp) : cat.defaultDcrRate)
+        : (pricing?.tierBNonDcrRatePerWp !== undefined && !isNaN(pricing.tierBNonDcrRatePerWp) ? Number(pricing.tierBNonDcrRatePerWp) : cat.defaultNonDcrRate);
+    }
+    return isDcr
+      ? (pricing?.tierCDcrRatePerWp !== undefined && !isNaN(pricing.tierCDcrRatePerWp) ? Number(pricing.tierCDcrRatePerWp) : cat.defaultDcrRate)
+      : (pricing?.tierCNonDcrRatePerWp !== undefined && !isNaN(pricing.tierCNonDcrRatePerWp) ? Number(pricing.tierCNonDcrRatePerWp) : cat.defaultNonDcrRate);
+  };
+
+  return PANEL_COST_CATEGORIES.map((cat) => {
+    const tierRate = rateForTier(cat);
+    const panelsCost = dcCapacityWp * tierRate;
+    const preTax = otherPreTax + panelsCost;
+    const contingency = preTax * ((Number(contingencyRate) || 0) / 100);
+    const costBeforeMargin = Math.round(preTax + contingency);
+    const margin = Math.round(costBeforeMargin * ((Number(marginRate) || 0) / 100));
+    const taxable = costBeforeMargin + margin;
+    const gst = Math.round(taxable * ((Number(effectiveGstRate) || 8.9) / 100));
+    const totalPreSubsidy = taxable + gst;
+    const netCost = Math.max(totalPreSubsidy - (Number(subsidy) || 0), 0);
+    return {
+      tier: cat.tier,
+      label: cat.label,
+      brands: cat.brands,
+      isDefault: cat.tier === "A",
+      totalPreSubsidy,
+      netCost,
+    };
+  });
+}
 
 const round = (value, decimals = 2) => {
   const factor = 10 ** decimals;
@@ -1145,6 +1193,16 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
       effectiveGstRate: round(effectiveGstRate, 1),
       baseCostInclGst: round(taxableAmount, 0),
     },
+    panelTierOptions: calculatePanelTierOptions({
+      dcCapacityWp,
+      otherPreTax: preTaxSubtotal - panelCost,
+      subsidy,
+      contingencyRate: pricing.contingencyRate || 0,
+      marginRate,
+      effectiveGstRate,
+      isDcr: panelType !== "nonDcr" && panelType !== "mono_bifacial" && panelType !== "topcon_bifacial" && panelType !== "poly",
+      pricing,
+    }),
     financing: calculateSolarFinancing({
       netCost,
       totalPreSubsidy,

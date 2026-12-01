@@ -168,6 +168,30 @@ export const TARIFF_PROFILES = {
   },
 };
 
+export const PANEL_COST_CATEGORIES = [
+  {
+    tier: "A",
+    label: "Category A",
+    brands: "Adani / Waaree / Premier / Usha",
+    defaultDcrRate: 25.5,
+    defaultNonDcrRate: 15,
+  },
+  {
+    tier: "B",
+    label: "Category B",
+    brands: "UTL / Gautam",
+    defaultDcrRate: 23,
+    defaultNonDcrRate: 14,
+  },
+  {
+    tier: "C",
+    label: "Category C",
+    brands: "Sova",
+    defaultDcrRate: 22,
+    defaultNonDcrRate: 13.5,
+  },
+];
+
 // ─── Panel Make & Rate / Default Wp Catalog ────────────────────────────────────
 export const PANEL_MAKE_CATALOG = [
   { id: "adani",   name: "Adani",   aliases: ["adani", "adani solar"],         ratePerWp: 25.5,  defaultWp: 630 },
@@ -231,8 +255,12 @@ export const INVERTER_PRICE_CATALOG = [
 
 export const DEFAULT_CONFIG = {
   pricing: {
-    panelDcrRatePerWp: 25,
-    panelNonDcrRatePerWp: 15,
+    panelDcrRatePerWp: 25.5,    // Category A DCR (Adani / Waaree / Premier / Usha)
+    panelNonDcrRatePerWp: 15,   // Category A Non-DCR
+    tierBDcrRatePerWp: 23,      // Category B DCR (UTL / Gautam)
+    tierBNonDcrRatePerWp: 14,   // Category B Non-DCR
+    tierCDcrRatePerWp: 22,      // Category C DCR (Sova)
+    tierCNonDcrRatePerWp: 13.5, // Category C Non-DCR
     inverterPriceTier: "price1", // 'price1' (Standard / List Price) or 'price2' (Cash / Discounted Price)
     batteryRatePerWh: 17.5,
     structureRates: {

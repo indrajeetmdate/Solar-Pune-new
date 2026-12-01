@@ -194,6 +194,30 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           </tbody>
         </table>
 
+        ${Array.isArray(summary.panelTierOptions) && summary.panelTierOptions.length > 0 ? `
+        <div style="margin-bottom: 3mm;">
+          <div style="font-size: 8.2pt; font-weight: 700; color: #0f172a; margin-bottom: 1.5mm;">Panel Brand Category Options (Total System Cost)</div>
+          <table class="pdf-table" style="margin-bottom: 0; width: 100% !important; min-width: 0 !important; font-size: 7.2pt;">
+            <thead>
+              <tr style="background: #f1f5f9;">
+                <th style="padding: 1.5mm 2mm;">Category</th>
+                <th style="padding: 1.5mm 2mm;">Panel Brands</th>
+                <th style="padding: 1.5mm 2mm; text-align: right;">Total System Cost (Inc. GST)</th>
+                <th style="padding: 1.5mm 2mm; text-align: right;">Net Investment</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${summary.panelTierOptions.map((t) => `
+              <tr style="${t.isDefault ? "background: #f0fdf4; font-weight: 700;" : ""}">
+                <td style="padding: 1.3mm 2mm;">${t.label}${t.isDefault ? " (Proposed)" : ""}</td>
+                <td style="padding: 1.3mm 2mm;">${t.brands}</td>
+                <td style="padding: 1.3mm 2mm; text-align: right; font-weight: 700;">${formatCurrency(t.totalPreSubsidy)}</td>
+                <td style="padding: 1.3mm 2mm; text-align: right;">${formatCurrency(t.netCost)}</td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>` : ""}
+
         <div class="pdf-card" style="background: #ffffff; border: 1px solid #e2e8f0; padding: 2.5mm 3.5mm;">
           <div style="font-size: 8.5pt; font-weight: 700; color: #63923e; margin-bottom: 2mm;">Shared Technical System Architecture</div>
           <table class="pdf-plain-table" style="width: 100%; font-size: 7.2pt; line-height: 1.4; border-collapse: collapse;">
@@ -1120,7 +1144,30 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         <div style="font-size: 6.8pt; font-style: italic; color: #64748b; line-height: 1.35; margin-bottom: 2.5mm;">
           <div>* GST: 70% goods @ 5% + 30% services @ 18% = 8.9% effective rate.</div>
           <div>* Quotation validity: 15 days. Full contract value is payable to Datlion Cnergy Pvt. Ltd. regardless of central subsidy disbursement.</div>
-        </div>` : ""}
+        </div>
+        ${Array.isArray(option.panelTierOptions) && option.panelTierOptions.length > 0 ? `
+        <div style="margin-bottom: 2.5mm;">
+          <div style="font-size: 7.8pt; font-weight: 700; color: #0f172a; margin-bottom: 1mm;">Panel Brand Category Options (Total System Cost):</div>
+          <table class="pdf-table" style="margin-bottom: 0; width: 100% !important; min-width: 0 !important; font-size: 7pt;">
+            <thead>
+              <tr style="background: #f1f5f9;">
+                <th style="padding: 1.2mm 2mm;">Category</th>
+                <th style="padding: 1.2mm 2mm;">Panel Brands</th>
+                <th style="padding: 1.2mm 2mm; text-align: right;">Total System Cost (Inc. GST)</th>
+                ${!hideSubsidy && (option.subsidy || 0) > 0 ? `<th style="padding: 1.2mm 2mm; text-align: right;">Net Payable Cost</th>` : ""}
+              </tr>
+            </thead>
+            <tbody>
+              ${option.panelTierOptions.map((t) => `
+              <tr style="${t.isDefault ? "background: #f0fdf4; font-weight: 700;" : ""}">
+                <td style="padding: 1mm 2mm;">${t.label}${t.isDefault ? " (Proposed)" : ""}</td>
+                <td style="padding: 1mm 2mm;">${t.brands}</td>
+                <td style="padding: 1mm 2mm; text-align: right; font-weight: 700;">${formatCurrency(t.totalPreSubsidy)}</td>
+                ${!hideSubsidy && (option.subsidy || 0) > 0 ? `<td style="padding: 1mm 2mm; text-align: right;">${formatCurrency(t.netCost)}</td>` : ""}
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>` : ""}` : ""}
 
         <!-- Side-by-Side MSEDCL Electricity Bill Comparison -->
         <div style="font-weight: 700; font-size: 8.2pt; color: #0f172a; margin-bottom: 1.5mm;">MSEDCL Electricity Bill Comparison &amp; Projected Savings:</div>

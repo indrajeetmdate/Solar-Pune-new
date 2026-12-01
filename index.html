@@ -266,7 +266,7 @@
               <!-- Row 7: Panel Rate & Loan Option -->
               <label class="field compact">
                 <span>Panel rate (₹/Wp) *</span>
-                <input id="panelRate" type="number" min="0" step="0.1" value="25">
+                <input id="panelRate" type="number" min="0" step="0.1" value="25.5">
               </label>
               <label class="field compact">
                 <span>Loan option *</span>
@@ -541,12 +541,28 @@
 
             <div class="field-grid" style="margin-bottom: 10px;">
               <label class="field">
-                <span>DCR (Rs/Wp)</span>
-                <input id="panelDcrRate" type="number" min="0" step="0.1" value="25">
+                <span>Tier A DCR (Rs/Wp)</span>
+                <input id="panelDcrRate" type="number" min="0" step="0.1" value="25.5">
               </label>
               <label class="field">
-                <span>Non-DCR (Rs/Wp)</span>
+                <span>Tier A Non-DCR (Rs/Wp)</span>
                 <input id="panelNonDcrRate" type="number" min="0" step="0.1" value="15">
+              </label>
+              <label class="field">
+                <span>Tier B DCR (Rs/Wp)</span>
+                <input id="tierBDcrRate" type="number" min="0" step="0.1" value="23">
+              </label>
+              <label class="field">
+                <span>Tier B Non-DCR (Rs/Wp)</span>
+                <input id="tierBNonDcrRate" type="number" min="0" step="0.1" value="14">
+              </label>
+              <label class="field">
+                <span>Tier C DCR (Rs/Wp)</span>
+                <input id="tierCDcrRate" type="number" min="0" step="0.1" value="22">
+              </label>
+              <label class="field">
+                <span>Tier C Non-DCR (Rs/Wp)</span>
+                <input id="tierCNonDcrRate" type="number" min="0" step="0.1" value="13.5">
               </label>
               <label class="field">
                 <span>Battery (Rs/Wh)</span>
@@ -1432,6 +1448,12 @@
                 <span class="metric-label">Net Payable Amount</span>
                 <strong class="metric-value" id="financialNetCost" style="color: #0284c7;">₹0</strong>
               </div>
+            </div>
+
+            <!-- Panel Brand Category Cost Options (A / B / C - Total System Cost only) -->
+            <div id="panelTierOptionsCard" style="margin-bottom: 12px; padding: 10px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;">
+              <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">Panel Category Options (Total System Cost)</div>
+              <div id="panelTierOptionsList" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px;"></div>
             </div>
 
             <!-- Multi-Meter Subsidies & Separate Inverters Breakdown Card -->
