@@ -282,7 +282,7 @@ export const DEFAULT_CONFIG = {
   performance: {
     panelWp: 550,
     panelEfficiency: 21.5,
-    dailyGenerationPerKw: 4.2,
+    dailyGenerationPerKw: 5,
 
     shadingLoss: 5,
     orientationLoss: 4,

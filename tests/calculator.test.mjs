@@ -772,8 +772,8 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   assert.equal(inv300.cost, 2 * 309042 + 75951, "300 kW system must combine 2x 136 kW + 1x 30/33 kW");
   assert.equal(inv300.ratingKw, 305.0);
 
-  // 5. Inverter Costing in Full System Proposal
-  const estStandard = calculateEstimate(makeInput(), DEFAULT_CONFIG);
+  // 5. Inverter Costing in Full System Proposal (4.4 kW)
+  const estStandard = calculateEstimate(makeInput({ capacityOverride: 4.4 }), DEFAULT_CONFIG);
   assert.equal(estStandard.recommended.costBreakup.inverter, 25683, "Standard 4.4 kW system must select 5kw Single Phase inverter at ₹25,683");
   assert.equal(estStandard.recommended.inverterModel, "5kw Single Phase");
   assert.equal(estStandard.recommended.inverterRatingKw, 5.0);
@@ -785,10 +785,10 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
       inverterPriceTier: "price2",
     },
   };
-  const estPrice2 = calculateEstimate(makeInput(), customConfigPrice2);
+  const estPrice2 = calculateEstimate(makeInput({ capacityOverride: 4.4 }), customConfigPrice2);
   assert.equal(estPrice2.recommended.costBreakup.inverter, 24820, "With price2 tier, 4.4 kW system must cost ₹24,820");
 
-  const est3Phase = calculateEstimate(makeInput({ connectionPhase: "3-phase" }), DEFAULT_CONFIG);
+  const est3Phase = calculateEstimate(makeInput({ capacityOverride: 4.4, connectionPhase: "3-phase" }), DEFAULT_CONFIG);
   assert.equal(est3Phase.recommended.costBreakup.inverter, 40384, "With 3-phase connection, 4.4 kW system must select 5Kw Three Phase inverter at ₹40,384");
   assert.equal(est3Phase.recommended.inverterModel, "5Kw Three Phase");
 

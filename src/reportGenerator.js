@@ -585,7 +585,7 @@ export async function generateBuildingProposalPDF({
       head: [["Category", "Panel Brands", "Total System Cost (Inc. GST)", "Net Investment"]],
       body: tierBody,
       theme: "grid",
-      headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold", fontSize: 7.5 },
+      headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.5 },
       styles: { fontSize: 7.5, cellPadding: 2, textColor: [51, 65, 85] },
       columnStyles: {
         0: { cellWidth: 36, fontStyle: "bold" },
@@ -2098,7 +2098,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
         head: tierHead,
         body: tierRows,
         theme: "grid",
-        headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold", fontSize: 7.2 },
+        headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.2 },
         styles: { fontSize: 7.2, cellPadding: 1.6, textColor: [51, 65, 85] },
         columnStyles: showNetCol
           ? { 0: { cellWidth: 36, fontStyle: "bold" }, 1: { cellWidth: 66 }, 2: { cellWidth: 42, halign: "right", fontStyle: "bold" }, 3: { cellWidth: 36, halign: "right" } }

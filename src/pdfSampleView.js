@@ -199,11 +199,11 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           <div style="font-size: 8.2pt; font-weight: 700; color: #0f172a; margin-bottom: 1.5mm;">Panel Brand Category Options (Total System Cost)</div>
           <table class="pdf-table" style="margin-bottom: 0; width: 100% !important; min-width: 0 !important; font-size: 7.2pt;">
             <thead>
-              <tr style="background: #f1f5f9;">
-                <th style="padding: 1.5mm 2mm;">Category</th>
-                <th style="padding: 1.5mm 2mm;">Panel Brands</th>
-                <th style="padding: 1.5mm 2mm; text-align: right;">Total System Cost (Inc. GST)</th>
-                <th style="padding: 1.5mm 2mm; text-align: right;">Net Investment</th>
+              <tr style="background-color: #334155; color: #ffffff;">
+                <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.5mm 2mm; border-color: #1e293b;">Category</th>
+                <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.5mm 2mm; border-color: #1e293b;">Panel Brands</th>
+                <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.5mm 2mm; text-align: right; border-color: #1e293b;">Total System Cost (Inc. GST)</th>
+                <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.5mm 2mm; text-align: right; border-color: #1e293b;">Net Investment</th>
               </tr>
             </thead>
             <tbody>
@@ -1150,11 +1150,11 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           <div style="font-size: 7.8pt; font-weight: 700; color: #0f172a; margin-bottom: 1mm;">Panel Brand Category Options (Total System Cost):</div>
           <table class="pdf-table" style="margin-bottom: 0; width: 100% !important; min-width: 0 !important; font-size: 7pt;">
             <thead>
-              <tr style="background: #f1f5f9;">
-                <th style="padding: 1.2mm 2mm;">Category</th>
-                <th style="padding: 1.2mm 2mm;">Panel Brands</th>
-                <th style="padding: 1.2mm 2mm; text-align: right;">Total System Cost (Inc. GST)</th>
-                ${!hideSubsidy && (option.subsidy || 0) > 0 ? `<th style="padding: 1.2mm 2mm; text-align: right;">Net Payable Cost</th>` : ""}
+              <tr style="background-color: #334155; color: #ffffff;">
+                <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.2mm 2mm; border-color: #1e293b;">Category</th>
+                <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.2mm 2mm; border-color: #1e293b;">Panel Brands</th>
+                <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.2mm 2mm; text-align: right; border-color: #1e293b;">Total System Cost (Inc. GST)</th>
+                ${!hideSubsidy && (option.subsidy || 0) > 0 ? `<th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.2mm 2mm; text-align: right; border-color: #1e293b;">Net Payable Cost</th>` : ""}
               </tr>
             </thead>
             <tbody>

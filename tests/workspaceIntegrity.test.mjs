@@ -1347,6 +1347,8 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   const modalBody = document.getElementById("pdfSampleViewPages");
   assert.ok(modalBody.innerHTML.includes("Panel Brand Category Options"), "PDF Sample View must include Panel Brand Category Options table");
   assert.ok(modalBody.innerHTML.includes("Category A") && modalBody.innerHTML.includes("Category B") && modalBody.innerHTML.includes("Category C"));
+  assert.ok(modalBody.innerHTML.includes("background-color: #334155; color: #ffffff"), "Category table header must have dark #334155 background with #ffffff text");
+  assert.equal(document.getElementById("dailyGeneration").value, "5", "Default daily solar generation must be 5 kWh/kW");
   assert.ok(!modalBody.innerHTML.includes("25.5/Wp") && !modalBody.innerHTML.includes("23/Wp") && !modalBody.innerHTML.includes("22/Wp"), "Proposal PDF must NOT show per-Wp rates");
   const sampleModalEl = document.getElementById("pdfSampleViewModal");
   if (sampleModalEl) sampleModalEl.style.display = "none";
