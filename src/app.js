@@ -82,7 +82,7 @@ if (typeof window !== "undefined") {
 const ASSUMPTION_IDS = [
   "panelType", "structureType", "capacityOverride", "inverterOverride", "batteryOverride", "backupLoad", "backupHours",
   "panelDcrRate", "panelNonDcrRate", "batteryRate", "inverterPriceTier",
-  "hotDipStructureRate", "galvalumeStructureRate", "gpPurlinStructureRate", "wiringRate", "installationRate", "consultancyRate",
+  "hotDipStructureRate", "galvalumeStructureRate", "gpPurlinStructureRate", "wiringRate", "acCableRate", "dcRedCableRate", "dcBlackCableRate", "installationRate", "consultancyRate",
   "contingencyRate", "marginRate",
   "panelWp", "ratesPanelWp", "panelEfficiency",
   "dailyGeneration", "shadingLoss", "orientationLoss", "systemLoss", "degradationRate", "batteryDod", "inverterEfficiency", "selfConsumptionPct",
@@ -148,6 +148,12 @@ const ids = [
   "galvalumeStructureRate",
   "gpPurlinStructureRate",
   "wiringRate",
+  "acCableRate",
+  "dcRedCableRate",
+  "dcBlackCableRate",
+  "includeCabling",
+  "acCableLength",
+  "dcCableLength",
   "installationRate",
   "consultancyRate",
   "contingencyRate",
@@ -359,6 +365,9 @@ function readInput() {
     billEnergyCharges: state.billBreakdownManualOverride && $("billEnergyCharges") && $("billEnergyCharges").value !== "" ? numberValue("billEnergyCharges") : null,
     billElectricityDuty: state.billBreakdownManualOverride && $("billElectricityDuty") && $("billElectricityDuty").value !== "" ? numberValue("billElectricityDuty") : null,
     costOverrides: state.costOverrides || {},
+    includeCabling: safeChecked("includeCabling"),
+    acCableLengthM: Math.max(0, numberValue("acCableLength") || 0),
+    dcCableLengthM: Math.max(0, numberValue("dcCableLength") || 0),
     batteryOverride: numberValue("batteryOverride"),
     backupLoadPercent: numberValue("backupLoad"),
     backupHours: numberValue("backupHours"),
@@ -420,6 +429,9 @@ function readConfig() {
         gpPurlin: $("gpPurlinStructureRate") && $("gpPurlinStructureRate").value !== "" ? numberValue("gpPurlinStructureRate") : DEFAULT_CONFIG.pricing.structureRates.gpPurlin,
       },
       wiringRatePerW: numberValue("wiringRate"),
+      acCableRatePerM: $("acCableRate") && $("acCableRate").value !== "" ? numberValue("acCableRate") : DEFAULT_CONFIG.pricing.acCableRatePerM,
+      dcRedCableRatePerM: $("dcRedCableRate") && $("dcRedCableRate").value !== "" ? numberValue("dcRedCableRate") : DEFAULT_CONFIG.pricing.dcRedCableRatePerM,
+      dcBlackCableRatePerM: $("dcBlackCableRate") && $("dcBlackCableRate").value !== "" ? numberValue("dcBlackCableRate") : DEFAULT_CONFIG.pricing.dcBlackCableRatePerM,
       installationRatePerW: $("installationRate") && $("installationRate").value !== "" ? numberValue("installationRate") : DEFAULT_CONFIG.pricing.installationRatePerW,
       consultancyRatePerW: $("consultancyRate") && $("consultancyRate").value !== "" ? numberValue("consultancyRate") : DEFAULT_CONFIG.pricing.consultancyRatePerW,
       contingencyRate: $("contingencyRate") && $("contingencyRate").value !== "" ? numberValue("contingencyRate") : 0,
@@ -627,6 +639,54 @@ function renderBreakup(option, input, customerView, config) {
   const exceeds60 = costPerWatt > 60;
   const flatInvList = getMultiFlatInverterList(option);
 
+  // Sync Cabling / Wire Cost controls in Financials & Savings
+  const cbData = (isBuildingMode && bSummary?.costBreakup) ? bSummary.costBreakup : (option.costBreakup || {});
+  const isCablingIncluded = Boolean(input.includeCabling);
+  const acLenM = Math.max(0, Number(input.acCableLengthM) || 0);
+  const dcLenM = Math.max(0, Number(input.dcCableLengthM) || 0);
+  const acRatePerM = cbData.acCableRate ?? (config?.pricing?.acCableRatePerM ?? 131);
+  const dcRedRatePerM = cbData.dcRedCableRate ?? (config?.pricing?.dcRedCableRatePerM ?? 59);
+  const dcBlackRatePerM = cbData.dcBlackCableRate ?? (config?.pricing?.dcBlackCableRatePerM ?? 59);
+  const acCableCostPreviewVal = Math.round(acLenM * acRatePerM);
+  const dcCableCostPreviewVal = Math.round(dcLenM * (dcRedRatePerM + dcBlackRatePerM));
+  const totalCablingPreTaxVal = acCableCostPreviewVal + dcCableCostPreviewVal;
+
+  if ($("cablingLengthControls")) {
+    $("cablingLengthControls").style.display = isCablingIncluded ? "block" : "none";
+  }
+  if ($("cablingStatusBadge")) {
+    if (isCablingIncluded) {
+      $("cablingStatusBadge").textContent = `Included: ${money(totalCablingPreTaxVal)} (pre-tax)`;
+      $("cablingStatusBadge").style.background = "#dcfce7";
+      $("cablingStatusBadge").style.color = "#166534";
+      $("cablingStatusBadge").style.borderColor = "#bbf7d0";
+    } else {
+      $("cablingStatusBadge").textContent = "Excluded (Billed at Actuals)";
+      $("cablingStatusBadge").style.background = "#fffbeb";
+      $("cablingStatusBadge").style.color = "#92400e";
+      $("cablingStatusBadge").style.borderColor = "#fde68a";
+    }
+  }
+  if ($("acCableRateLabel")) $("acCableRateLabel").textContent = `₹${acRatePerM}/m`;
+  if ($("dcCableRateLabel")) $("dcCableRateLabel").textContent = `₹${dcRedRatePerM}+₹${dcBlackRatePerM}/m`;
+  if ($("acCableCostPreview")) $("acCableCostPreview").textContent = money(acCableCostPreviewVal);
+  if ($("dcCableCostPreview")) $("dcCableCostPreview").textContent = money(dcCableCostPreviewVal);
+  if ($("totalCablingPreTaxPreview")) $("totalCablingPreTaxPreview").textContent = `Pre-tax Cabling: ${money(totalCablingPreTaxVal)}`;
+  document.querySelectorAll(".cable-len-preset").forEach((btn) => {
+    const targetId = btn.getAttribute("data-target");
+    const len = Number(btn.getAttribute("data-len"));
+    const curVal = targetId === "acCableLength" ? acLenM : dcLenM;
+    const active = curVal === len;
+    btn.style.background = active ? "#16a34a" : "#fff";
+    btn.style.color = active ? "#fff" : "#334155";
+    btn.style.borderColor = active ? "#16a34a" : "#cbd5e1";
+    btn.style.fontWeight = active ? "700" : "500";
+  });
+
+  const cablingNoteText = isCablingIncluded
+    ? `• Note: AC (${acLenM}m, 2C 4 sq mm) & DC (${dcLenM}m, 4 sq mm Red+Black) cabling included in proposal; extra length at actuals.`
+    : "• Note: Cabling/wiring charges will be at actual length of DC and AC cabling required.";
+
   let itemsHtml = "";
   
   if (isInternal) {
@@ -648,7 +708,7 @@ function renderBreakup(option, input, customerView, config) {
       <textarea class="system-includes-text" data-sys="${sysType}" rows="2" style="width: 100%; font-size: 12px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); resize: vertical; line-height: 1.4; font-family: inherit;">${currentIncludesText}</textarea>
       <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 6px;">
         <div style="font-size: 12px; font-weight: 700; color: #16a34a; background: #ecfdf5; padding: 4px 8px; border-radius: 4px; border-left: 3px solid #10b981;">• Note: All of the above are in line with MNRE guidelines.</div>
-        <div style="font-size: 12px; font-weight: 700; color: #92400e; background: #fffbeb; padding: 4px 8px; border-radius: 4px; border-left: 3px solid #f59e0b;">• Note: Cabling/wiring charges will be at actual length of DC and AC cabling required.</div>
+        <div style="font-size: 12px; font-weight: 700; color: #92400e; background: #fffbeb; padding: 4px 8px; border-radius: 4px; border-left: 3px solid #f59e0b;">${cablingNoteText}</div>
         <div style="font-size: 12px; font-weight: 700; color: #1e40af; background: #eff6ff; padding: 4px 8px; border-radius: 4px; border-left: 3px solid #3b82f6;">• Note: MSEDCL Net Metering Liaisoning & Discom Documentation Support charges at actuals.</div>
       </div>
     </div>`;
@@ -692,6 +752,9 @@ function renderBreakup(option, input, customerView, config) {
     calcDetails['wiringExcludingCable'] = wiringRateVal > 0
       ? `${wiringRateVal} Rs/W × ${displayDcWp.toLocaleString('en-IN')} W`
       : `0 Rs/W (excluded - cabling at actuals)`;
+    calcDetails['cabling'] = isCablingIncluded
+      ? `AC: ${acLenM}m × ₹${acRatePerM}/m (${money(acCableCostPreviewVal)}) + DC: ${dcLenM}m × (₹${dcRedRatePerM} Red + ₹${dcBlackRatePerM} Black) (${money(dcCableCostPreviewVal)})`
+      : `Excluded (billed at actuals)`;
     calcDetails['electricalSafetyAndWiring'] = wiringRateVal > 0
       ? `${wiringRateVal} Rs/W × ${displayDcWp.toLocaleString('en-IN')} W + protection`
       : `Protection switchgear only`;
@@ -822,7 +885,7 @@ function renderBreakup(option, input, customerView, config) {
       <strong>Scope of Work:</strong> ${includesText}
       <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 6px;">
         <div style="font-size: 12px; font-weight: 700; color: #16a34a; background: #ecfdf5; padding: 4px 8px; border-radius: 4px; border-left: 3px solid #10b981;">• Note: All of the above are in line with MNRE guidelines.</div>
-        <div style="font-size: 12px; font-weight: 700; color: #92400e; background: #fffbeb; padding: 4px 8px; border-radius: 4px; border-left: 3px solid #f59e0b;">• Note: Cabling/wiring charges will be at actual length of DC and AC cabling required.</div>
+        <div style="font-size: 12px; font-weight: 700; color: #92400e; background: #fffbeb; padding: 4px 8px; border-radius: 4px; border-left: 3px solid #f59e0b;">${cablingNoteText}</div>
         <div style="font-size: 12px; font-weight: 700; color: #1e40af; background: #eff6ff; padding: 4px 8px; border-radius: 4px; border-left: 3px solid #3b82f6;">• Note: MSEDCL Net Metering Liaisoning & Discom Documentation Support charges at actuals.</div>
       </div>
     </div>`;
@@ -1291,9 +1354,12 @@ function updateProposalSectionsStatus(option, input) {
     if ((option.batteryCapacityKwh || 0) > 0) {
       items.push({ text: `Battery Bank (${option.batteryCapacityKwh} kWh)`, green: false });
     }
+    const hasCabling = Boolean(option.costBreakup?.includeCabling || input?.includeCabling);
+    const acLen = option.costBreakup?.acCableLengthM ?? (Number(input?.acCableLengthM) || 0);
+    const dcLen = option.costBreakup?.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0);
     items.push(
       { text: "Safety & Earthing", green: false },
-      { text: "Wiring (excluding extra cable)", green: false },
+      { text: hasCabling ? `AC & DC Cabling (${acLen}m AC, ${dcLen}m DC)` : "Wiring (excluding extra cable)", green: false },
       { text: "Installation & Commissioning", green: false },
       { text: "Consultancy & Liaisoning", green: false },
       { text: "GST (8.9% Composite)", green: true }
@@ -1301,6 +1367,15 @@ function updateProposalSectionsStatus(option, input) {
     scopeEl.innerHTML = items.map((it) =>
       `<span style="background: ${it.green ? "#dcfce7" : "#e0f2fe"}; color: ${it.green ? "#166534" : "#0369a1"}; padding: 3px 8px; border-radius: 4px; font-weight: ${it.green ? "700" : "600"};">✓ ${escapeHtml(it.text)}</span>`
     ).join("");
+  }
+  const propCabNote = $("proposalCablingNote");
+  if (propCabNote) {
+    const hasCabling = Boolean(option?.costBreakup?.includeCabling || input?.includeCabling);
+    const acLen = option?.costBreakup?.acCableLengthM ?? (Number(input?.acCableLengthM) || 0);
+    const dcLen = option?.costBreakup?.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0);
+    propCabNote.textContent = hasCabling
+      ? `• Note: AC (${acLen}m, 2C 4 sq mm) & DC (${dcLen}m, 4 sq mm Red+Black) cabling included in proposal; extra length at actuals.`
+      : "• Note: Cabling/wiring charges will be at actual length of DC and AC cabling required.";
   }
 }
 
@@ -5800,6 +5875,9 @@ function updateBuildingStudio(options = {}) {
     isSpecialCategoryState,
     loanInterestRate,
     loanDownPaymentPct,
+    includeCabling: Boolean($("includeCabling")?.checked),
+    acCableLengthM: Math.max(0, numberValue("acCableLength") || 0),
+    dcCableLengthM: Math.max(0, numberValue("dcCableLength") || 0),
     flats: state.buildingFlats,
     config,
   });
@@ -6597,6 +6675,18 @@ function attachEvents() {
   $("goal")?.addEventListener("change", () => {
     state.selectedSystemIndex = null;
     render();
+  });
+
+  document.querySelectorAll(".cable-len-preset").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("data-target");
+      const len = btn.getAttribute("data-len");
+      const inputEl = targetId ? $(targetId) : null;
+      if (inputEl && len !== null) {
+        inputEl.value = len;
+        render();
+      }
+    });
   });
 
   $("savePresetButton")?.addEventListener("click", savePreset);
@@ -8354,9 +8444,16 @@ function applyBreakupConfig(estimate, input, config = readConfig()) {
     if (option.costBreakup.battery > 0) {
       defaultItems.push({ id: 'battery', label: option.costBreakup.backupInverter > 0 ? 'Backup Battery Storage' : 'Battery Storage', value: option.costBreakup.battery });
     }
+    const hasCabling = Boolean(option.costBreakup?.includeCabling || input?.includeCabling);
+    const cablingAcLen = option.costBreakup?.acCableLengthM ?? (Number(input?.acCableLengthM) || 0);
+    const cablingDcLen = option.costBreakup?.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0);
+    const cablingVal = (isBuildingMode && bSum?.costBreakup) ? (bSum.costBreakup.cabling || 0) : (option.costBreakup.cabling || 0);
+    const cablingLabel = `AC & DC Solar Cabling (${cablingAcLen}m AC, ${cablingDcLen}m DC)`;
+
     defaultItems.push(
       { id: 'safetyAndEarthing', label: 'Safety and earthing', value: (isBuildingMode && bSum?.costBreakup) ? bSum.costBreakup.safetyAndEarthing : option.costBreakup.safetyAndEarthing },
       { id: 'wiringExcludingCable', label: 'Wiring excluding cable cost', value: (isBuildingMode && bSum?.costBreakup) ? bSum.costBreakup.wiringExcludingCable : option.costBreakup.wiringExcludingCable },
+      ...(hasCabling ? [{ id: 'cabling', label: cablingLabel, value: cablingVal }] : []),
       { id: 'installation', label: 'Installation & Commissioning', value: (isBuildingMode && bSum?.costBreakup) ? bSum.costBreakup.installation : option.costBreakup.installation },
       { id: 'consultancy', label: 'Consultancy', value: (isBuildingMode && bSum?.costBreakup) ? bSum.costBreakup.consultancy : option.costBreakup.consultancy }
     );
@@ -8394,6 +8491,24 @@ function applyBreakupConfig(estimate, input, config = readConfig()) {
             overrideValue: option.costBreakup.wiringExcludingCable,
           }
         );
+      }
+      // Sync optional cabling item into existing breakupConfig when toggled on/off
+      const cabIdx = state.breakupConfig[sysType].findIndex(x => x.id === 'cabling');
+      if (hasCabling && cabIdx === -1) {
+        const wireIdx = state.breakupConfig[sysType].findIndex(x => x.id === 'wiringExcludingCable');
+        const insertAt = wireIdx !== -1 ? wireIdx + 1 : state.breakupConfig[sysType].length;
+        state.breakupConfig[sysType].splice(insertAt, 0, {
+          id: 'cabling',
+          label: cablingLabel,
+          isHeader: false,
+          isHidden: false,
+          isOverride: false,
+          overrideValue: cablingVal,
+        });
+      } else if (hasCabling && cabIdx !== -1) {
+        state.breakupConfig[sysType][cabIdx].label = cablingLabel;
+      } else if (!hasCabling && cabIdx !== -1) {
+        state.breakupConfig[sysType].splice(cabIdx, 1);
       }
     }
 
@@ -8536,6 +8651,9 @@ function buildProposalSnapshot() {
     galvalumeStructureRate: numberValue("galvalumeStructureRate"),
     gpPurlinStructureRate: numberValue("gpPurlinStructureRate"),
     wiringRate: numberValue("wiringRate"),
+    acCableRate: numberValue("acCableRate"),
+    dcRedCableRate: numberValue("dcRedCableRate"),
+    dcBlackCableRate: numberValue("dcBlackCableRate"),
     installationRate: numberValue("installationRate"),
     consultancyRate: numberValue("consultancyRate"),
     contingencyRate: numberValue("contingencyRate"),
@@ -9456,6 +9574,9 @@ window.loadProposalState = function(data) {
         if ($("gpPurlinStructureRate") && p.structureRates.gpPurlin !== undefined) $("gpPurlinStructureRate").value = p.structureRates.gpPurlin;
       }
       if ($("wiringRate") && p.wiringRatePerW !== undefined) $("wiringRate").value = p.wiringRatePerW;
+      if ($("acCableRate") && p.acCableRatePerM !== undefined) $("acCableRate").value = p.acCableRatePerM;
+      if ($("dcRedCableRate") && p.dcRedCableRatePerM !== undefined) $("dcRedCableRate").value = p.dcRedCableRatePerM;
+      if ($("dcBlackCableRate") && p.dcBlackCableRatePerM !== undefined) $("dcBlackCableRate").value = p.dcBlackCableRatePerM;
       if ($("installationRate") && p.installationRatePerW !== undefined) $("installationRate").value = p.installationRatePerW;
       if ($("consultancyRate") && p.consultancyRatePerW !== undefined) $("consultancyRate").value = p.consultancyRatePerW;
       if ($("contingencyRate") && p.contingencyRate !== undefined) $("contingencyRate").value = p.contingencyRate;

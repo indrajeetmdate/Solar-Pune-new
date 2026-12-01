@@ -795,6 +795,55 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   console.log("✓ Discrete Inverter Price Catalog and sizing logic verified successfully!");
 }
 
+// Optional AC & DC Solar Cabling Tests
+{
+  // 1. Default: includeCabling is false -> cabling cost is 0
+  const baseEst = calculateEstimate(makeInput(), DEFAULT_CONFIG);
+  const baseOpt = baseEst.recommended;
+  assert.equal(baseOpt.costBreakup.includeCabling, false);
+  assert.equal(baseOpt.costBreakup.cabling, 0);
+
+  // 2. Enabled with default rates (AC: 131/m, DC Red: 59/m, DC Black: 59/m) and selectable lengths (15m AC, 20m DC)
+  const cabEst = calculateEstimate(
+    makeInput({ includeCabling: true, acCableLengthM: 15, dcCableLengthM: 20 }),
+    DEFAULT_CONFIG
+  );
+  const cabOpt = cabEst.recommended;
+  assert.equal(cabOpt.costBreakup.includeCabling, true);
+  assert.equal(cabOpt.costBreakup.acCableLengthM, 15);
+  assert.equal(cabOpt.costBreakup.dcCableLengthM, 20);
+  assert.equal(cabOpt.costBreakup.acCableCost, 15 * 131);
+  assert.equal(cabOpt.costBreakup.dcCableCost, 20 * (59 + 59));
+  assert.equal(cabOpt.costBreakup.cabling, 1965 + 2360);
+  assert.ok(cabOpt.totalPreSubsidy > baseOpt.totalPreSubsidy, "Total cost must increase when cabling is included");
+
+  // 3. Custom editable cable rates in pricing
+  const customCabConfig = {
+    ...DEFAULT_CONFIG,
+    pricing: {
+      ...DEFAULT_CONFIG.pricing,
+      acCableRatePerM: 150,
+      dcRedCableRatePerM: 65,
+      dcBlackCableRatePerM: 60,
+    },
+  };
+  const customCabEst = calculateEstimate(
+    makeInput({ includeCabling: true, acCableLengthM: 10, dcCableLengthM: 25 }),
+    customCabConfig
+  );
+  const customCabOpt = customCabEst.recommended;
+  assert.equal(customCabOpt.costBreakup.acCableCost, 10 * 150);
+  assert.equal(customCabOpt.costBreakup.dcCableCost, 25 * (65 + 60));
+  assert.equal(customCabOpt.costBreakup.cabling, 1500 + 3125);
+
+  // 4. Scope of Work reflects cabling when included
+  const cabScopeItems = getScopeOfWorkItems(cabOpt, makeInput({ includeCabling: true, acCableLengthM: 15, dcCableLengthM: 20 }));
+  assert.ok(cabScopeItems.some(it => it.includes("AC & DC Solar Cabling (15m AC, 20m DC)")), "PDF Scope of Work must include AC & DC Solar Cabling with lengths");
+  assert.ok(!cabScopeItems.some(it => /wiring\s*excluding\s*cable/i.test(it)), "PDF Scope of Work must not say excluding cable when cabling is included");
+
+  console.log("✓ Optional AC & DC Solar Cabling pricing & scope tests verified!");
+}
+
 console.log("calculator tests passed");
 
 

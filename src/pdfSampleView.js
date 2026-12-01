@@ -203,7 +203,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
               <tr><td style="font-weight: 700; padding: 1mm 0; color: #0f172a;">Inverter Architecture</td><td style="padding: 1mm 0; color: #334155;"><span class="editable-field">${summary.inverterModelSummary ? `${summary.inverterModelSummary} (Dedicated Inverter for Each Flat)` : "High-efficiency Multi-MPPT Grid-Tied Inverters with IP65 weatherproofing (Separate inverter per flat)"}</span></td></tr>
               <tr><td style="font-weight: 700; padding: 1mm 0; color: #0f172a;">Safety &amp; Earthing</td><td style="padding: 1mm 0; color: #334155;"><span class="editable-field">Dedicated dual copper bonded earthing electrode rods (16mm &amp; 14mm) + Type-2 SPDs</span></td></tr>
               <tr><td style="font-weight: 700; padding: 1mm 0; color: #0f172a;">Grid Interconnection</td><td style="padding: 1mm 0; color: #334155;"><span class="editable-field">Individual bi-directional net meters / Group Net Metering under MSEDCL Solar Regulations</span></td></tr>
-              <tr><td style="font-weight: 700; padding: 1mm 0; color: #0f172a;">Turnkey Inclusions</td><td style="padding: 1mm 0; color: #334155;"><span class="editable-field">Supply, structural fabrication, DC/AC cabling, statutory MSEDCL approvals &amp; commissioning</span></td></tr>
+              <tr><td style="font-weight: 700; padding: 1mm 0; color: #0f172a;">Turnkey Inclusions</td><td style="padding: 1mm 0; color: #334155;"><span class="editable-field">${summary.costBreakup?.includeCabling ? `Supply, structural fabrication, AC (${summary.costBreakup.acCableLengthM || 0}m 2C 4 sq mm) &amp; DC (${summary.costBreakup.dcCableLengthM || 0}m 4 sq mm R/B) cabling, statutory MSEDCL approvals &amp; commissioning` : "Supply, structural fabrication, DC/AC cabling (at actuals), statutory MSEDCL approvals &amp; commissioning"}</span></td></tr>
             </tbody>
           </table>
         </div>
@@ -505,7 +505,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
           <div><strong>1. Quotation Validity &amp; Milestone Progress:</strong> Pricing is valid for 15 days from issue date. Payments follow agreed project milestones (advance booking, material dispatch, installation, and commissioning), ensuring smooth procurement and prompt execution.</div>
-          <div style="margin-top: 1mm;"><strong>2. Cabling, Wiring &amp; Civil Works at Actuals:</strong> Standard bill of materials (BOM) allowances are included. Cabling and wiring charges will be at actual measured length of DC and AC cabling required on site, ensuring client pays transparently for exact site requirements.</div>
+          <div style="margin-top: 1mm;">${summary.costBreakup?.includeCabling ? `<strong>2. Cabling, Wiring &amp; Civil Works:</strong> Specified AC (${summary.costBreakup.acCableLengthM || 0}m, 2 Core 4 sq mm) and DC (${summary.costBreakup.dcCableLengthM || 0}m, 4 sq mm Red &amp; Black) solar cabling is included in this proposal. Any additional cabling length beyond the included allowance will be billed at actual measured site length.` : `<strong>2. Cabling, Wiring &amp; Civil Works at Actuals:</strong> Standard bill of materials (BOM) allowances are included. Cabling and wiring charges will be at actual measured length of DC and AC cabling required on site, ensuring client pays transparently for exact site requirements.`}</div>
           <div style="margin-top: 1mm;"><strong>3. Statutory Taxes &amp; On-Site Material Custody:</strong> Pricing reflects prevailing GST rates (effective composite 8.9%). Delivered materials stored safely at site transition to client custody, with ownership title transferring upon final milestone settlement.</div>
         </div>
 
@@ -1089,7 +1089,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         <!-- 3 Highlighted Notes -->
         <div style="display: flex; flex-direction: column; gap: 1.5mm; margin-bottom: 2.5mm;">
           <div class="pdf-highlight-box green" style="padding: 1.5mm 3mm; margin: 0; font-size: 7.2pt; font-weight: 700;">• Note: All of the above are in line with MNRE guidelines (100% DCR ALMM modules; elevated structures with ≥ 8 ft clearance).</div>
-          <div class="pdf-highlight-box yellow" style="padding: 1.5mm 3mm; margin: 0; font-size: 7.2pt; font-weight: 700;">• Note: Cabling/wiring charges will be at actual length of DC and AC cabling required.</div>
+          <div class="pdf-highlight-box yellow" style="padding: 1.5mm 3mm; margin: 0; font-size: 7.2pt; font-weight: 700;">${(option.costBreakup?.includeCabling || input?.includeCabling) ? `• Note: AC (${option.costBreakup?.acCableLengthM ?? (Number(input?.acCableLengthM) || 0)}m, 2C 4 sq mm) &amp; DC (${option.costBreakup?.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0)}m, 4 sq mm Red+Black) cabling included; extra length at actuals.` : "• Note: Cabling/wiring charges will be at actual length of DC and AC cabling required."}</div>
           <div class="pdf-highlight-box blue" style="padding: 1.5mm 3mm; margin: 0; font-size: 7.2pt; font-weight: 700;">• Note: MSEDCL Net Metering Liaisoning &amp; Discom Documentation Support charges at actuals (Systems ≤ 10 kW enjoy deemed feasibility).</div>
         </div>
 
@@ -1101,6 +1101,11 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
               <td style="padding: 1mm 0;"><strong>Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.)</strong></td>
               <td style="text-align: right; font-weight: 700;"><span class="editable-field">${formatCurrency(option.totalPreSubsidy)}</span></td>
             </tr>
+            ${(option.costBreakup?.includeCabling || input?.includeCabling) ? `
+            <tr>
+              <td style="padding: 0.5mm 0 1mm; color: #0369a1; font-size: 7pt;">&nbsp;&nbsp;Includes AC (${option.costBreakup?.acCableLengthM ?? (Number(input?.acCableLengthM) || 0)}m 2C 4 sq mm) &amp; DC (${option.costBreakup?.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0)}m 4 sq mm Red+Black) Solar Cabling</td>
+              <td style="text-align: right; color: #0369a1; font-size: 7pt; font-weight: 600;">Included</td>
+            </tr>` : ""}
             ${!hideSubsidy && (option.subsidy || 0) > 0 ? `
             <tr>
               <td style="padding: 1mm 0; color: #15803d; font-weight: 700;">${(input.meters && Array.isArray(input.meters) && input.meters.length > 1) ? `Expected Subsidy (PM Surya Ghar Direct bank transfer to Customers bank account across ${input.meters.length} flats)` : "Expected Subsidy (PM Surya Ghar Direct bank transfer to Customers bank account)"}</td>
@@ -1389,7 +1394,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
           <div><strong>1. Quotation Validity &amp; Milestone Progress:</strong> Pricing is valid for 15 days from issue date. Payments follow agreed project milestones (advance booking, material dispatch, installation, and commissioning), ensuring smooth procurement and prompt execution.</div>
-          <div style="margin-top: 1mm;"><strong>2. Cabling, Wiring &amp; Civil Works at Actuals:</strong> Standard bill of materials (BOM) allowances are included. Cabling and wiring charges will be at actual measured length of DC and AC cabling required on site, ensuring client pays transparently for exact site requirements.</div>
+          <div style="margin-top: 1mm;">${(option.costBreakup?.includeCabling || input?.includeCabling) ? `<strong>2. Cabling, Wiring &amp; Civil Works:</strong> Specified AC (${option.costBreakup?.acCableLengthM ?? (Number(input?.acCableLengthM) || 0)}m, 2 Core 4 sq mm) and DC (${option.costBreakup?.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0)}m, 4 sq mm Red &amp; Black) solar cabling is included in this proposal. Any additional cabling length beyond the included allowance will be billed at actual measured site length.` : `<strong>2. Cabling, Wiring &amp; Civil Works at Actuals:</strong> Standard bill of materials (BOM) allowances are included. Cabling and wiring charges will be at actual measured length of DC and AC cabling required on site, ensuring client pays transparently for exact site requirements.`}</div>
           <div style="margin-top: 1mm;"><strong>3. Statutory Taxes &amp; On-Site Material Custody:</strong> Pricing reflects prevailing GST rates (effective composite 8.9%). Delivered materials stored safely at site transition to client custody, with ownership title transferring upon final milestone settlement.</div>
         </div>
 

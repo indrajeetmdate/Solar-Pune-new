@@ -1212,4 +1212,68 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Save & Lock CAD Drawing UI & Freeze Controls verified successfully!");
 }
 
+// =========================================================================
+// TEST 10: Optional AC & DC Cabling Ticker in Financials & Savings, Editable Rates & PDF Reflection
+// =========================================================================
+{
+  console.log("\nTesting Optional AC & DC Cabling Ticker, Editable Rates & PDF Reflection...");
+  const acRateInput = document.getElementById("acCableRate");
+  const dcRedRateInput = document.getElementById("dcRedCableRate");
+  const dcBlackRateInput = document.getElementById("dcBlackCableRate");
+  const includeCablingChk = document.getElementById("includeCabling");
+  const cablingControls = document.getElementById("cablingLengthControls");
+  const acLenInput = document.getElementById("acCableLength");
+  const dcLenInput = document.getElementById("dcCableLength");
+  const financialTotalEl = document.getElementById("financialTotalCost");
+  const proposalCabNoteEl = document.getElementById("proposalCablingNote");
+
+  assert.ok(acRateInput && dcRedRateInput && dcBlackRateInput, "AC & DC cable rate inputs must exist in Pricing & Settings");
+  assert.equal(acRateInput.value, "131", "Default AC cable rate must be 131");
+  assert.equal(dcRedRateInput.value, "59", "Default DC Red cable rate must be 59");
+  assert.equal(dcBlackRateInput.value, "59", "Default DC Black cable rate must be 59");
+
+  assert.ok(includeCablingChk && cablingControls && acLenInput && dcLenInput, "Cabling ticker and length controls must exist in Financials & Savings");
+  assert.equal(includeCablingChk.checked, false, "Cabling ticker must be OFF by default");
+  assert.equal(cablingControls.style.display, "none", "Length controls must be hidden when cabling ticker is OFF");
+
+  const totalBefore = financialTotalEl.textContent;
+
+  // Turn ON cabling ticker
+  includeCablingChk.checked = true;
+  includeCablingChk.dispatchEvent(new window.Event("change", { bubbles: true }));
+
+  assert.equal(cablingControls.style.display, "block", "Length controls must be visible when cabling ticker is ON");
+  assert.notEqual(financialTotalEl.textContent, totalBefore, "Total System Cost must update when cabling is turned ON");
+  assert.ok(proposalCabNoteEl.textContent.includes("15m") && proposalCabNoteEl.textContent.includes("20m"), "Proposal cabling note must reflect selected lengths");
+
+  // Select custom length via preset button & input, and edit DC Red rate
+  const preset30m = document.querySelector('.cable-len-preset[data-target="acCableLength"][data-len="30"]');
+  assert.ok(preset30m, "30m AC cable preset button must exist");
+  preset30m.click();
+  assert.equal(acLenInput.value, "30", "AC cable length must update to 30m on preset click");
+
+  dcRedRateInput.value = "70";
+  dcRedRateInput.dispatchEvent(new window.Event("input", { bubbles: true }));
+  const totalWithCustomRate = financialTotalEl.textContent;
+  assert.ok(document.getElementById("dcCableRateLabel").textContent.includes("₹70+₹59/m"), "DC cable rate preview must reflect edited Red rate");
+
+  // Verify PDF Sample View HTML reflects cabling inclusion & lengths
+  const sampleBtn = document.getElementById("openSampleViewBtn");
+  sampleBtn.click();
+  const modalBody = document.getElementById("pdfSampleViewPages");
+  assert.ok(modalBody && modalBody.innerHTML.includes("30m") && modalBody.innerHTML.includes("20m"), "PDF Sample View must reflect AC 30m and DC 20m cabling");
+  assert.ok(modalBody.innerHTML.includes("Solar Cabling"), "PDF Sample View quote must show included Solar Cabling line");
+  const sampleModalEl = document.getElementById("pdfSampleViewModal");
+  if (sampleModalEl) sampleModalEl.style.display = "none";
+
+  // Turn OFF cabling ticker and confirm it reverts cleanly
+  includeCablingChk.checked = false;
+  includeCablingChk.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(cablingControls.style.display, "none", "Length controls must hide again when cabling ticker is turned OFF");
+  assert.equal(financialTotalEl.textContent, totalBefore, "Total System Cost must revert when cabling ticker is turned OFF");
+  assert.notEqual(totalWithCustomRate, totalBefore);
+
+  console.log("✓ Optional AC & DC Cabling Ticker, Editable Rates & PDF Reflection verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

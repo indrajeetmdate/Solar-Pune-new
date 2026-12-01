@@ -219,6 +219,9 @@ export const DEFAULT_CONFIG = {
       ground: 4.5,
     },
     wiringRatePerW: 0,
+    acCableRatePerM: 131,      // 2 Core 4 sq mm AC Cable (Rs/m)
+    dcRedCableRatePerM: 59,    // 4 sq mm DC Cable Red (Rs/m)
+    dcBlackCableRatePerM: 59,  // 4 sq mm DC Cable Black (Rs/m)
     installationRatePerW: 2.5,
     consultancyRatePerW: 1,
     contingencyRate: 0,

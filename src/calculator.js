@@ -916,6 +916,24 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
     ? Number(pricing.wiringRatePerW)
     : 0;
   const wiringCost = dcCapacityWp * wiringRate;
+
+  // Optional AC & DC Solar Cabling cost (toggled from Financials & Savings)
+  const includeCabling = Boolean(input.includeCabling);
+  const acCableRate = pricing.acCableRatePerM !== undefined && pricing.acCableRatePerM !== null && !isNaN(pricing.acCableRatePerM)
+    ? Number(pricing.acCableRatePerM)
+    : 131;
+  const dcRedCableRate = pricing.dcRedCableRatePerM !== undefined && pricing.dcRedCableRatePerM !== null && !isNaN(pricing.dcRedCableRatePerM)
+    ? Number(pricing.dcRedCableRatePerM)
+    : 59;
+  const dcBlackCableRate = pricing.dcBlackCableRatePerM !== undefined && pricing.dcBlackCableRatePerM !== null && !isNaN(pricing.dcBlackCableRatePerM)
+    ? Number(pricing.dcBlackCableRatePerM)
+    : 59;
+  const acCableLengthM = includeCabling ? Math.max(0, Number(input.acCableLengthM) || 0) : 0;
+  const dcCableLengthM = includeCabling ? Math.max(0, Number(input.dcCableLengthM) || 0) : 0;
+  const acCableCost = includeCabling ? round(acCableLengthM * acCableRate, 0) : 0;
+  const dcCableCost = includeCabling ? round(dcCableLengthM * (dcRedCableRate + dcBlackCableRate), 0) : 0;
+  const cablingCost = acCableCost + dcCableCost;
+
   const installationCost = dcCapacityWp * (pricing.installationRatePerW !== undefined ? pricing.installationRatePerW : 2.5);
   const safetyAndEarthingCost = pricing.safetyAndEarthingCost !== undefined
     ? pricing.safetyAndEarthingCost
@@ -924,7 +942,7 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
 
   const preTaxSubtotal =
     panelCost + structureCost + inverterCost + backupInverterCost + batteryCost +
-    safetyAndEarthingCost + wiringCost + installationCost + consultancyCost;
+    safetyAndEarthingCost + wiringCost + cablingCost + installationCost + consultancyCost;
 
   // Contingency on pre-tax component subtotal
   const contingency = preTaxSubtotal * ((pricing.contingencyRate || 0) / 100);
@@ -1079,6 +1097,15 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
       safetyAndEarthing: round(safetyAndEarthingCost, 0),
       wiringExcludingCable: round(wiringCost, 0),
       electricalSafetyAndWiring: round(wiringCost + safetyAndEarthingCost, 0),
+      includeCabling,
+      acCableLengthM,
+      dcCableLengthM,
+      acCableRate,
+      dcRedCableRate,
+      dcBlackCableRate,
+      acCableCost,
+      dcCableCost,
+      cabling: round(cablingCost, 0),
       installation: round(installationCost, 0),
       consultancy: round(consultancyCost, 0),
       contingency: round(contingency, 0),

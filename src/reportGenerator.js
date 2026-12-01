@@ -118,11 +118,23 @@ export function getScopeOfWorkItems(option, input = {}) {
       .map(it => it.label.trim())
       .filter(Boolean);
 
+    const cBreakup = (option && option.costBreakup) || {};
+    const hasCabling = Boolean(cBreakup.includeCabling || input?.includeCabling);
+    const acLen = cBreakup.acCableLengthM ?? (Number(input?.acCableLengthM) || 0);
+    const dcLen = cBreakup.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0);
+    const cablingText = `AC & DC Solar Cabling (${acLen}m AC, ${dcLen}m DC)`;
+
     const items = [];
     rawItems.forEach(lbl => {
       if (/electrical\s*safety\s*(?:and|&)\s*wiring/i.test(lbl)) {
         if (!items.includes("Safety and earthing")) items.push("Safety and earthing");
-        if (!items.includes("Wiring excluding cable cost")) items.push("Wiring excluding cable cost");
+        if (hasCabling) {
+          if (!items.includes(cablingText)) items.push(cablingText);
+        } else {
+          if (!items.includes("Wiring excluding cable cost")) items.push("Wiring excluding cable cost");
+        }
+      } else if (hasCabling && /wiring\s*excluding\s*cable/i.test(lbl)) {
+        // Omit "Wiring excluding cable cost" when cabling is included
       } else {
         items.push(lbl);
       }
@@ -132,7 +144,11 @@ export function getScopeOfWorkItems(option, input = {}) {
     if (!items.some(it => /mounting\s*structure/i.test(it))) items.splice(1, 0, `Mounting Structure (${structLabel})`);
     if (!items.some(it => /inverter/i.test(it))) items.splice(2, 0, `${mainInverterPrefix} Inverter`);
     if (!items.some(it => /safety\s*(?:and|&)\s*earthing/i.test(it))) items.push("Safety and earthing");
-    if (!items.some(it => /wiring\s*excluding\s*cable/i.test(it))) items.push("Wiring excluding cable cost");
+    if (hasCabling) {
+      if (!items.some(it => /cabling/i.test(it))) items.push(cablingText);
+    } else {
+      if (!items.some(it => /wiring\s*excluding\s*cable/i.test(it))) items.push("Wiring excluding cable cost");
+    }
     if (!items.some(it => /installation\s*(?:and|&)\s*commissioning/i.test(it))) items.push("Installation & Commissioning");
     if (!items.some(it => /consultancy/i.test(it))) items.push("Consultancy");
     if (!items.some(it => /\bgst\b/i.test(it))) items.push("GST");
@@ -140,16 +156,19 @@ export function getScopeOfWorkItems(option, input = {}) {
   }
 
   // 3. Canonical default 8-item list
+  const cBreakup = (option && option.costBreakup) || {};
+  const hasCabling = Boolean(cBreakup.includeCabling || input?.includeCabling);
+  const acLen = cBreakup.acCableLengthM ?? (Number(input?.acCableLengthM) || 0);
+  const dcLen = cBreakup.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0);
   const items = [
     "Solar Panels",
     `Mounting Structure (${structLabel})`,
     `${mainInverterPrefix} Inverter`,
     "Safety and earthing",
-    "Wiring excluding cable cost",
+    hasCabling ? `AC & DC Solar Cabling (${acLen}m AC, ${dcLen}m DC)` : "Wiring excluding cable cost",
     "Installation & Commissioning",
     "Consultancy"
   ];
-  const cBreakup = (option && option.costBreakup) || {};
   if (cBreakup.backupInverter > 0) items.push("Backup Off-grid Inverter");
   if (cBreakup.battery > 0) items.push("Battery Storage");
   items.push("GST");
@@ -158,6 +177,9 @@ export function getScopeOfWorkItems(option, input = {}) {
 
 export function buildSystemIncludesText(option, input = {}) {
   const cBreakup = option.costBreakup || {};
+  const hasCabling = Boolean(cBreakup.includeCabling || input?.includeCabling);
+  const acLen = cBreakup.acCableLengthM ?? (Number(input?.acCableLengthM) || 0);
+  const dcLen = cBreakup.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0);
   let mainInverterPrefix = "On-grid";
   if (option.systemType === "hybrid") mainInverterPrefix = "Hybrid";
   if (option.systemType === "offgrid") mainInverterPrefix = "Off-grid";
@@ -170,6 +192,7 @@ export function buildSystemIncludesText(option, input = {}) {
     if (option.costBreakupList && option.costBreakupList.length > 0) {
       option.costBreakupList.forEach(it => {
         if (!it.isHidden && !it.isHeader) {
+          if (hasCabling && it.id === "wiringExcludingCable") return;
           includedItems.push(it.label);
         }
       });
@@ -181,7 +204,7 @@ export function buildSystemIncludesText(option, input = {}) {
         `Mounting Structure (${structLabel})`,
         `${mainInverterPrefix} Inverter`,
         "Safety and earthing",
-        "Wiring excluding cable cost",
+        hasCabling ? `AC & DC Solar Cabling (${acLen}m AC, ${dcLen}m DC)` : "Wiring excluding cable cost",
         "Installation & Commissioning",
         "Consultancy"
       );
@@ -314,6 +337,26 @@ export const PROPOSAL_TERMS_CATEGORIES = [
     ]
   }
 ];
+
+export function getProposalTermsCategories(costBreakup = {}) {
+  const hasCabling = Boolean(costBreakup && costBreakup.includeCabling);
+  if (!hasCabling) return PROPOSAL_TERMS_CATEGORIES;
+  const acLen = Number(costBreakup.acCableLengthM) || 0;
+  const dcLen = Number(costBreakup.dcCableLengthM) || 0;
+  return PROPOSAL_TERMS_CATEGORIES.map((cat) => {
+    if (!cat.categoryTitle.startsWith("C.")) return cat;
+    return {
+      ...cat,
+      terms: cat.terms.map((t) => {
+        if (!t.title.startsWith("2.")) return t;
+        return {
+          title: "2. Cabling, Wiring & Civil Works:",
+          desc: `Specified AC (${acLen}m, 2 Core 4 sq mm) and DC (${dcLen}m, 4 sq mm Red & Black) solar cabling is included in this proposal. Any additional cabling length beyond the included allowance will be billed at actual measured site length.`
+        };
+      })
+    };
+  });
+}
 
 /**
  * Generate Multi-Customer Building Solar Proposal PDF
@@ -531,13 +574,18 @@ export async function generateBuildingProposalPDF({
   doc.text("Shared Technical System Architecture", margin, yPos);
   yPos += 5;
 
+  const bldgCabling = summary.costBreakup || {};
+  const bldgCablingText = bldgCabling.includeCabling
+    ? `Supply, structural fabrication, AC (${bldgCabling.acCableLengthM || 0}m 2C 4 sq mm) & DC (${bldgCabling.dcCableLengthM || 0}m 4 sq mm R/B) cabling, statutory MSEDCL approvals & commissioning`
+    : "Supply, structural fabrication, DC/AC cabling (at actuals), statutory MSEDCL approvals & commissioning";
+
   const techRows = [
     ["Solar PV Modules", `${buildingData.panelMake || "Tier-1 Mono PERC DCR"} (${buildingData.panelWp || 550} Wp High-efficiency modules)`],
     ["Mounting Structure", "Elevated Hot-dip Galvanized (HDG 80-120 micron, 25+ yr structural durability)"],
     ["Inverter Architecture", summary.inverterModelSummary ? `${summary.inverterModelSummary} (Dedicated Inverter for Each Flat)` : "High-efficiency Multi-MPPT Grid-Tied Inverters with IP65 weatherproofing (Separate inverter per flat)"],
     ["Safety & Earthing", "Dedicated dual copper bonded earthing electrode rods (16mm & 14mm) + Type-2 SPDs"],
     ["Metering & Grid Interconnection", "Individual bi-directional net meters / Group Net Metering under MSEDCL Solar Regulations"],
-    ["Turnkey Inclusions", "Supply, structural fabrication, DC/AC cabling, statutory MSEDCL approvals & commissioning"]
+    ["Turnkey Inclusions", bldgCablingText]
   ];
 
   if (doc.autoTable) {
@@ -947,7 +995,7 @@ export async function generateBuildingProposalPDF({
     });
   };
 
-  renderBuildingTermsGroup(PROPOSAL_TERMS_CATEGORIES);
+  renderBuildingTermsGroup(getProposalTermsCategories(summary?.costBreakup));
 
   // ================= IF CHECKED: INDIVIDUAL RESIDENT PROPOSAL SHEETS =================
   if (includeIndividualSheets && flatLedger.length > 0) {
@@ -1906,6 +1954,11 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.text("• Note: All of the above are in line with MNRE guidelines (100% DCR, elevated ≥ 8 ft clearance).", margin + 5, yPos + 4.7);
     yPos += pillH + pillGap;
 
+    const cbPdf = option?.costBreakup || {};
+    const hasCablingPdf = Boolean(cbPdf.includeCabling || input?.includeCabling);
+    const acLenPdf = cbPdf.acCableLengthM ?? (Number(input?.acCableLengthM) || 0);
+    const dcLenPdf = cbPdf.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0);
+
     // 2. Cabling/Wiring Charges Note (Amber Highlight Pill)
     doc.setFillColor(255, 251, 235); // #fffbeb
     doc.setDrawColor(253, 230, 138); // #fde68a
@@ -1914,9 +1967,12 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setFillColor(245, 158, 11);  // #f59e0b left accent
     doc.roundedRect(margin, yPos, 2.2, pillH, 0.8, 0.8, "F");
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(8);
+    doc.setFontSize(hasCablingPdf ? 7.4 : 8);
     doc.setTextColor(146, 64, 14);   // #92400e dark amber
-    doc.text("• Note: Cabling/wiring charges will be at actual length of DC and AC cabling required.", margin + 5, yPos + 4.7);
+    const pdfCablingNote = hasCablingPdf
+      ? `• Note: AC (${acLenPdf}m, 2C 4 sq mm) & DC (${dcLenPdf}m, 4 sq mm Red+Black) cabling included; extra length at actuals.`
+      : "• Note: Cabling/wiring charges will be at actual length of DC and AC cabling required.";
+    doc.text(pdfCablingNote, margin + 5, yPos + 4.7);
     yPos += pillH + pillGap;
 
     // 3. Liaisoning & Discom Support Note (Blue Highlight Pill)
@@ -1934,6 +1990,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
     const costData = [];
     costData.push(["Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.)", formatCurrency(option.totalPreSubsidy)]);
+    if (hasCablingPdf) {
+      costData.push([`  Includes AC (${acLenPdf}m 2C 4 sq mm) & DC (${dcLenPdf}m 4 sq mm Red+Black) Solar Cabling`, "Included"]);
+    }
 
     // Conditionally include subsidy
     if (!hideSubsidy && (option.subsidy || 0) > 0) {
@@ -2610,7 +2669,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     });
   };
 
-  renderTermsGroup(PROPOSAL_TERMS_CATEGORIES);
+  renderTermsGroup(getProposalTermsCategories(option?.costBreakup));
 
   // ================= SECTION: Solar System Types =================
   doc.addPage();

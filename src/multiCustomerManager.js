@@ -209,6 +209,9 @@ export function calculateBuildingLedger({
   isSpecialCategoryState = false,
   loanInterestRate = 7,
   loanDownPaymentPct = 10,
+  includeCabling = false,
+  acCableLengthM = 0,
+  dcCableLengthM = 0,
   flats = [],
   config = DEFAULT_CONFIG,
 } = {}) {
@@ -285,6 +288,17 @@ export function calculateBuildingLedger({
   const wiringRate = pricing.wiringRatePerW !== undefined ? pricing.wiringRatePerW : 0;
   const safetyAndEarthingCostTotal = Math.max(15000, totalBuildingCapacityKw * 1500);
 
+  // Optional AC & DC Solar Cabling cost
+  const isCablingIncluded = Boolean(includeCabling);
+  const acCableRate = pricing.acCableRatePerM !== undefined && !isNaN(pricing.acCableRatePerM) ? Number(pricing.acCableRatePerM) : 131;
+  const dcRedCableRate = pricing.dcRedCableRatePerM !== undefined && !isNaN(pricing.dcRedCableRatePerM) ? Number(pricing.dcRedCableRatePerM) : 59;
+  const dcBlackCableRate = pricing.dcBlackCableRatePerM !== undefined && !isNaN(pricing.dcBlackCableRatePerM) ? Number(pricing.dcBlackCableRatePerM) : 59;
+  const effAcCableLen = isCablingIncluded ? Math.max(0, Number(acCableLengthM) || 0) : 0;
+  const effDcCableLen = isCablingIncluded ? Math.max(0, Number(dcCableLengthM) || 0) : 0;
+  const acCableCost = isCablingIncluded ? Math.round(effAcCableLen * acCableRate) : 0;
+  const dcCableCost = isCablingIncluded ? Math.round(effDcCableLen * (dcRedCableRate + dcBlackCableRate)) : 0;
+  const cablingCost = acCableCost + dcCableCost;
+
   // Calculate Building Gross Project Cost with Separate Inverters per Flat
   const totalDcWatts = totalBuildingCapacityKw * 1000;
   const effectivePanelRate = (panelRate !== null && panelRate !== undefined && Number(panelRate) > 0)
@@ -360,7 +374,7 @@ export function calculateBuildingLedger({
   const installationCost = totalDcWatts * installationRate;
   const consultancyCost = totalDcWatts * consultancyRate;
 
-  const preTaxSubtotal = panelCost + structureCost + inverterCost + installationCost + consultancyCost + safetyAndEarthingCostTotal + wiringCost;
+  const preTaxSubtotal = panelCost + structureCost + inverterCost + installationCost + consultancyCost + safetyAndEarthingCostTotal + wiringCost + cablingCost;
   const contingency = preTaxSubtotal * ((pricing.contingencyRate || 0) / 100);
   const costBeforeMargin = preTaxSubtotal + contingency;
   const marginRatePct = pricing.marginRate !== undefined ? Number(pricing.marginRate) : (DEFAULT_CONFIG.pricing.marginRate || 25);
@@ -560,6 +574,15 @@ export function calculateBuildingLedger({
       safetyAndEarthing: Math.round(safetyAndEarthingCostTotal),
       wiringExcludingCable: Math.round(wiringCost),
       electricalSafetyAndWiring: Math.round(safetyAndEarthingCostTotal + wiringCost),
+      includeCabling: isCablingIncluded,
+      acCableLengthM: effAcCableLen,
+      dcCableLengthM: effDcCableLen,
+      acCableRate,
+      dcRedCableRate,
+      dcBlackCableRate,
+      acCableCost,
+      dcCableCost,
+      cabling: Math.round(cablingCost),
       installation: Math.round(installationCost),
       consultancy: Math.round(consultancyCost),
       contingency: Math.round(contingency),

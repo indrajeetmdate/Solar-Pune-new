@@ -557,6 +557,18 @@
                 <input id="wiringRate" type="number" min="0" step="0.1" value="" placeholder="0">
               </label>
               <label class="field">
+                <span>AC Cable 2C 4sq mm (Rs/m)</span>
+                <input id="acCableRate" type="number" min="0" step="1" value="131">
+              </label>
+              <label class="field">
+                <span>DC Cable Red 4sq mm (Rs/m)</span>
+                <input id="dcRedCableRate" type="number" min="0" step="1" value="59">
+              </label>
+              <label class="field">
+                <span>DC Cable Black 4sq mm (Rs/m)</span>
+                <input id="dcBlackCableRate" type="number" min="0" step="1" value="59">
+              </label>
+              <label class="field">
                 <span>Installation (Rs/W)</span>
                 <input id="installationRate" type="number" min="0" step="0.1" value="2.5">
               </label>
@@ -1416,6 +1428,63 @@
             </div>
           </div>
 
+          <!-- Optional AC & DC Cabling / Wire Cost Card -->
+          <div class="detail-card" id="cablingCostCard" style="margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; font-weight: 700; color: #0f172a; margin: 0;">
+                <input type="checkbox" id="includeCabling" style="width: 16px; height: 16px; accent-color: #16a34a; cursor: pointer;">
+                <span>Include AC &amp; DC Cabling / Wire Cost in Proposal</span>
+              </label>
+              <span id="cablingStatusBadge" style="font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #fffbeb; color: #92400e; border: 1px solid #fde68a;">Excluded (Billed at Actuals)</span>
+            </div>
+
+            <div id="cablingLengthControls" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #cbd5e1;">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px;">
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 11px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px;">
+                    <label for="acCableLength" style="font-size: 12px; font-weight: 700; color: #0f172a;">AC Cable Length (2 Core 4 sq mm)</label>
+                    <span id="acCableRateLabel" style="font-size: 11px; color: #64748b; font-weight: 600;">₹131/m</span>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <input id="acCableLength" type="number" min="0" step="1" value="15" style="width: 85px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px; font-weight: 600;">
+                    <span style="font-size: 12px; color: #475569; font-weight: 600;">meters</span>
+                    <span id="acCableCostPreview" style="margin-left: auto; font-size: 12px; font-weight: 700; color: #0369a1;">₹1,965</span>
+                  </div>
+                  <div style="display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap;">
+                    <button type="button" class="cable-len-preset" data-target="acCableLength" data-len="10" style="padding: 2px 7px; font-size: 10.5px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;">10m</button>
+                    <button type="button" class="cable-len-preset" data-target="acCableLength" data-len="15" style="padding: 2px 7px; font-size: 10.5px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;">15m</button>
+                    <button type="button" class="cable-len-preset" data-target="acCableLength" data-len="20" style="padding: 2px 7px; font-size: 10.5px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;">20m</button>
+                    <button type="button" class="cable-len-preset" data-target="acCableLength" data-len="30" style="padding: 2px 7px; font-size: 10.5px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;">30m</button>
+                    <button type="button" class="cable-len-preset" data-target="acCableLength" data-len="50" style="padding: 2px 7px; font-size: 10.5px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;">50m</button>
+                  </div>
+                </div>
+
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 11px;">
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px;">
+                    <label for="dcCableLength" style="font-size: 12px; font-weight: 700; color: #0f172a;">DC Cable Length (4 sq mm Red + Black)</label>
+                    <span id="dcCableRateLabel" style="font-size: 11px; color: #64748b; font-weight: 600;">₹59+₹59/m</span>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <input id="dcCableLength" type="number" min="0" step="1" value="20" style="width: 85px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px; font-weight: 600;">
+                    <span style="font-size: 12px; color: #475569; font-weight: 600;">meters</span>
+                    <span id="dcCableCostPreview" style="margin-left: auto; font-size: 12px; font-weight: 700; color: #0369a1;">₹2,360</span>
+                  </div>
+                  <div style="display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap;">
+                    <button type="button" class="cable-len-preset" data-target="dcCableLength" data-len="10" style="padding: 2px 7px; font-size: 10.5px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;">10m</button>
+                    <button type="button" class="cable-len-preset" data-target="dcCableLength" data-len="15" style="padding: 2px 7px; font-size: 10.5px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;">15m</button>
+                    <button type="button" class="cable-len-preset" data-target="dcCableLength" data-len="20" style="padding: 2px 7px; font-size: 10.5px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;">20m</button>
+                    <button type="button" class="cable-len-preset" data-target="dcCableLength" data-len="30" style="padding: 2px 7px; font-size: 10.5px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;">30m</button>
+                    <button type="button" class="cable-len-preset" data-target="dcCableLength" data-len="50" style="padding: 2px 7px; font-size: 10.5px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;">50m</button>
+                  </div>
+                </div>
+              </div>
+              <div style="margin-top: 8px; font-size: 11.5px; color: #475569; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
+                <span>* DC cable length applies to both Red (+ve) and Black (-ve) 4 sq mm solar DC cables.</span>
+                <strong id="totalCablingPreTaxPreview" style="color: #0f172a;">Pre-tax Cabling: ₹4,325</strong>
+              </div>
+            </div>
+          </div>
+
           <!-- Itemized Cost Breakup List -->
           <div class="detail-card" style="margin-bottom: 12px;">
             <div class="section-heading compact" style="margin-bottom: 8px;">
@@ -1671,7 +1740,7 @@
               <div style="padding: 7px 12px; background: #ecfdf5; border: 1px solid #a7f3d0; border-left: 4px solid #10b981; border-radius: 4px; font-size: 12.5px; font-weight: 700; color: #065f46;">
                 • Note: All of the above are in line with MNRE guidelines.
               </div>
-              <div style="padding: 7px 12px; background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; border-radius: 4px; font-size: 12.5px; font-weight: 700; color: #92400e;">
+              <div id="proposalCablingNote" style="padding: 7px 12px; background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; border-radius: 4px; font-size: 12.5px; font-weight: 700; color: #92400e;">
                 • Note: Cabling/wiring charges will be at actual length of DC and AC cabling required.
               </div>
               <div style="padding: 7px 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #3b82f6; border-radius: 4px; font-size: 12.5px; font-weight: 700; color: #1e40af;">
