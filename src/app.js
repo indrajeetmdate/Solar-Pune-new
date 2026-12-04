@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG, TARIFF_PROFILES, PANEL_LABELS, STRUCTURE_LABELS, SYSTEM_LABELS, getPanelSpecificationText, INVERTER_PRICE_CATALOG, findPanelMakePreset } from "./config.js";
-import { calculateEstimate, calculateSolarFinancing, getPanelConfigurations, calculateSingleMeterSubsidy, distributeCapacityAcrossMeters, calculateLifetimeSavings, findInverterForCapacity } from "./calculator.js";
+import { calculateEstimate, calculateSolarFinancing, getPanelConfigurations, calculateSingleMeterSubsidy, distributeCapacityAcrossMeters, calculateLifetimeSavings, findInverterForCapacity, calculatePanelTierOptions } from "./calculator.js";
 import { buildLoanScheduleSummary } from "./loanEngine.js";
 import { parseMsebBillFile, parseMultipleMsebBillFiles } from "./billParser.js";
 import { isSupportedBillFile } from "./ocrExtractor.js";
@@ -81,7 +81,7 @@ if (typeof window !== "undefined") {
 
 const ASSUMPTION_IDS = [
   "panelType", "structureType", "capacityOverride", "inverterOverride", "inverterModelOverride", "batteryOverride", "backupLoad", "backupHours",
-  "panelDcrRate", "panelNonDcrRate", "tierBDcrRate", "tierBNonDcrRate", "tierCDcrRate", "tierCNonDcrRate", "batteryRate", "inverterPriceTier",
+  "tierADcrRate", "tierANonDcrRate", "tierBDcrRate", "tierBNonDcrRate", "panelDcrRate", "panelNonDcrRate", "batteryRate", "inverterPriceTier",
   "hotDipStructureRate", "galvalumeStructureRate", "gpPurlinStructureRate", "wiringRate", "acCableRate", "dcRedCableRate", "dcBlackCableRate", "installationRate", "consultancyRate", "transportCost",
   "contingencyRate", "marginRate",
   "panelWp", "ratesPanelWp", "panelEfficiency",
@@ -142,12 +142,12 @@ const ids = [
   "billFixedCharges",
   "billEnergyCharges",
   "billElectricityDuty",
-  "panelDcrRate",
-  "panelNonDcrRate",
+  "tierADcrRate",
+  "tierANonDcrRate",
   "tierBDcrRate",
   "tierBNonDcrRate",
-  "tierCDcrRate",
-  "tierCNonDcrRate",
+  "panelDcrRate",
+  "panelNonDcrRate",
   "batteryRate",
   "hotDipStructureRate",
   "galvalumeStructureRate",
@@ -427,12 +427,14 @@ function readConfig() {
   return {
     pricing: {
       panelRate: $("panelRate") && $("panelRate").value !== "" ? numberValue("panelRate") : null,
-      panelDcrRatePerWp: $("panelDcrRate") && $("panelDcrRate").value !== "" ? numberValue("panelDcrRate") : DEFAULT_CONFIG.pricing.panelDcrRatePerWp,
-      panelNonDcrRatePerWp: $("panelNonDcrRate") && $("panelNonDcrRate").value !== "" ? numberValue("panelNonDcrRate") : DEFAULT_CONFIG.pricing.panelNonDcrRatePerWp,
+      tierADcrRatePerWp: $("tierADcrRate") && $("tierADcrRate").value !== "" ? numberValue("tierADcrRate") : DEFAULT_CONFIG.pricing.tierADcrRatePerWp,
+      tierANonDcrRatePerWp: $("tierANonDcrRate") && $("tierANonDcrRate").value !== "" ? numberValue("tierANonDcrRate") : DEFAULT_CONFIG.pricing.tierANonDcrRatePerWp,
       tierBDcrRatePerWp: $("tierBDcrRate") && $("tierBDcrRate").value !== "" ? numberValue("tierBDcrRate") : DEFAULT_CONFIG.pricing.tierBDcrRatePerWp,
       tierBNonDcrRatePerWp: $("tierBNonDcrRate") && $("tierBNonDcrRate").value !== "" ? numberValue("tierBNonDcrRate") : DEFAULT_CONFIG.pricing.tierBNonDcrRatePerWp,
-      tierCDcrRatePerWp: $("tierCDcrRate") && $("tierCDcrRate").value !== "" ? numberValue("tierCDcrRate") : DEFAULT_CONFIG.pricing.tierCDcrRatePerWp,
-      tierCNonDcrRatePerWp: $("tierCNonDcrRate") && $("tierCNonDcrRate").value !== "" ? numberValue("tierCNonDcrRate") : DEFAULT_CONFIG.pricing.tierCNonDcrRatePerWp,
+      panelDcrRatePerWp: $("panelDcrRate") && $("panelDcrRate").value !== "" ? numberValue("panelDcrRate") : DEFAULT_CONFIG.pricing.panelDcrRatePerWp,
+      panelNonDcrRatePerWp: $("panelNonDcrRate") && $("panelNonDcrRate").value !== "" ? numberValue("panelNonDcrRate") : DEFAULT_CONFIG.pricing.panelNonDcrRatePerWp,
+      tierCDcrRatePerWp: $("panelDcrRate") && $("panelDcrRate").value !== "" ? numberValue("panelDcrRate") : DEFAULT_CONFIG.pricing.tierCDcrRatePerWp,
+      tierCNonDcrRatePerWp: $("panelNonDcrRate") && $("panelNonDcrRate").value !== "" ? numberValue("panelNonDcrRate") : DEFAULT_CONFIG.pricing.tierCNonDcrRatePerWp,
       batteryRatePerWh: $("batteryRate") && $("batteryRate").value !== "" ? numberValue("batteryRate") : DEFAULT_CONFIG.pricing.batteryRatePerWh,
       structureRates: {
         hotDip: $("hotDipStructureRate") && $("hotDipStructureRate").value !== "" ? numberValue("hotDipStructureRate") : DEFAULT_CONFIG.pricing.structureRates.hotDip,
@@ -8684,6 +8686,33 @@ function applyBreakupConfig(estimate, input, config = readConfig()) {
     option.paybackYears = option.annualSavings > 0 && option.netCost > 0 ? option.netCost / option.annualSavings : 0;
     option.roiPercent = option.netCost > 0 ? (option.annualSavings / option.netCost) * 100 : Infinity;
 
+    // Keep Panel Category Options (A, B, C) 100% in sync with actual Total (Inc. GST & Margin)
+    const panelsItem = finalItems.find((it) => it.id === "panels");
+    const panelsVal = (panelsItem && !panelsItem.isHidden) ? (panelsItem.value || 0) : 0;
+    const otherPreTax = preTaxSubtotal - panelsVal;
+    const effDcWp = (isBuildingMode && bSum)
+      ? ((bSum.totalBuildingCapacityKw || 0) * 1000)
+      : ((option.dcCapacityKw || 0) * 1000);
+    const pTypeStr = String(option.panelType || input.panelType || "dcr").toLowerCase();
+    const isDcrFlag = !pTypeStr.includes("nondcr") && !pTypeStr.includes("non_dcr") && (pTypeStr.startsWith("dcr") || pTypeStr.includes("_dcr"));
+    if (effDcWp > 0) {
+      option.panelTierOptions = calculatePanelTierOptions({
+        dcCapacityWp: effDcWp,
+        otherPreTax,
+        subsidy: option.subsidy || 0,
+        contingencyRate: input.contingencyRate || (config?.pricing?.contingencyRate || 0),
+        contingencyOverride: configContingency,
+        marginRate,
+        effectiveGstRate,
+        gstOverride: configGst,
+        isDcr: isDcrFlag,
+        pricing: config?.pricing || DEFAULT_CONFIG.pricing,
+      });
+      if (isBuildingMode && bSum) {
+        bSum.panelTierOptions = option.panelTierOptions;
+      }
+    }
+
     if (option.financing) {
       const effBill = input.monthlyBill > 0 ? input.monthlyBill : (option.currentBillBreakdown?.total || 0);
       const dpPct = (input.loanDownPaymentPct !== undefined && input.loanDownPaymentPct !== null && !isNaN(input.loanDownPaymentPct) && Number(input.loanDownPaymentPct) >= 0)
@@ -8735,12 +8764,12 @@ function buildProposalSnapshot() {
 
   // Structured Rates snapshot for direct inspection and export
   const rates = {
-    panelDcrRate: numberValue("panelDcrRate"),
-    panelNonDcrRate: numberValue("panelNonDcrRate"),
+    tierADcrRate: numberValue("tierADcrRate"),
+    tierANonDcrRate: numberValue("tierANonDcrRate"),
     tierBDcrRate: numberValue("tierBDcrRate"),
     tierBNonDcrRate: numberValue("tierBNonDcrRate"),
-    tierCDcrRate: numberValue("tierCDcrRate"),
-    tierCNonDcrRate: numberValue("tierCNonDcrRate"),
+    panelDcrRate: numberValue("panelDcrRate"),
+    panelNonDcrRate: numberValue("panelNonDcrRate"),
     batteryRate: numberValue("batteryRate"),
     hotDipStructureRate: numberValue("hotDipStructureRate"),
     galvalumeStructureRate: numberValue("galvalumeStructureRate"),
@@ -9662,12 +9691,12 @@ window.loadProposalState = function(data) {
       });
     } else if (sData.config && sData.config.pricing) {
       const p = sData.config.pricing;
-      if ($("panelDcrRate") && p.panelDcrRatePerWp !== undefined) $("panelDcrRate").value = p.panelDcrRatePerWp;
-      if ($("panelNonDcrRate") && p.panelNonDcrRatePerWp !== undefined) $("panelNonDcrRate").value = p.panelNonDcrRatePerWp;
+      if ($("tierADcrRate") && p.tierADcrRatePerWp !== undefined) $("tierADcrRate").value = p.tierADcrRatePerWp;
+      if ($("tierANonDcrRate") && p.tierANonDcrRatePerWp !== undefined) $("tierANonDcrRate").value = p.tierANonDcrRatePerWp;
       if ($("tierBDcrRate") && p.tierBDcrRatePerWp !== undefined) $("tierBDcrRate").value = p.tierBDcrRatePerWp;
       if ($("tierBNonDcrRate") && p.tierBNonDcrRatePerWp !== undefined) $("tierBNonDcrRate").value = p.tierBNonDcrRatePerWp;
-      if ($("tierCDcrRate") && p.tierCDcrRatePerWp !== undefined) $("tierCDcrRate").value = p.tierCDcrRatePerWp;
-      if ($("tierCNonDcrRate") && p.tierCNonDcrRatePerWp !== undefined) $("tierCNonDcrRate").value = p.tierCNonDcrRatePerWp;
+      if ($("panelDcrRate") && p.panelDcrRatePerWp !== undefined) $("panelDcrRate").value = p.panelDcrRatePerWp;
+      if ($("panelNonDcrRate") && p.panelNonDcrRatePerWp !== undefined) $("panelNonDcrRate").value = p.panelNonDcrRatePerWp;
       if ($("batteryRate") && p.batteryRatePerWh !== undefined) $("batteryRate").value = p.batteryRatePerWh;
       if (p.structureRates) {
         if ($("hotDipStructureRate") && p.structureRates.hotDip !== undefined) $("hotDipStructureRate").value = p.structureRates.hotDip;

@@ -1063,10 +1063,10 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   const pRateEl = document.getElementById("panelRate");
   pTypeEl.value = "nonDcr";
   pTypeEl.dispatchEvent(new window.Event("change"));
-  assert.equal(Number(pRateEl.value), 15, "Switching panelType to nonDcr must sync quick panelRate to 15");
+  assert.equal(Number(pRateEl.value), 13.5, "Switching panelType to nonDcr must sync quick panelRate to 13.5");
   pTypeEl.value = "dcr";
   pTypeEl.dispatchEvent(new window.Event("change"));
-  assert.equal(Number(pRateEl.value), 25.5, "Switching panelType back to dcr must sync quick panelRate to 25.5");
+  assert.equal(Number(pRateEl.value), 22, "Switching panelType back to dcr must sync quick panelRate to 22");
 }
 
 // 16. Regression Test: Multi-Meter Separate Inverters Visible in Financials & Savings
@@ -1315,6 +1315,13 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   // Restore defaults
   invModelSelect.value = "auto";
   invModelSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  panelMakeInput.value = "Sova";
+  panelMakeInput.dispatchEvent(new window.Event("change", { bubbles: true }));
+  document.getElementById("panelWp").value = "550";
+  document.getElementById("ratesPanelWp").value = "550";
+  document.getElementById("panelRate").value = "22";
+  document.getElementById("panelDcrRate").value = "22";
+  document.getElementById("panelDcrRate").dispatchEvent(new window.Event("input", { bubbles: true }));
 
   console.log("✓ Panel Make Presets, Transport Cost & Feston Micro Inverters UI verified successfully!");
 }
@@ -1324,15 +1331,30 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
 // =========================================================================
 {
   console.log("\nTesting Panel Brand Cost Categories (A, B, C) in Pricing, Financials & PDF...");
+  const tierADcrInput = document.getElementById("tierADcrRate");
+  const tierANonDcrInput = document.getElementById("tierANonDcrRate");
   const tierBDcrInput = document.getElementById("tierBDcrRate");
   const tierBNonDcrInput = document.getElementById("tierBNonDcrRate");
-  const tierCDcrInput = document.getElementById("tierCDcrRate");
-  const tierCNonDcrInput = document.getElementById("tierCNonDcrRate");
-  assert.ok(tierBDcrInput && tierBNonDcrInput && tierCDcrInput && tierCNonDcrInput, "Tier B & C rate inputs must exist in Pricing & Settings");
+  const tierCDcrInput = document.getElementById("panelDcrRate");
+  const tierCNonDcrInput = document.getElementById("panelNonDcrRate");
+  assert.ok(tierADcrInput && tierANonDcrInput && tierBDcrInput && tierBNonDcrInput && tierCDcrInput && tierCNonDcrInput, "Tier A, B & C rate inputs must exist in Pricing & Settings");
+  assert.equal(tierADcrInput.value, "25.5");
+  assert.equal(tierANonDcrInput.value, "15");
   assert.equal(tierBDcrInput.value, "23");
   assert.equal(tierBNonDcrInput.value, "14");
   assert.equal(tierCDcrInput.value, "22");
   assert.equal(tierCNonDcrInput.value, "13.5");
+
+  // Verify Category C matches Total System Cost even after editing Transport Cost
+  const transportEl = document.getElementById("transportCost");
+  transportEl.value = "5000";
+  transportEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+  const totalDisplayed = document.getElementById("financialTotalCost").textContent.trim();
+  const tierCards = document.getElementById("panelTierOptionsList").children;
+  assert.equal(tierCards.length, 3, "Must render 3 tier cards");
+  assert.ok(tierCards[2].textContent.includes(totalDisplayed), "Category C (lowest) must match updated Total (Inc. GST & Margin) in sync");
+  transportEl.value = "3000";
+  transportEl.dispatchEvent(new window.Event("input", { bubbles: true }));
 
   const tierListEl = document.getElementById("panelTierOptionsList");
   assert.ok(tierListEl, "Panel tier options list must exist in Financials & Savings");

@@ -255,8 +255,10 @@ export const INVERTER_PRICE_CATALOG = [
 
 export const DEFAULT_CONFIG = {
   pricing: {
-    panelDcrRatePerWp: 25.5,    // Category A DCR (Adani / Waaree / Premier / Usha)
-    panelNonDcrRatePerWp: 15,   // Category A Non-DCR
+    panelDcrRatePerWp: 22,      // Default / Category C DCR (Sova - lowest tier)
+    panelNonDcrRatePerWp: 13.5, // Default / Category C Non-DCR (lowest tier)
+    tierADcrRatePerWp: 25.5,    // Category A DCR (Adani / Waaree / Premier / Usha)
+    tierANonDcrRatePerWp: 15,   // Category A Non-DCR
     tierBDcrRatePerWp: 23,      // Category B DCR (UTL / Gautam)
     tierBNonDcrRatePerWp: 14,   // Category B Non-DCR
     tierCDcrRatePerWp: 22,      // Category C DCR (Sova)

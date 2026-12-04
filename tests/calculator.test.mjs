@@ -392,8 +392,8 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
 // ─────────────────────────────────────────────────────────────────────────────
 {
   // 1. Verify default pricing values match requirements
-  assert.equal(DEFAULT_CONFIG.pricing.panelDcrRatePerWp, 25.5, "Default Tier A DCR rate should be ₹25.5/Wp");
-  assert.equal(DEFAULT_CONFIG.pricing.panelNonDcrRatePerWp, 15, "Default Non-DCR rate should be ₹15/Wp");
+  assert.equal(DEFAULT_CONFIG.pricing.panelDcrRatePerWp, 22, "Default Category C DCR rate should be ₹22/Wp");
+  assert.equal(DEFAULT_CONFIG.pricing.panelNonDcrRatePerWp, 13.5, "Default Category C Non-DCR rate should be ₹13.5/Wp");
   assert.equal(DEFAULT_CONFIG.pricing.batteryRatePerWh, 17.5, "Default Battery rate should be ₹17.5/Wh");
   assert.equal(DEFAULT_CONFIG.pricing.structureRates.hotDip, 6, "Default Hot-dip structure rate should be ₹6/W");
   assert.equal(DEFAULT_CONFIG.pricing.structureRates.galvalume, 5.3, "Default Galvalume structure rate should be ₹5.3/W");
@@ -900,21 +900,23 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   assert.equal(tierA.tier, "A");
   assert.equal(tierB.tier, "B");
   assert.equal(tierC.tier, "C");
-  assert.equal(tierA.totalPreSubsidy, opt.totalPreSubsidy, "Total proposal cost must match Category A (25.5/15)");
+  assert.equal(tierC.isDefault, true, "Lowest Category C must be marked as default proposed cost");
+  assert.equal(tierC.totalPreSubsidy, opt.totalPreSubsidy, "Total proposal cost must match Category C (22/13.5)");
   assert.ok(tierA.totalPreSubsidy > tierB.totalPreSubsidy && tierB.totalPreSubsidy > tierC.totalPreSubsidy, "Tier A > Tier B > Tier C cost");
 
   // Non-DCR check
   const estNonDcr = calculateEstimate(makeInput({ panelType: "nonDcr" }), DEFAULT_CONFIG);
   const optNonDcr = estNonDcr.recommended;
-  assert.equal(optNonDcr.panelTierOptions[0].totalPreSubsidy, optNonDcr.totalPreSubsidy, "Non-DCR total proposal cost must match Category A (15 Rs/Wp)");
+  assert.equal(optNonDcr.panelTierOptions[2].totalPreSubsidy, optNonDcr.totalPreSubsidy, "Non-DCR total proposal cost must match Category C (13.5 Rs/Wp)");
   assert.ok(optNonDcr.panelTierOptions[0].totalPreSubsidy > optNonDcr.panelTierOptions[1].totalPreSubsidy);
   assert.ok(optNonDcr.panelTierOptions[1].totalPreSubsidy > optNonDcr.panelTierOptions[2].totalPreSubsidy);
 
-  // Custom editable Tier B & Tier C rates
+  // Custom editable Tier A, B & C rates
   const customTierEst = calculateEstimate(makeInput({ panelType: "dcr" }), {
     ...DEFAULT_CONFIG,
-    pricing: { ...DEFAULT_CONFIG.pricing, tierBDcrRatePerWp: 24, tierCDcrRatePerWp: 21 },
+    pricing: { ...DEFAULT_CONFIG.pricing, tierADcrRatePerWp: 26, tierBDcrRatePerWp: 24, panelDcrRatePerWp: 21 },
   });
+  assert.ok(customTierEst.recommended.panelTierOptions[0].totalPreSubsidy > tierA.totalPreSubsidy);
   assert.ok(customTierEst.recommended.panelTierOptions[1].totalPreSubsidy > tierB.totalPreSubsidy);
   assert.ok(customTierEst.recommended.panelTierOptions[2].totalPreSubsidy < tierC.totalPreSubsidy);
 
