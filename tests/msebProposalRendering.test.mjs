@@ -118,13 +118,14 @@ assert.ok(rightTable.body.some(r => r[0] === "Net Bill Payable"), "Must include 
 assert.ok(rightTable.body.some(r => r[0] === "Net Monthly Savings"), "Must include Net Monthly Savings");
 assert.ok(rightTable.body.some(r => r[0] === "Projected Annual Savings"), "Must include Projected Annual Savings");
 
-const warrantyTable = mockCalls.find(c => c.body && c.body.some(row => row[1] === "SOLAR PANEL"));
+const warrantyTable = mockCalls.find(c => c.body && c.body.some(row => row[1] === "SOLAR PANELS"));
 assert.ok(warrantyTable, "Warranty table must be generated in PDF");
-assert.equal(warrantyTable.body[0][2], "Tier-1 DCR Mono Bifacial Glass-to-Glass (550 Wp)", "Solar panel specification in warranty table must reflect selected bifacial panel");
+assert.ok(warrantyTable.body[0][2].includes("Cat A: Adani / Waaree / Premier / Usha | Cat B: UTL / Gautam | Cat C: Sova"), "Solar panel specification in warranty table must list Category A, B, C brand options");
 
 // Test 4: Earthing Rod specification verification in Product Warranty & Details
-const earthingRow = warrantyTable.body.find(row => row[1] === "EARTHING");
+const earthingRow = warrantyTable.body.find(row => row[1] === "EARTHING KIT");
 assert.ok(earthingRow, "Earthing row must be present in warranty table");
+assert.ok(earthingRow[2].includes("Kraman"), "Earthing kit must include Kraman make");
 assert.ok(earthingRow[2].includes("16 MM EARTHING ALU. CONDUCTOR ROD"), "Earthing rod must be 16 MM, not 16 SQ MM");
 assert.ok(earthingRow[2].includes("14 MM × 1 MTR COPPER ROD"), "Earthing rod must be 14 MM, not 14 SQ MM");
 assert.ok(!earthingRow[2].includes("16 SQ MM"), "Earthing rod must NOT specify 16 SQ MM");

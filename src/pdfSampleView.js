@@ -1,5 +1,5 @@
 import { getPanelSpecificationText } from "./config.js";
-import { getScopeOfWorkItems } from "./reportGenerator.js";
+import { getScopeOfWorkItems, getProposalWarrantyMaterialRows } from "./reportGenerator.js";
 
 let currentEstimates = null;
 let currentSelectedOption = null;
@@ -468,14 +468,8 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
             </tr>
           </thead>
           <tbody>
-            <tr><td style="text-align: center; font-weight: 700;">1</td><td><strong>SOLAR PANELS</strong></td><td>${warrantyPanelSpec}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">12 Year Warranty /<br>30 Year Performance Warranty</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">2</td><td><strong>MOUNTING STRUCTURE</strong></td><td>Elevated Hot-dip Galvanized Structure (HDG 80-120 micron, 25+ yr durability)</td><td style="text-align: center; color: #16a34a; font-weight: 700;">25-Year Galvanization &amp; Structural Integrity</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">3</td><td><strong>INVERTER ARCHITECTURE</strong></td><td>${warrantyInverterSpec}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">8-Year Comprehensive Replacement Warranty</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">4</td><td><strong>DCDB &amp; AC SWITCHGEAR</strong></td><td>HAVELLS / REPUTED MULTI-IN 600V-1000V DCDB with Type-2 SPDs</td><td style="text-align: center; color: #16a34a; font-weight: 700;">5 Year</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">5</td><td><strong>EARTHING &amp; SAFETY</strong></td><td>16 MM ALU. CONDUCTOR ROD; 14 MM × 1 MTR CHEMICAL COPPER BONDED RODS</td><td style="text-align: center; color: #16a34a; font-weight: 700;">10 Year System Life Warranty</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">6</td><td><strong>SOLAR DC/AC CABLING</strong></td><td>4 / 6 SQ MM COPPER TIN SOLAR CABLE (UV Resistant, Flame Retardant)</td><td style="text-align: center; color: #16a34a; font-weight: 700;">20 Year</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">7</td><td><strong>CIVIL CHAMBER</strong></td><td>HEAVY DUTY ISI STANDARD PRECAST CONCRETE CHAMBER</td><td style="text-align: center; color: #16a34a; font-weight: 700;">10 Year</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">8</td><td><strong>METERING &amp; INTERCONNECTION</strong></td><td>Bi-directional Net Meters under MSEDCL Solar Regulations</td><td style="text-align: center; color: #16a34a; font-weight: 700;">Statutory DISCOM Standard</td></tr>
+            ${getProposalWarrantyMaterialRows({ inverterLabel: "INVERTER ARCHITECTURE", inverterSpec: warrantyInverterSpec, isBuilding: true }).map(([sr, prod, spec, warr]) => `
+            <tr><td style="text-align: center; font-weight: 700;">${sr}</td><td><strong>${prod}</strong></td><td>${spec}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">${warr.replace(/\n/g, "<br>")}</td></tr>`).join("")}
           </tbody>
         </table>
         <div style="font-size: 6.8pt; font-style: italic; color: #64748b; margin-bottom: 3mm;">
@@ -1382,12 +1376,8 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
             </tr>
           </thead>
           <tbody>
-            <tr><td style="text-align: center; font-weight: 700;">1</td><td><strong>SOLAR PANEL</strong></td><td>${panelSpecText}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">12 Year Warranty /<br>30 Year Performance Warranty</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">2</td><td><strong>DCDB</strong></td><td>HAVELLS 1 IN 1 OUT 600 V</td><td style="text-align: center; color: #16a34a; font-weight: 700;">5 Year</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">3</td><td><strong>EARTHING</strong></td><td>16 MM EARTHING ALU. CONDUCTOR ROD; 14 MM × 1 MTR COPPER ROD</td><td style="text-align: center; color: #64748b;">—</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">4</td><td><strong>DC CABLE</strong></td><td>4 SQ MM COPPER TIN</td><td style="text-align: center; color: #16a34a; font-weight: 700;">20 Year</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">5</td><td><strong>CIVIL CHAMBER</strong></td><td>ISI STANDARD</td><td style="text-align: center; color: #16a34a; font-weight: 700;">10 Year</td></tr>
-            <tr><td style="text-align: center; font-weight: 700;">6</td><td><strong>${mainInverterPrefix.toUpperCase()} INVERTER</strong></td><td>${inverterWarrantySpec}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">10 Year Warranty</td></tr>
+            ${getProposalWarrantyMaterialRows({ inverterLabel: `${mainInverterPrefix.toUpperCase()} INVERTER`, inverterSpec: inverterWarrantySpec, isBuilding: false }).map(([sr, prod, spec, warr]) => `
+            <tr><td style="text-align: center; font-weight: 700;">${sr}</td><td><strong>${prod}</strong></td><td>${spec}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">${warr.replace(/\n/g, "<br>")}</td></tr>`).join("")}
           </tbody>
         </table>
         <div style="font-size: 6.8pt; font-style: italic; color: #64748b; margin-bottom: 3mm;">

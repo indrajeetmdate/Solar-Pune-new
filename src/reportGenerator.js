@@ -36,7 +36,7 @@ const loadImage = (url, maxDim = 400) => {
       resolve(null);
     }
   });
-};
+}
 
 // Helper to get canvas as image data
 const canvasToImageData = (canvasId) => {
@@ -356,6 +356,28 @@ export function getProposalTermsCategories(costBreakup = {}) {
       })
     };
   });
+}
+
+export function getProposalWarrantyMaterialRows({ inverterLabel = "ONGRID INVERTER", inverterSpec = "Grid-Tied Solar Inverter (IP65)", isBuilding = false } = {}) {
+  const panelBrandsSummary = "Cat A: Adani / Waaree / Premier / Usha | Cat B: UTL / Gautam | Cat C: Sova";
+  const invMake = inverterSpec && !/feston/i.test(inverterSpec) ? `Feston / ${inverterSpec}` : (inverterSpec || "Feston");
+  return [
+    ["1", "SOLAR PANELS", panelBrandsSummary, "12 Year Product /\n30 Year Performance Warranty"],
+    ["2", isBuilding ? "INVERTER ARCHITECTURE" : inverterLabel, invMake, isBuilding ? "8-Year Comprehensive Replacement Warranty" : "10 Year Warranty"],
+    ["3", "MOUNTING STRUCTURE", "Elevated Hot-dip Galvanized Structure (HDG 80-120 micron)", "25-Year Structural Integrity"],
+    ["4", "EARTHING KIT", "Kraman — 3 copper-bonded rods (16 MM EARTHING ALU. CONDUCTOR ROD; 14 MM × 1 MTR COPPER ROD), 1 lightning arrester, 15 kg compound & 3 pit covers", "10 Year System Life Warranty"],
+    ["5", "GENERATION METER", "L&T / HPL — Single/Three-phase generation & net meter", "Statutory DISCOM Standard"],
+    ["6", "ACDB + DCDB COMBO", "Havells + Sighter — ACDB + DCDB combo with Type-2 SPDs", "5 Year"],
+    ["7", "EARTHING CABLE", "Sky Elite — 16 sq. mm green earthing cable, 45 strands", "20 Year"],
+    ["8", "AC CABLE", "Polycab — 4 sq. mm AC cable", "20 Year"],
+    ["9", "DC SOLAR CABLE (RED & BLACK)", "Polycab / HPL — 4 sq. mm Red & Black DC solar cable (Copper Tin)", "20 Year"],
+    ["10", "CONDUIT PIPE", "Greatwhite — 25 mm conduit pipe", "Standard OEM"],
+    ["11", "MC4 SOLAR CONNECTOR", "Worldsun / Ningbo — MC4-type solar connector", "Standard OEM"],
+    ["12", "CABLE LUGS (16 SQ. MM)", "Kenbrook — Lugs for 16 sq. mm cable", "Standard OEM"],
+    ["13", "INSULATION TAPE", "Steelgrip — Electrical insulation tape", "Standard OEM"],
+    ["14", "CIVIL CHAMBER", "ISI Standard — Heavy duty precast concrete chamber", "10 Year"],
+    ["15", "BOS & MOUNTING HARDWARE", "Industry Standard — 25 mm saddle box, 8×35 mm Rawl plug, 35×8 black screws, flexible conduit, cable tray, tee & elbow fittings", "Project BOM Standard"],
+  ];
 }
 
 /**
@@ -903,16 +925,11 @@ export async function generateBuildingProposalPDF({
     ? `${summary.inverterModelSummary} (Dedicated Inverter for Each Flat)`
     : "High-efficiency Multi-MPPT Grid-Tied Inverters with IP65 weatherproofing (Separate inverter per flat)";
 
-  const warrantyData = [
-    ["1", "SOLAR PANELS", warrantyPanelSpec, "12 Year Warranty /\n30 Year Performance Warranty"],
-    ["2", "MOUNTING STRUCTURE", "Elevated Hot-dip Galvanized Structure (HDG 80-120 micron, 25+ yr durability)", "25-Year Galvanization & Structural Integrity"],
-    ["3", "INVERTER ARCHITECTURE", warrantyInverterSpec, "8-Year Comprehensive Replacement Warranty"],
-    ["4", "DCDB & AC SWITCHGEAR", "HAVELLS / REPUTED MULTI-IN 600V-1000V DCDB with Type-2 SPDs", "5 Year"],
-    ["5", "EARTHING & SAFETY", "16 MM ALU. CONDUCTOR ROD; 14 MM × 1 MTR CHEMICAL COPPER BONDED RODS", "10 Year System Life Warranty"],
-    ["6", "SOLAR DC/AC CABLING", "4 / 6 SQ MM COPPER TIN SOLAR CABLE (UV Resistant, Flame Retardant)", "20 Year"],
-    ["7", "CIVIL CHAMBER", "HEAVY DUTY ISI STANDARD PRECAST CONCRETE CHAMBER", "10 Year"],
-    ["8", "METERING & INTERCONNECTION", "Bi-directional Net Meters under MSEDCL Solar Regulations", "Statutory DISCOM Standard"]
-  ];
+  const warrantyData = getProposalWarrantyMaterialRows({
+    inverterLabel: "INVERTER ARCHITECTURE",
+    inverterSpec: warrantyInverterSpec,
+    isBuilding: true,
+  });
 
   if (doc.autoTable) {
     doc.autoTable({
@@ -2623,14 +2640,11 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     ? `${option.inverterModel} (Grid-Tied IP65)`
     : "Grid-Tied Solar Inverter (IP65)";
 
-  const warrantyData = [
-    ["1", "SOLAR PANEL", warrantyPanelSpec, "12 Year Warranty /\n30 Year Performance Warranty"],
-    ["2", "DCDB", "HAVELLS 1 IN 1 OUT 600 V", "5 Year"],
-    ["3", "EARTHING", "16 MM EARTHING ALU. CONDUCTOR ROD;\n14 MM × 1 MTR COPPER ROD", "—"],
-    ["4", "DC CABLE", "4 SQ MM COPPER TIN", "20 Year"],
-    ["5", "CIVIL CHAMBER", "ISI STANDARD", "10 Year"],
-    ["6", warrantyInverterLabel, warrantyInverterSpec, "10 Year Warranty"],
-  ];
+  const warrantyData = getProposalWarrantyMaterialRows({
+    inverterLabel: warrantyInverterLabel,
+    inverterSpec: warrantyInverterSpec,
+    isBuilding: false,
+  });
 
   doc.autoTable({
     startY: yPos,

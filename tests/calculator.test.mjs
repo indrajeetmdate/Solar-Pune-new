@@ -499,26 +499,30 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   const est = calculateEstimate(testInput, DEFAULT_CONFIG);
   await generateProposalPDF(est, est.recommended, { hidePayback: false });
 
-  const warrantyTable = mockCalls.find(c => c.body && c.body.some(row => row[1] === "SOLAR PANEL"));
+  const warrantyTable = mockCalls.find(c => c.body && c.body.some(row => row[1] === "SOLAR PANELS"));
   assert.ok(warrantyTable, "Warranty table must be generated in proposal PDF");
   assert.equal(warrantyTable.head[0][0], "Sr. No.");
   assert.equal(warrantyTable.head[0][1], "Product");
   assert.equal(warrantyTable.head[0][2], "Make & Specification");
   assert.equal(warrantyTable.head[0][3], "Warranty");
 
-  assert.equal(warrantyTable.body.length, 6, "Must contain all 6 specified product rows");
-  assert.equal(warrantyTable.body[0][1], "SOLAR PANEL");
+  assert.equal(warrantyTable.body.length, 15, "Must contain all 15 specified product & material make rows");
+  assert.equal(warrantyTable.body[0][1], "SOLAR PANELS");
+  assert.ok(warrantyTable.body[0][2].includes("Cat A: Adani / Waaree / Premier / Usha | Cat B: UTL / Gautam | Cat C: Sova"), "Solar panels must list Category A, B, C brand options");
   assert.ok(warrantyTable.body[0][3].includes("12 Year"), "Solar panel warranty must include 12 Year");
-  assert.equal(warrantyTable.body[1][1], "DCDB");
-  assert.equal(warrantyTable.body[1][2], "HAVELLS 1 IN 1 OUT 600 V");
-  assert.equal(warrantyTable.body[1][3], "5 Year");
-  assert.equal(warrantyTable.body[2][1], "EARTHING");
-  assert.equal(warrantyTable.body[3][1], "DC CABLE");
-  assert.equal(warrantyTable.body[3][3], "20 Year");
-  assert.equal(warrantyTable.body[4][1], "CIVIL CHAMBER");
-  assert.equal(warrantyTable.body[4][3], "10 Year");
-  assert.equal(warrantyTable.body[5][1], "ONGRID INVERTER");
-  assert.ok(warrantyTable.body[5][3].includes("10 Year"), "Inverter warranty must be 10 Year");
+  assert.equal(warrantyTable.body[1][1], "ONGRID INVERTER");
+  assert.ok(warrantyTable.body[1][2].includes("Feston"), "Inverter must include Feston make");
+  assert.ok(warrantyTable.body[1][3].includes("10 Year"), "Inverter warranty must be 10 Year");
+  assert.equal(warrantyTable.body[3][1], "EARTHING KIT");
+  assert.ok(warrantyTable.body[3][2].includes("Kraman"), "Earthing kit must include Kraman make");
+  assert.equal(warrantyTable.body[5][1], "ACDB + DCDB COMBO");
+  assert.ok(warrantyTable.body[5][2].includes("Havells + Sighter"));
+  assert.equal(warrantyTable.body[5][3], "5 Year");
+  assert.equal(warrantyTable.body[8][1], "DC SOLAR CABLE (RED & BLACK)");
+  assert.ok(warrantyTable.body[8][2].includes("Polycab / HPL"));
+  assert.equal(warrantyTable.body[8][3], "20 Year");
+  assert.equal(warrantyTable.body[13][1], "CIVIL CHAMBER");
+  assert.equal(warrantyTable.body[13][3], "10 Year");
 
   // Verify Warranty Terms & Conditions printed in PDF
   const flatTexts = [];
