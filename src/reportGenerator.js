@@ -1045,6 +1045,28 @@ export async function generateBuildingProposalPDF({
 
   renderBuildingTermsGroup(getProposalTermsCategories(summary?.costBreakup));
 
+  // Client Acceptance & Signature Block at end of Building Proposal
+  ensureBuildingVerticalSpace(30, "Proposal Acceptance & Sign-Off");
+  const bldgSigBoxH = 25;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(margin, tyPos, pageWidth - margin * 2, bldgSigBoxH, 1.5, 1.5, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.setTextColor(15, 23, 42);
+  doc.text("CLIENT ACCEPTANCE & APPROVAL", margin + 4, tyPos + 5.5);
+  doc.setDrawColor(100, 116, 139);
+  doc.setLineWidth(0.3);
+  doc.line(margin + 4, tyPos + 16, margin + 88, tyPos + 16);
+  doc.line(pageWidth - margin - 52, tyPos + 16, pageWidth - margin - 4, tyPos + 16);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  doc.setTextColor(51, 65, 85);
+  doc.text(`Client / Society Signature (${buildingData.buildingName || customerName || "Authorized Signatory"})`, margin + 4, tyPos + 21);
+  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 52, tyPos + 21);
+  tyPos += bldgSigBoxH + 4;
+
   // ================= IF CHECKED: INDIVIDUAL RESIDENT PROPOSAL SHEETS =================
   if (includeIndividualSheets && flatLedger.length > 0) {
     for (const flat of flatLedger) {
@@ -2766,9 +2788,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
   // Insert system_differences.png image
   if (sysDiffResult) {
-    // Ensure image doesn't overflow the page
+    // Ensure image doesn't overflow the page and leaves room for Client Signature & Date
     const maxWidth = pageWidth - margin * 2;
-    const maxHeight = pageHeight - yPos - 30;
+    const maxHeight = pageHeight - yPos - 55;
     const imgRatio = (sysDiffResult.width > 0) ? sysDiffResult.height / sysDiffResult.width : 1;
     const imgWidth = maxWidth;
     const imgHeight = imgWidth * imgRatio;
@@ -2778,9 +2800,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
     if (!isNaN(finalWidth) && !isNaN(finalHeight)) {
       doc.addImage(sysDiffResult.data, 'JPEG', margin, yPos, finalWidth, finalHeight);
-      yPos += finalHeight + 10;
+      yPos += finalHeight + 8;
     } else {
-      yPos += 10;
+      yPos += 8;
     }
   } else {
     // Fallback: text descriptions
@@ -2806,6 +2828,28 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       yPos += lines.length * 5 + 6;
     });
   }
+
+  // Client Acceptance & Signature Block at the end of the proposal
+  ensureVerticalSpace(32, "Proposal Acceptance & Sign-Off");
+  const sigY = Math.max(yPos, pageHeight - 48);
+  const sigBoxH = 26;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(margin, sigY, pageWidth - margin * 2, sigBoxH, 1.5, 1.5, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text("CLIENT ACCEPTANCE & APPROVAL", margin + 4, sigY + 6);
+  doc.setDrawColor(100, 116, 139);
+  doc.setLineWidth(0.3);
+  doc.line(margin + 4, sigY + 17, margin + 90, sigY + 17);
+  doc.line(pageWidth - margin - 54, sigY + 17, pageWidth - margin - 4, sigY + 17);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text(`Client Signature (${input.customerName || "Valued Customer"})`, margin + 4, sigY + 22);
+  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 54, sigY + 22);
 
   // ================= APPLY DYNAMIC FOOTERS TO ALL PAGES =================
   const totalPages = doc.internal.getNumberOfPages();

@@ -1372,6 +1372,7 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   assert.ok(modalBody.innerHTML.includes("background-color: #334155; color: #ffffff"), "Category table header must have dark #334155 background with #ffffff text");
   assert.ok(modalBody.innerHTML.includes("Cat A: Adani / Waaree / Premier / Usha | Cat B: UTL / Gautam | Cat C: Sova"), "Warranty table must list Solar Panel brands from Categories A, B, and C");
   assert.ok(modalBody.innerHTML.includes("Kraman") && modalBody.innerHTML.includes("Havells + Sighter") && modalBody.innerHTML.includes("Polycab") && modalBody.innerHTML.includes("Greatwhite") && modalBody.innerHTML.includes("Worldsun / Ningbo") && modalBody.innerHTML.includes("Kenbrook") && modalBody.innerHTML.includes("Steelgrip"), "Warranty table must include all Material Make List brands");
+  assert.ok(modalBody.innerHTML.includes("Client Signature") && modalBody.innerHTML.includes("Date:"), "Proposal must include Client Signature and Date block at the end");
   assert.equal(document.getElementById("dailyGeneration").value, "5", "Default daily solar generation must be 5 kWh/kW");
   assert.ok(!modalBody.innerHTML.includes("25.5/Wp") && !modalBody.innerHTML.includes("23/Wp") && !modalBody.innerHTML.includes("22/Wp"), "Proposal PDF must NOT show per-Wp rates");
   const sampleModalEl = document.getElementById("pdfSampleViewModal");

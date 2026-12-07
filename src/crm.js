@@ -568,10 +568,6 @@ export async function syncSavedCustomersWithLeads() {
         existing.customer_address = address;
         itemChanged = true;
       }
-      if (!hadSerialBefore && serial && existing.status === 'lead' && !statusWasManuallyUpdated(existing)) {
-        existing.status = 'proposal_sent';
-        itemChanged = true;
-      }
       if (itemChanged) {
         existing.updated_at = new Date().toISOString();
         leadsChanged = true;
@@ -589,7 +585,7 @@ export async function syncSavedCustomersWithLeads() {
         monthly_bill: bill ? Number(bill) : null,
         system_capacity_kw: capacity ? Number(capacity) : null,
         estimated_cost: cost ? Number(cost) : null,
-        status: 'proposal_sent',
+        status: 'lead',
         assigned_to: 'indrajeet.date@cnergy.co.in',
         assigned_name: 'Indrajeet Date',
         proposal_serial_no: serial,

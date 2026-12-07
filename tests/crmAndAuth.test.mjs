@@ -557,7 +557,7 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
     const syncedLead = allLeads.find(l => l.customer_name === "Kailash Patil" || l.proposal_serial_no === "DC/2026-27/PROP-7788");
     assert.ok(syncedLead, "Saved customer proposal must automatically sync into CRM Leads");
     assert.equal(syncedLead.proposal_serial_no, "DC/2026-27/PROP-7788", "Synced lead must have proposal serial number");
-    assert.equal(syncedLead.status, "proposal_sent", "Synced lead with proposal must have status 'proposal_sent'");
+    assert.equal(syncedLead.status, "lead", "Synced lead with proposal must default to 'lead' (manually selectable) instead of auto-updating to 'proposal_sent'");
     assert.equal(syncedLead.system_capacity_kw, 6.6, "System capacity must be synced from proposal");
     assert.equal(syncedLead.estimated_cost, 395000, "Estimated cost must be synced from proposal");
 
@@ -670,9 +670,15 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
     let leads = await fetchCrmLeads();
     let rohan = leads.find(l => l.proposal_serial_no === propSerial);
     assert.ok(rohan, "Synced proposal lead must exist");
-    assert.equal(rohan.status, "proposal_sent", "Brand-new synced proposal starts as 'proposal_sent'");
+    assert.equal(rohan.status, "lead", "Brand-new synced proposal starts as 'lead' (manual selection)");
 
-    // 1. User changes state back to 'lead' (New Lead) -> re-sync MUST NOT snap back to 'proposal_sent'
+    // 1. User manually changes state to 'proposal_sent' and back to 'lead' -> re-sync MUST NOT override manual selection
+    await window.handleCrmStatusChange(rohan.id, "proposal_sent");
+    await syncSavedCustomersWithLeads();
+    leads = await fetchCrmLeads();
+    rohan = leads.find(l => l.proposal_serial_no === propSerial);
+    assert.equal(rohan.status, "proposal_sent", "Manual change to 'proposal_sent' must persist");
+
     await window.handleCrmStatusChange(rohan.id, "lead");
     await syncSavedCustomersWithLeads();
     await window.renderCrmDashboard();

@@ -565,6 +565,21 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           <div><strong>1. Limitation of EPC Liability (Capped at 5%):</strong> To the extent permitted by law, the total cumulative aggregate liability of Datlion Cnergy Pvt. Ltd. for any claim or dispute arising under this proposal shall be subject to a Limitation of EPC Liability (Capped at 5%) of the total contract value actually received, excluding indirect or consequential downtime losses.</div>
           <div style="margin-top: 1mm;"><strong>2. Mutual Good Faith &amp; Exclusive Jurisdiction:</strong> Both parties agree to resolve any operational questions through mutual consultation and good-faith cooperation. Unresolved legal disputes shall be subject to the exclusive jurisdiction of the competent courts in Pune, Maharashtra, India.</div>
         </div>
+
+        <!-- Client Acceptance & Signature Block -->
+        <div class="pdf-signature-block" style="margin-top: 4mm; padding: 3mm 4mm; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px;">
+          <div style="font-size: 7.5pt; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2mm;">Client Acceptance &amp; Approval</div>
+          <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 10mm; font-size: 7.5pt; color: #334155;">
+            <div style="flex: 1;">
+              <div style="border-bottom: 1px solid #64748b; height: 8mm; margin-bottom: 1.5mm;"></div>
+              <div><strong>Client / Society Signature</strong> (<span class="editable-field">${bldgName}</span>)</div>
+            </div>
+            <div style="width: 45mm;">
+              <div style="border-bottom: 1px solid #64748b; height: 8mm; margin-bottom: 1.5mm;"></div>
+              <div><strong>Date:</strong> <span class="editable-field">____ / ____ / ________</span></div>
+            </div>
+          </div>
+        </div>
       </div>
       ${createPageFooter(tcContdPageNum, totalPagesCount)}
     </div>
@@ -1493,7 +1508,22 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         </p>
 
         <div style="text-align: center; flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden;">
-          <img src="https://solarcalculator.cnergy.co.in/src/system_differences.png" onerror="this.src='system_differences.png'; this.onerror=null;" alt="Solar System Types" style="max-width: 100%; max-height: 220mm; object-fit: contain;">
+          <img src="https://solarcalculator.cnergy.co.in/src/system_differences.png" onerror="this.src='system_differences.png'; this.onerror=null;" alt="Solar System Types" style="max-width: 100%; max-height: 175mm; object-fit: contain;">
+        </div>
+
+        <!-- Client Acceptance & Signature Block -->
+        <div class="pdf-signature-block" style="margin-top: 4mm; padding: 3.5mm 4.5mm; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px;">
+          <div style="font-size: 7.8pt; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2mm;">Client Acceptance &amp; Approval</div>
+          <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 10mm; font-size: 7.8pt; color: #334155;">
+            <div style="flex: 1;">
+              <div style="border-bottom: 1px solid #64748b; height: 9mm; margin-bottom: 1.5mm;"></div>
+              <div><strong>Client Signature</strong> (<span class="editable-field">${customerName}</span>)</div>
+            </div>
+            <div style="width: 48mm;">
+              <div style="border-bottom: 1px solid #64748b; height: 9mm; margin-bottom: 1.5mm;"></div>
+              <div><strong>Date:</strong> <span class="editable-field">____ / ____ / ________</span></div>
+            </div>
+          </div>
         </div>
       </div>
       ${createPageFooter(sysTypesPageNum, totalPages)}
