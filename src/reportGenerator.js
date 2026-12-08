@@ -1744,8 +1744,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   if (option.systemType === "offgrid") mainInverterPrefix = "Off-grid";
 
   const invCapStr = option.inverterModel
-    ? `${option.inverterCapacityKw} kW (${option.inverterModel})`
-    : `${option.inverterCapacityKw} kW`;
+    ? `${option.inverterRatingKw || option.inverterCapacityKw} kW (${option.inverterModel})`
+    : `${option.inverterRatingKw || option.inverterCapacityKw} kW`;
   const inverterSpecs = [
     [`${mainInverterPrefix} Inverter Capacity`, invCapStr],
   ];
@@ -2769,6 +2769,29 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
   renderTermsGroup(getProposalTermsCategories(option?.costBreakup));
 
+  // Client Acceptance & Signature Block just below the terms on the second last page
+  ensureVerticalSpace(32, "Proposal Acceptance & Sign-Off");
+  const sigY = yPos + 2;
+  const sigBoxH = 26;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(margin, sigY, pageWidth - margin * 2, sigBoxH, 1.5, 1.5, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text("CLIENT ACCEPTANCE & APPROVAL", margin + 4, sigY + 6);
+  doc.setDrawColor(100, 116, 139);
+  doc.setLineWidth(0.3);
+  doc.line(margin + 4, sigY + 17, margin + 90, sigY + 17);
+  doc.line(pageWidth - margin - 54, sigY + 17, pageWidth - margin - 4, sigY + 17);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(51, 65, 85);
+  doc.text(`Client Signature (${input.customerName || "Valued Customer"})`, margin + 4, sigY + 22);
+  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 54, sigY + 22);
+  yPos = sigY + sigBoxH + 4;
+
   // ================= SECTION: Solar System Types =================
   doc.addPage();
   yPos = 30;
@@ -2788,9 +2811,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
   // Insert system_differences.png image
   if (sysDiffResult) {
-    // Ensure image doesn't overflow the page and leaves room for Client Signature & Date
+    // Ensure image doesn't overflow the page
     const maxWidth = pageWidth - margin * 2;
-    const maxHeight = pageHeight - yPos - 55;
+    const maxHeight = pageHeight - yPos - 30;
     const imgRatio = (sysDiffResult.width > 0) ? sysDiffResult.height / sysDiffResult.width : 1;
     const imgWidth = maxWidth;
     const imgHeight = imgWidth * imgRatio;
@@ -2800,9 +2823,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
     if (!isNaN(finalWidth) && !isNaN(finalHeight)) {
       doc.addImage(sysDiffResult.data, 'JPEG', margin, yPos, finalWidth, finalHeight);
-      yPos += finalHeight + 8;
+      yPos += finalHeight + 10;
     } else {
-      yPos += 8;
+      yPos += 10;
     }
   } else {
     // Fallback: text descriptions
@@ -2828,28 +2851,6 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       yPos += lines.length * 5 + 6;
     });
   }
-
-  // Client Acceptance & Signature Block at the end of the proposal
-  ensureVerticalSpace(32, "Proposal Acceptance & Sign-Off");
-  const sigY = Math.max(yPos, pageHeight - 48);
-  const sigBoxH = 26;
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.35);
-  doc.roundedRect(margin, sigY, pageWidth - margin * 2, sigBoxH, 1.5, 1.5, "FD");
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text("CLIENT ACCEPTANCE & APPROVAL", margin + 4, sigY + 6);
-  doc.setDrawColor(100, 116, 139);
-  doc.setLineWidth(0.3);
-  doc.line(margin + 4, sigY + 17, margin + 90, sigY + 17);
-  doc.line(pageWidth - margin - 54, sigY + 17, pageWidth - margin - 4, sigY + 17);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(51, 65, 85);
-  doc.text(`Client Signature (${input.customerName || "Valued Customer"})`, margin + 4, sigY + 22);
-  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 54, sigY + 22);
 
   // ================= APPLY DYNAMIC FOOTERS TO ALL PAGES =================
   const totalPages = doc.internal.getNumberOfPages();

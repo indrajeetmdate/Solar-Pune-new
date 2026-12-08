@@ -553,12 +553,14 @@ export function findInverterForCapacity(capacityKw, connectionPhase = "1-phase",
   const isThreePhase = connectionPhase === "3-phase" || reqKw > 5.0;
   const targetPhase = isThreePhase ? "3-phase" : "1-phase";
 
+  const effectiveReqKw = reqKw - Math.min(0.5, reqKw * 0.05);
+
   if (targetPhase === "1-phase") {
     const singleCatalog = INVERTER_PRICE_CATALOG
       .filter((it) => it.phase === "1-phase")
       .sort((a, b) => a.capacityKw - b.capacityKw || (a.type === "micro" ? 1 : -1));
 
-    const match = singleCatalog.find((it) => it.capacityKw >= reqKw) || singleCatalog[singleCatalog.length - 1];
+    const match = singleCatalog.find((it) => it.capacityKw >= effectiveReqKw) || singleCatalog[singleCatalog.length - 1];
     return {
       cost: match[tier],
       modelName: match.label,
@@ -574,7 +576,7 @@ export function findInverterForCapacity(capacityKw, connectionPhase = "1-phase",
       .sort((a, b) => a.capacityKw - b.capacityKw);
 
     if (reqKw <= 136.0) {
-      const match = threeCatalog.find((it) => it.capacityKw >= reqKw) || threeCatalog[threeCatalog.length - 1];
+      const match = threeCatalog.find((it) => it.capacityKw >= effectiveReqKw) || threeCatalog[threeCatalog.length - 1];
       return {
         cost: match[tier],
         modelName: match.label,

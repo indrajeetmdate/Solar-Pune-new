@@ -753,6 +753,11 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   assert.equal(inv10.modelName, "10kw Three Phase");
   assert.equal(inv10.cost, 44378);
 
+  const inv10_03 = findInverterForCapacity(10.03, "3-phase", "price1");
+  assert.equal(inv10_03.modelName, "10kw Three Phase", "10.03 kWp array must select 10kw Three Phase inverter (not 12kw)");
+  assert.equal(inv10_03.ratingKw, 10.0);
+  assert.equal(inv10_03.cost, 44378);
+
   // 50.0 kW -> 50KW Three Phase (1,08,398 / 1,04,784)
   const inv50 = findInverterForCapacity(50.0, "3-phase", "price1");
   assert.equal(inv50.modelName, "50KW Three Phase");
