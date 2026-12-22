@@ -203,7 +203,6 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
                 <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.5mm 2mm; border-color: #1e293b;">Category</th>
                 <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.5mm 2mm; border-color: #1e293b;">Panel Brands</th>
                 <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.5mm 2mm; text-align: right; border-color: #1e293b;">Total System Cost (Inc. GST)</th>
-                <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.5mm 2mm; text-align: right; border-color: #1e293b;">Net Investment</th>
               </tr>
             </thead>
             <tbody>
@@ -214,7 +213,6 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
                 <td style="padding: 1.3mm 2mm;">${t.label}${isSel ? " (Selected)" : ""}</td>
                 <td style="padding: 1.3mm 2mm;">${t.brands}</td>
                 <td style="padding: 1.3mm 2mm; text-align: right; font-weight: 700;">${formatCurrency(t.totalPreSubsidy)}</td>
-                <td style="padding: 1.3mm 2mm; text-align: right;">${formatCurrency(t.netCost)}</td>
               </tr>`;
               }).join("")}
             </tbody>
@@ -1208,7 +1206,6 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
                 <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.2mm 2mm; border-color: #1e293b;">Category</th>
                 <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.2mm 2mm; border-color: #1e293b;">Panel Brands</th>
                 <th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.2mm 2mm; text-align: right; border-color: #1e293b;">Total System Cost (Inc. GST)</th>
-                ${!hideSubsidy && (option.subsidy || 0) > 0 ? `<th style="background-color: #334155 !important; color: #ffffff !important; padding: 1.2mm 2mm; text-align: right; border-color: #1e293b;">Net Payable Cost</th>` : ""}
               </tr>
             </thead>
             <tbody>
@@ -1219,7 +1216,6 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
                 <td style="padding: 1mm 2mm;">${t.label}${isSel ? " (Selected)" : ""}</td>
                 <td style="padding: 1mm 2mm;">${t.brands}</td>
                 <td style="padding: 1mm 2mm; text-align: right; font-weight: 700;">${formatCurrency(t.totalPreSubsidy)}</td>
-                ${!hideSubsidy && (option.subsidy || 0) > 0 ? `<td style="padding: 1mm 2mm; text-align: right;">${formatCurrency(t.netCost)}</td>` : ""}
               </tr>`;
               }).join("")}
             </tbody>

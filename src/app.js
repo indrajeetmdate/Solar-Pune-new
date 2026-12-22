@@ -8896,33 +8896,63 @@ function applyBreakupConfig(estimate, input, config = readConfig()) {
     option.roiPercent = option.netCost > 0 ? (option.annualSavings / option.netCost) * 100 : Infinity;
 
     // Keep Panel Category Options (A, B, C) 100% in sync with actual Total (Inc. GST & Margin)
-    const panelsItem = finalItems.find((it) => it.id === "panels");
-    const panelsVal = (panelsItem && !panelsItem.isHidden) ? (panelsItem.value || 0) : 0;
-    const otherPreTax = preTaxSubtotal - panelsVal;
-    const effDcWp = (isBuildingMode && bSum)
-      ? ((bSum.totalBuildingCapacityKw || 0) * 1000)
-      : ((option.dcCapacityKw || 0) * 1000);
-    const pTypeStr = String(option.panelType || input.panelType || "dcr").toLowerCase();
-    const isDcrFlag = !pTypeStr.includes("nondcr") && !pTypeStr.includes("non_dcr") && (pTypeStr.startsWith("dcr") || pTypeStr.includes("_dcr"));
-    if (effDcWp > 0) {
-      const activeCat = normalizePanelCategory(state.selectedPanelCategory || input.selectedPanelCategory || "C");
+    const activeCat = normalizePanelCategory(state.selectedPanelCategory || input.selectedPanelCategory || "C");
+    if (isBuildingMode && bSum) {
+      const hasManualOverrides = configList.some(c => c.isOverride) ||
+        (state.breakupConfigGst && state.breakupConfigGst[sysType] !== undefined) ||
+        (state.breakupConfigContingency && state.breakupConfigContingency[sysType] !== undefined) ||
+        (state.breakupConfigMarginPct && state.breakupConfigMarginPct[sysType] !== undefined);
       option.selectedPanelCategory = activeCat;
-      option.panelTierOptions = calculatePanelTierOptions({
-        dcCapacityWp: effDcWp,
-        otherPreTax,
-        subsidy: option.subsidy || 0,
-        contingencyRate: input.contingencyRate || (config?.pricing?.contingencyRate || 0),
-        contingencyOverride: configContingency,
-        marginRate,
-        effectiveGstRate,
-        gstOverride: configGst,
-        isDcr: isDcrFlag,
-        selectedTier: activeCat,
-        pricing: config?.pricing || DEFAULT_CONFIG.pricing,
-      });
-      if (isBuildingMode && bSum) {
-        bSum.selectedPanelCategory = activeCat;
-        bSum.panelTierOptions = option.panelTierOptions;
+      bSum.selectedPanelCategory = activeCat;
+      if (!hasManualOverrides && Array.isArray(bSum.panelTierOptions) && bSum.panelTierOptions.length === 3) {
+        // Preserve Building Ledger tier options computed with exact building DCR flag & pre-tax components
+        option.panelTierOptions = bSum.panelTierOptions;
+      } else {
+        const panelsItem = finalItems.find((it) => it.id === "panels");
+        const panelsVal = (panelsItem && !panelsItem.isHidden) ? (panelsItem.value || 0) : 0;
+        const otherPreTax = preTaxSubtotal - panelsVal;
+        const effDcWp = (bSum.totalBuildingCapacityKw || 0) * 1000;
+        const pTypeStr = String(bSum.panelType || input.panelType || "dcr").toLowerCase();
+        const isDcrFlag = !pTypeStr.includes("nondcr") && !pTypeStr.includes("non_dcr") && (pTypeStr.startsWith("dcr") || pTypeStr.includes("_dcr"));
+        if (effDcWp > 0) {
+          option.panelTierOptions = calculatePanelTierOptions({
+            dcCapacityWp: effDcWp,
+            otherPreTax,
+            subsidy: option.subsidy || 0,
+            contingencyRate: input.contingencyRate || (config?.pricing?.contingencyRate || 0),
+            contingencyOverride: configContingency,
+            marginRate,
+            effectiveGstRate,
+            gstOverride: configGst,
+            isDcr: isDcrFlag,
+            selectedTier: activeCat,
+            pricing: config?.pricing || DEFAULT_CONFIG.pricing,
+          });
+          bSum.panelTierOptions = option.panelTierOptions;
+        }
+      }
+    } else {
+      const panelsItem = finalItems.find((it) => it.id === "panels");
+      const panelsVal = (panelsItem && !panelsItem.isHidden) ? (panelsItem.value || 0) : 0;
+      const otherPreTax = preTaxSubtotal - panelsVal;
+      const effDcWp = (option.dcCapacityKw || 0) * 1000;
+      const pTypeStr = String(option.panelType || input.panelType || "dcr").toLowerCase();
+      const isDcrFlag = !pTypeStr.includes("nondcr") && !pTypeStr.includes("non_dcr") && (pTypeStr.startsWith("dcr") || pTypeStr.includes("_dcr"));
+      if (effDcWp > 0) {
+        option.selectedPanelCategory = activeCat;
+        option.panelTierOptions = calculatePanelTierOptions({
+          dcCapacityWp: effDcWp,
+          otherPreTax,
+          subsidy: option.subsidy || 0,
+          contingencyRate: input.contingencyRate || (config?.pricing?.contingencyRate || 0),
+          contingencyOverride: configContingency,
+          marginRate,
+          effectiveGstRate,
+          gstOverride: configGst,
+          isDcr: isDcrFlag,
+          selectedTier: activeCat,
+          pricing: config?.pricing || DEFAULT_CONFIG.pricing,
+        });
       }
     }
 

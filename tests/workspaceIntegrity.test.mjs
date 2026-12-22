@@ -1554,4 +1554,54 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ No Automatic Proposal Save (Manual Save Only) verified successfully!");
 }
 
+// =========================================================================
+// TEST 16: Building Mode Panel Category Sync & 3-Column Category Table
+// =========================================================================
+{
+  console.log("\nTesting Building Mode Category A Sync (even with Off-Grid selected) & 3-Column Table...");
+  const buildingTabBtn = document.getElementById("workspaceTabBuildingBtn");
+  if (buildingTabBtn) buildingTabBtn.click();
+
+  // Simulate user having selected Off-Grid (nonDcr) option before/during Building Mode
+  window.appState.selectedSystemIndex = 2;
+  const tierSelect = document.getElementById("selectedPanelCategory");
+  tierSelect.value = "A";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  window.updateBuildingStudio({ forceSyncFromLeft: true });
+
+  const bSum = window.appState.buildingData.summary;
+  assert.equal(bSum.selectedPanelCategory, "A");
+  assert.equal(bSum.panelTierOptions[0].isSelected, true);
+  assert.equal(
+    bSum.panelTierOptions[0].totalPreSubsidy,
+    bSum.totalBuildingGrossCost,
+    "Building Mode Category A (Selected) total must exactly match Turnkey Project Value (Gross)"
+  );
+  assert.ok(
+    bSum.panelTierOptions[0].totalPreSubsidy - bSum.panelTierOptions[1].totalPreSubsidy >
+    bSum.panelTierOptions[1].totalPreSubsidy - bSum.panelTierOptions[2].totalPreSubsidy,
+    "Building Mode Category A-B gap must reflect DCR rates (2.5 Rs/Wp > 1.0 Rs/Wp)"
+  );
+
+  // Verify Building Sample View Panel Brand Category Options table has strictly 3 columns
+  document.getElementById("openSampleViewBtn").click();
+  const bldgHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  const tableStart = bldgHtml.indexOf("Panel Brand Category Options (Total System Cost)");
+  assert.ok(tableStart !== -1, "Building Sample View must include Panel Brand Category Options table");
+  const tableSnippet = bldgHtml.slice(tableStart, tableStart + 1600);
+  assert.ok(tableSnippet.includes("Category") && tableSnippet.includes("Panel Brands") && tableSnippet.includes("Total System Cost (Inc. GST)"));
+  assert.ok(!tableSnippet.includes("Net Investment") && !tableSnippet.includes("Net Payable Cost"), "Category Options table must NOT include Net Investment / Net Payable Cost column");
+  const sampleModal = document.getElementById("pdfSampleViewModal");
+  if (sampleModal) sampleModal.style.display = "none";
+
+  // Restore defaults
+  window.appState.selectedSystemIndex = null;
+  tierSelect.value = "C";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  const singleTabBtn = document.getElementById("workspaceTabSingleBtn");
+  if (singleTabBtn) singleTabBtn.click();
+
+  console.log("✓ Building Mode Category A Sync & 3-Column Table verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

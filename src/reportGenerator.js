@@ -605,21 +605,19 @@ export async function generateBuildingProposalPDF({
         `${t.label}${isSel ? " (Selected)" : ""}`,
         t.brands,
         formatCurrency(t.totalPreSubsidy),
-        formatCurrency(t.netCost),
       ];
     });
     doc.autoTable({
       startY: yPos,
-      head: [["Category", "Panel Brands", "Total System Cost (Inc. GST)", "Net Investment"]],
+      head: [["Category", "Panel Brands", "Total System Cost (Inc. GST)"]],
       body: tierBody,
       theme: "grid",
       headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.5 },
       styles: { fontSize: 7.5, cellPadding: 2, textColor: [51, 65, 85] },
       columnStyles: {
-        0: { cellWidth: 36, fontStyle: "bold" },
-        1: { cellWidth: 64 },
-        2: { cellWidth: 42, halign: "right", fontStyle: "bold" },
-        3: { cellWidth: 38, halign: "right" },
+        0: { cellWidth: 42, fontStyle: "bold" },
+        1: { cellWidth: 88 },
+        2: { cellWidth: 50, halign: "right", fontStyle: "bold" },
       },
       didParseCell: function (data) {
         if (data.section === "body" && data.row.index === selectedBldgTierIndex) {
@@ -2247,7 +2245,6 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
     // Panel Brand Category Options (A / B / C - Total System Cost only, no per-Wp rates)
     if (Array.isArray(option.panelTierOptions) && option.panelTierOptions.length > 0 && doc.autoTable) {
-      const showNetCol = !hideSubsidy && (option.subsidy || 0) > 0;
       const selectedTierIndex = option.panelTierOptions.findIndex((t) =>
         t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)
       );
@@ -2256,14 +2253,10 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       doc.setTextColor(COLORS.black);
       doc.text("Panel Brand Category Options (Total System Cost):", margin, yPos + 1.5);
       yPos += 3.5;
-      const tierHead = showNetCol
-        ? [["Category", "Panel Brands", "Total System Cost (Inc. GST)", "Net Payable Cost"]]
-        : [["Category", "Panel Brands", "Total System Cost (Inc. GST)"]];
+      const tierHead = [["Category", "Panel Brands", "Total System Cost (Inc. GST)"]];
       const tierRows = option.panelTierOptions.map((t) => {
         const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
-        const base = [`${t.label}${isSel ? " (Selected)" : ""}`, t.brands, formatCurrency(t.totalPreSubsidy)];
-        if (showNetCol) base.push(formatCurrency(t.netCost));
-        return base;
+        return [`${t.label}${isSel ? " (Selected)" : ""}`, t.brands, formatCurrency(t.totalPreSubsidy)];
       });
       doc.autoTable({
         startY: yPos,
@@ -2272,9 +2265,11 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
         theme: "grid",
         headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 7.2 },
         styles: { fontSize: 7.2, cellPadding: 1.6, textColor: [51, 65, 85] },
-        columnStyles: showNetCol
-          ? { 0: { cellWidth: 36, fontStyle: "bold" }, 1: { cellWidth: 66 }, 2: { cellWidth: 42, halign: "right", fontStyle: "bold" }, 3: { cellWidth: 36, halign: "right" } }
-          : { 0: { cellWidth: 40, fontStyle: "bold" }, 1: { cellWidth: 85 }, 2: { cellWidth: 55, halign: "right", fontStyle: "bold" } },
+        columnStyles: {
+          0: { cellWidth: 42, fontStyle: "bold" },
+          1: { cellWidth: 88 },
+          2: { cellWidth: 50, halign: "right", fontStyle: "bold" },
+        },
         didParseCell: function (data) {
           if (data.section === "body" && data.row.index === selectedTierIndex) {
             data.cell.styles.fillColor = [240, 253, 244];
