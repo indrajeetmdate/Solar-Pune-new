@@ -924,7 +924,7 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
     const meterInverterDetails = metersToUse.map((m) => {
       const kw = Number(m.allocatedKw) || 0;
       const ph = m.phase || m.connectionPhase || (kw > 5.0 ? "3-phase" : "1-phase");
-      const inv = findInverterForCapacity(kw, ph, pricing.inverterPriceTier || "price1");
+      const inv = findInverterForCapacity(kw, ph, pricing.inverterPriceTier || "price1", m.inverterOverride);
       return {
         id: m.id,
         label: m.label || `Flat ${m.consumerNumber || ""}`,
@@ -1093,7 +1093,7 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
         const meterSavings = meterUnits > 0 ? round((meterOffset / meterUnits) * (meterBill * 0.85), 0) : 0;
 
         const ph = origMeter.phase || origMeter.connectionPhase || (meterKw > 5.0 ? "3-phase" : "1-phase");
-        const flatInv = findInverterForCapacity(meterKw, ph, pricing.inverterPriceTier || "price1");
+        const flatInv = findInverterForCapacity(meterKw, ph, pricing.inverterPriceTier || "price1", origMeter.inverterOverride);
 
         return {
           ...m,

@@ -80,7 +80,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
   const createPageHeader = (pageTitle = "Building Solar Proposal") => `
     <div class="pdf-page-header">
       <div style="display: flex; align-items: center; gap: 8px;">
-        <img src="https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png" onerror="this.src='logo.png'" alt="DC Energy" style="height: 32px; width: auto; object-fit: contain;">
+        <img src="https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png" onerror="this.onerror=null; this.src='logo.png';" alt="DC Energy" style="height: 32px; width: auto; object-fit: contain;">
         <div>
           <div class="pdf-company-title">DATLION CNERGY</div>
           <div class="pdf-company-sub">SOLAR EPC &amp; CLEAN ENERGY SOLUTIONS</div>
@@ -917,7 +917,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
   const createPageHeader = (pageTitle = "Solar System Proposal", subTitle = "") => `
     <div class="pdf-page-header">
       <div style="display: flex; align-items: center; gap: 8px;">
-        <img src="https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png" onerror="this.src='logo.png'" alt="DC Energy" style="height: 32px; width: auto; object-fit: contain;">
+        <img src="https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png" onerror="this.onerror=null; this.src='logo.png';" alt="DC Energy" style="height: 32px; width: auto; object-fit: contain;">
         <div>
           <div class="pdf-company-title">DATLION CNERGY</div>
           <div class="pdf-company-sub">SOLAR EPC &amp; CLEAN ENERGY SOLUTIONS</div>

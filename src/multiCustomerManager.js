@@ -4,9 +4,24 @@
  * CSV import/export, and combined master ledger calculations.
  */
 
-import { DEFAULT_CONFIG } from "./config.js";
+import { DEFAULT_CONFIG, INVERTER_PRICE_CATALOG } from "./config.js";
 import { calculateSolarFinancing } from "./loanEngine.js";
 import { findInverterForCapacity, calculatePanelTierOptions } from "./calculator.js";
+
+/**
+ * Normalize an inverter override string (ID or label) against INVERTER_PRICE_CATALOG.
+ * Returns empty string if blank / "auto" / unrecognized.
+ */
+export function resolveInverterOverrideKey(rawOverride) {
+  const norm = String(rawOverride || "").trim();
+  if (!norm || norm.toLowerCase() === "auto") return "";
+  const lower = norm.toLowerCase().replace(/\s+/g, " ");
+  const exact = INVERTER_PRICE_CATALOG.find(
+    (it) => (it.id && it.id.toLowerCase() === lower) || it.label.toLowerCase().replace(/\s+/g, " ") === lower
+  );
+  if (exact) return exact.id || exact.label;
+  return "";
+}
 
 // Distinct high-contrast color palette for up to 50 flats
 export const FLAT_COLOR_PALETTE = [
@@ -241,20 +256,37 @@ export function calculateBuildingLedger({
   // Approximate generation: 1 kWp produces ~105 units/month in Pune (465 units for 4.4 kWp)
   const unitsPerKwMonth = 105;
 
-  // Allocate panels to each flat based directly on its consumption requirement
+  // Allocate panels to each flat based directly on its consumption requirement (or manual kWp override)
   // Ensures flat recommendations are as close to requirement as possible (e.g. Flat 202: 376 units -> 6 panels of 550 Wp = 3.3 kW)
   const allocatedFlats = coloredFlats.map((f) => {
+    const autoPanels = getRecommendedPanelsForFlat(f.monthlyUnits, f.sanctionedLoad, panelWp, unitsPerKwMonth);
+    const autoAllocatedKw = Math.round((autoPanels * panelWp / 1000) * 100) / 100;
+    const rawKwOv = f.kwpOverride;
+    const parsedKwOv = (rawKwOv !== undefined && rawKwOv !== null && String(rawKwOv).trim() !== "")
+      ? Number(rawKwOv)
+      : NaN;
+    const isKwOverridden = Number.isFinite(parsedKwOv) && parsedKwOv > 0;
+
     let pCount;
-    if (f.manualPanels && Number(f.panels) > 0) {
+    let allocatedKw;
+    if (isKwOverridden) {
+      allocatedKw = Math.round(parsedKwOv * 100) / 100;
+      pCount = Math.max(1, Math.round((allocatedKw * 1000) / panelWp));
+    } else if (f.manualPanels && Number(f.panels) > 0) {
       pCount = Number(f.panels);
+      allocatedKw = Math.round((pCount * panelWp / 1000) * 100) / 100;
     } else {
-      pCount = getRecommendedPanelsForFlat(f.monthlyUnits, f.sanctionedLoad, panelWp, unitsPerKwMonth);
+      pCount = autoPanels;
+      allocatedKw = autoAllocatedKw;
     }
-    const allocatedKw = Math.round((pCount * panelWp / 1000) * 100) / 100;
     return {
       ...f,
       panels: pCount,
       allocatedKw,
+      autoPanels,
+      autoAllocatedKw,
+      kwpOverride: isKwOverridden ? allocatedKw : null,
+      isKwOverridden,
     };
   });
 
@@ -272,11 +304,19 @@ export function calculateBuildingLedger({
 
   // Only if strictRoofLimit is explicitly requested AND roof area is genuinely smaller
   if (config.strictRoofLimit && maxRoofPanels > 0 && maxRoofPanels < totalTargetPanels) {
-    finalFlats = allocatePanelsByConsumption(maxRoofPanels, coloredFlats, panelWp);
-    totalBuildingPanels = maxRoofPanels;
+    const redistributed = allocatePanelsByConsumption(maxRoofPanels, coloredFlats, panelWp);
+    finalFlats = redistributed.map((rf, idx) => {
+      const orig = allocatedFlats[idx];
+      if (orig && orig.isKwOverridden) return orig;
+      return { ...rf, autoPanels: orig?.autoPanels ?? rf.panels, autoAllocatedKw: orig?.autoAllocatedKw ?? rf.allocatedKw, kwpOverride: null, isKwOverridden: false };
+    });
+    totalBuildingPanels = finalFlats.reduce((s, f) => s + f.panels, 0);
   }
 
-  const totalBuildingCapacityKw = Math.round((totalBuildingPanels * panelWp / 1000) * 10) / 10;
+  const hasAnyKwOverride = finalFlats.some((f) => f.isKwOverridden);
+  const totalBuildingCapacityKw = hasAnyKwOverride
+    ? Math.round(finalFlats.reduce((s, f) => s + (Number(f.allocatedKw) || 0), 0) * 100) / 100
+    : Math.round((totalBuildingPanels * panelWp / 1000) * 10) / 10;
 
   // Pricing constants (matches calculator.js / config.js)
   const pricing = config.pricing || DEFAULT_CONFIG.pricing;
@@ -310,20 +350,27 @@ export function calculateBuildingLedger({
   const structureCost = totalDcWatts * structureRate;
   const wiringCost = totalDcWatts * wiringRate;
 
-  // Separate inverter sizing for each separate flat
+  // Separate inverter sizing for each separate flat (respecting per-flat inverterOverride)
   const flatInverterDetails = finalFlats.map((flat) => {
     const flatCapKw = flat.allocatedKw || (flat.panels * panelWp / 1000);
     const ph = flat.phase || (flatCapKw > 5.0 ? "3-phase" : "1-phase");
-    const inv = findInverterForCapacity(
+    const autoInv = findInverterForCapacity(
       flatCapKw,
       ph,
       pricing.inverterPriceTier || "price1"
     );
+    const overrideKey = resolveInverterOverrideKey(flat.inverterOverride);
+    const inv = overrideKey
+      ? findInverterForCapacity(flatCapKw, ph, pricing.inverterPriceTier || "price1", overrideKey)
+      : autoInv;
     return {
       flatId: flat.id,
       flatNo: flat.flatNo,
       allocatedKw: flatCapKw,
       inverter: inv,
+      autoInverter: autoInv,
+      inverterOverride: overrideKey || "auto",
+      isInverterOverridden: Boolean(overrideKey),
     };
   });
 
@@ -471,10 +518,15 @@ export function calculateBuildingLedger({
     });
 
     // Dedicated separate inverter for this individual flat
-    const flatInv = flatInverterDetails[idx]?.inverter || findInverterForCapacity(
+    const flatInvDetail = flatInverterDetails[idx];
+    const flatInvOverrideKey = flatInvDetail?.inverterOverride && flatInvDetail.inverterOverride !== "auto"
+      ? flatInvDetail.inverterOverride
+      : resolveInverterOverrideKey(flat.inverterOverride);
+    const flatInv = flatInvDetail?.inverter || findInverterForCapacity(
       flatCapKw,
       flat.phase || "1-phase",
-      pricing.inverterPriceTier || "price1"
+      pricing.inverterPriceTier || "price1",
+      flatInvOverrideKey
     );
 
     return {
@@ -489,7 +541,14 @@ export function calculateBuildingLedger({
       monthlyUnits: flatMonthlyUnits,
       monthlyBill: flatMonthlyBill,
       panels: flat.panels || 0,
+      autoPanels: flat.autoPanels ?? flat.panels ?? 0,
       allocatedKw: flatCapKw,
+      autoAllocatedKw: flat.autoAllocatedKw ?? flatCapKw,
+      kwpOverride: flat.isKwOverridden ? flat.kwpOverride : null,
+      isKwOverridden: Boolean(flat.isKwOverridden),
+      inverterOverride: flatInvOverrideKey || "auto",
+      isInverterOverridden: Boolean(flatInvOverrideKey),
+      autoInverterModel: flatInvDetail?.autoInverter?.modelName || flatInv?.modelName || "Inverter",
       inverterModel: flatInv?.modelName || "Inverter",
       inverterRatingKw: flatInv?.ratingKw || 0,
       inverterPhase: flatInv?.phase || "1-phase",
@@ -669,18 +728,20 @@ export function generateBuildingCSVTemplate() {
     "Phase",
     "MonthlyUnits",
     "MonthlyBill",
+    "KwpOverride",
+    "InverterOverride",
     "PaymentMode",
     "LoanDownPaymentPct",
     "LoanInterestRate",
   ];
 
   const sampleRows = [
-    ["101", "Rahul Sharma", "3", "LT-I", "1-phase", "280", "3100", "without_loan", "10", "7"],
-    ["102", "Anil Deshmukh", "4", "LT-I", "1-phase", "350", "3900", "without_loan", "10", "7"],
-    ["201", "Sunita Patil", "5", "LT-I", "3-phase", "480", "5400", "loan", "15", "7"],
-    ["202", "Amit Joshi", "3", "LT-I", "1-phase", "260", "2900", "without_loan", "10", "7"],
-    ["301", "Priya Kulkarni", "4", "LT-I", "1-phase", "320", "3600", "without_loan", "10", "7"],
-    ["302", "Suresh Mehta (Penthouse)", "6", "LT-I", "3-phase", "650", "7200", "loan", "10", "7"],
+    ["101", "Rahul Sharma", "3", "LT-I", "1-phase", "280", "3100", "", "", "without_loan", "10", "7"],
+    ["102", "Anil Deshmukh", "4", "LT-I", "1-phase", "350", "3900", "", "", "without_loan", "10", "7"],
+    ["201", "Sunita Patil", "5", "LT-I", "3-phase", "480", "5400", "5", "5Kw Three Phase", "loan", "15", "7"],
+    ["202", "Amit Joshi", "3", "LT-I", "1-phase", "260", "2900", "", "feston_micro_2_2kw", "without_loan", "10", "7"],
+    ["301", "Priya Kulkarni", "4", "LT-I", "1-phase", "320", "3600", "", "", "without_loan", "10", "7"],
+    ["302", "Suresh Mehta (Penthouse)", "6", "LT-I", "3-phase", "650", "7200", "", "", "loan", "10", "7"],
   ];
 
   const csvContent = [headers.join(","), ...sampleRows.map((r) => r.map(c => `"${c}"`).join(","))].join("\n");
@@ -810,6 +871,16 @@ export function parseBuildingCSV(csvText) {
     interestIdx = findCol((h) => h.includes("interest") || (h.includes("rate") && !h.includes("slab") && !h.includes("panel")));
   }
 
+  let kwpOverrideIdx = findCol((h) => h === "kwpoverride" || h === "kwoverride" || h === "overridekwp" || h === "overridekw" || h === "customkwp" || h === "manualkwp" || h === "allocatedkwoverride");
+  if (kwpOverrideIdx === -1) {
+    kwpOverrideIdx = findCol((h) => (h.includes("kwp") || h.includes("kw")) && (h.includes("override") || h.includes("custom") || h.includes("manual")));
+  }
+
+  let inverterOverrideIdx = findCol((h) => h === "inverteroverride" || h === "inverteroption" || h === "selectedinverter" || h === "custominverter" || h === "invertermodel" || h === "inverter");
+  if (inverterOverrideIdx === -1) {
+    inverterOverrideIdx = findCol((h) => h.includes("inverter") && !h.includes("cost") && !h.includes("price") && !h.includes("rating") && !h.includes("phase"));
+  }
+
   const colMap = {
     flatNo: flatNoIdx,
     customerName: custNameIdx,
@@ -818,6 +889,8 @@ export function parseBuildingCSV(csvText) {
     phase: phaseIdx,
     monthlyUnits: unitsIdx,
     monthlyBill: billIdx,
+    kwpOverride: kwpOverrideIdx,
+    inverterOverride: inverterOverrideIdx,
     paymentMode: payModeIdx,
     loanDownPaymentPct: downPctIdx,
     loanInterestRate: interestIdx,
@@ -853,6 +926,22 @@ export function parseBuildingCSV(csvText) {
     const loanDownPaymentPct = (colMap.loanDownPaymentPct !== -1) ? cleanNum(cols[colMap.loanDownPaymentPct], 10) : 10;
     const loanInterestRate = (colMap.loanInterestRate !== -1) ? cleanNum(cols[colMap.loanInterestRate], 7) : 7;
 
+    let kwpOverride = null;
+    if (colMap.kwpOverride !== -1 && cols[colMap.kwpOverride] !== undefined) {
+      const rawKw = String(cols[colMap.kwpOverride]).trim();
+      if (rawKw && rawKw.toLowerCase() !== "auto") {
+        const parsedKw = cleanNum(rawKw, 0);
+        if (parsedKw > 0) kwpOverride = Math.round(parsedKw * 100) / 100;
+      }
+    }
+
+    let inverterOverride = "auto";
+    if (colMap.inverterOverride !== -1 && cols[colMap.inverterOverride] !== undefined) {
+      const rawInv = String(cols[colMap.inverterOverride]).trim();
+      const resolvedKey = resolveInverterOverrideKey(rawInv);
+      if (resolvedKey) inverterOverride = resolvedKey;
+    }
+
     flats.push({
       id: `flat_${i}`,
       flatNo,
@@ -863,6 +952,8 @@ export function parseBuildingCSV(csvText) {
       phase,
       monthlyUnits,
       monthlyBill,
+      kwpOverride,
+      inverterOverride,
       paymentMode,
       loanMode,
       loanDownPaymentPct,
@@ -887,8 +978,11 @@ export function exportBuildingToCSV(flats) {
     "Phase",
     "MonthlyUnits",
     "MonthlyBill",
+    "KwpOverride",
+    "InverterOverride",
     "Panels",
     "AllocatedKw",
+    "InverterModel",
     "GrossCost",
     "Subsidy",
     "NetCost",
@@ -901,12 +995,15 @@ export function exportBuildingToCSV(flats) {
     f.flatNo || "",
     f.customerName || "",
     f.sanctionedLoad || 3,
-    f.consumerCategory || "LT-I",
+    f.consumerCategory || f.category || "LT-I",
     f.phase || "1-phase",
     f.monthlyUnits || 0,
     f.monthlyBill || 0,
+    (f.isKwOverridden && Number(f.kwpOverride) > 0) ? f.kwpOverride : (Number(f.kwpOverride) > 0 ? Number(f.kwpOverride) : ""),
+    (f.isInverterOverridden && f.inverterOverride && f.inverterOverride !== "auto") ? f.inverterOverride : (f.inverterOverride && f.inverterOverride !== "auto" ? f.inverterOverride : ""),
     f.panels || 0,
     f.allocatedKw || 0,
+    f.inverterModel || "",
     f.grossCost || 0,
     f.subsidy || 0,
     f.netCost || 0,

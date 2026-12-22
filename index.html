@@ -2084,8 +2084,8 @@
                     <th style="width: 80px;">Units/Mo *</th>
                     <th style="width: 90px;">Bill (₹) *</th>
                     <th style="width: 65px; text-align: center;">Panels</th>
-                    <th style="width: 70px; text-align: right;">kWp</th>
-                    <th style="width: 105px; text-align: left; color: #0284c7;">Inverter</th>
+                    <th style="width: 96px; text-align: right;">kWp (Override)</th>
+                    <th style="min-width: 175px; text-align: left; color: #0284c7;">Inverter (Override)</th>
                     <th style="width: 85px; text-align: right; background: #064e3b; color: #a7f3d0;">Subsidy (₹)</th>
                     <th style="width: 90px; text-align: right;">Gross (₹)</th>
                     <th style="width: 90px; text-align: right; background: #064e3b; color: #a7f3d0;">Net Cost (₹)</th>
@@ -2124,7 +2124,7 @@
             <!-- Notes & Instructions Card -->
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; font-size: 11px; color: #64748b; line-height: 1.5;">
               <strong style="color: #0f172a;">💡 Multi-Customer Society Workflow:</strong>
-              1. Enter or import flat details serially. Use <strong>⬇️ Same as above</strong> to instantly copy parameters from the previous resident.
+              1. Enter or import flat details serially (including optional <em>KwpOverride</em> &amp; <em>InverterOverride</em> columns in CSV). Use <strong>⬇️ Same as above</strong> to instantly copy parameters from the previous resident, or override any flat's kWp / Inverter inline for realtime recalculation.
               2. PM Surya Ghar subsidies are computed per individual flat using official pro-rata slabs (₹30k/kWp up to 2kW, ₹18k/kWp for 2–3kW, ₹78k cap for ≥3kW).
               3. Panels on the shared rooftop CAD are automatically assigned proportional to monthly unit consumption.
               4. Generate proposal with a single combined ledger, or check <em>"Include Full Individual Resident Sheets"</em> in the Proposal tab to produce full individual packs for each resident flat.

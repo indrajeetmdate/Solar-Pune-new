@@ -1683,7 +1683,7 @@ function renderMultiMeterTable() {
         const breakdownMatch = activeBreakdown.find((b) => b.id === meter.id || (meter.consumerNumber && b.consumerNumber === meter.consumerNumber));
         const effectiveAllocKw = Number(meter.allocatedKw) > 0 ? Number(meter.allocatedKw) : (Number(breakdownMatch?.allocatedKw) || 0);
         const sub = calculateSingleMeterSubsidy(effectiveAllocKw, meter.consumerCategory || "LT-I", { isSpecialCategoryState: isSpecialState });
-        const inv = findInverterForCapacity(effectiveAllocKw, meter.phase || meter.connectionPhase || (effectiveAllocKw > 5.0 ? "3-phase" : "1-phase"), priceTier);
+        const inv = findInverterForCapacity(effectiveAllocKw, meter.phase || meter.connectionPhase || (effectiveAllocKw > 5.0 ? "3-phase" : "1-phase"), priceTier, meter.inverterOverride);
         const invBadge = tr.querySelector(".mm-inverter-badge");
         const subBadge = tr.querySelector(".mm-subsidy-badge");
         if (invBadge && inv.modelName) invBadge.textContent = inv.modelName;
@@ -1702,7 +1702,7 @@ function renderMultiMeterTable() {
     const effectiveAllocKw = Number(meter.allocatedKw) > 0 ? Number(meter.allocatedKw) : (Number(breakdownMatch?.allocatedKw) || 0);
     const sub = calculateSingleMeterSubsidy(effectiveAllocKw, meter.consumerCategory || "LT-I", { isSpecialCategoryState: isSpecialState });
     totalSubsidies += sub;
-    const inv = findInverterForCapacity(effectiveAllocKw, meter.phase || meter.connectionPhase || (effectiveAllocKw > 5.0 ? "3-phase" : "1-phase"), priceTier);
+    const inv = findInverterForCapacity(effectiveAllocKw, meter.phase || meter.connectionPhase || (effectiveAllocKw > 5.0 ? "3-phase" : "1-phase"), priceTier, meter.inverterOverride);
 
     return `
       <tr data-meter-id="${meter.id}" style="border-bottom: 1px solid #e2e8f0; transition: background 0.15s;">
@@ -5945,9 +5945,76 @@ function updateBuildingStudio(options = {}) {
   if ($("bldgKpiSavings")) $("bldgKpiSavings").textContent = `₹${summary.totalAnnualSavings.toLocaleString("en-IN")} / yr`;
   if ($("bldgKpiPayback")) $("bldgKpiPayback").textContent = `${summary.buildingPaybackYears} yrs`;
 
-  // Render Table Rows (avoid wiping table if user is currently editing a cell)
+  // Helper to update computed cells in-place while typing (preserves active focus & cursor)
+  const updateBuildingRowInPlace = (tr, f) => {
+    const panelsCell = tr.querySelector(".flat-cell-panels");
+    if (panelsCell) panelsCell.textContent = String(f.panels);
+    const kwpInput = tr.querySelector(".flat-kwp-override");
+    if (kwpInput && document.activeElement !== kwpInput) {
+      kwpInput.value = f.isKwOverridden ? f.kwpOverride : (f.allocatedKw || 0).toFixed(2);
+    }
+    if (kwpInput) {
+      kwpInput.title = f.isKwOverridden
+        ? `Manual override (Auto: ${(f.autoAllocatedKw || 0).toFixed(2)} kWp). Clear or click ↺ to reset.`
+        : `Auto-sized (${(f.autoAllocatedKw || 0).toFixed(2)} kWp). Type to override.`;
+      kwpInput.style.border = f.isKwOverridden ? "1.5px solid #0284c7" : "";
+      kwpInput.style.background = f.isKwOverridden ? "#f0f9ff" : "";
+      kwpInput.style.fontWeight = f.isKwOverridden ? "700" : "600";
+      kwpInput.style.color = f.isKwOverridden ? "#0369a1" : "";
+    }
+    const resetKwpBtn = tr.querySelector(".btn-flat-reset-kwp");
+    if (resetKwpBtn) resetKwpBtn.style.display = f.isKwOverridden ? "inline-block" : "none";
+
+    const invSelect = tr.querySelector(".flat-inverter-override");
+    if (invSelect) {
+      const autoOpt = invSelect.querySelector('option[value="auto"]');
+      if (autoOpt) autoOpt.textContent = `Auto (${f.autoInverterModel || f.inverterModel || "Auto"})`;
+      if (document.activeElement !== invSelect) {
+        invSelect.value = f.isInverterOverridden ? f.inverterOverride : "auto";
+      }
+      invSelect.style.border = f.isInverterOverridden ? "1.5px solid #0284c7" : "";
+      invSelect.style.background = f.isInverterOverridden ? "#f0f9ff" : "";
+      invSelect.style.fontWeight = f.isInverterOverridden ? "700" : "600";
+      invSelect.style.color = f.isInverterOverridden ? "#0369a1" : "#0284c7";
+      invSelect.title = f.isInverterOverridden
+        ? `Manual override: ${f.inverterModel} (Auto: ${f.autoInverterModel || "—"})`
+        : `Auto-selected: ${f.inverterModel}`;
+    }
+
+    const subCell = tr.querySelector(".flat-cell-subsidy");
+    if (subCell) subCell.textContent = `₹${Number(f.subsidy || 0).toLocaleString("en-IN")}`;
+    const grossCell = tr.querySelector(".flat-cell-gross");
+    if (grossCell) grossCell.textContent = `₹${Number(f.grossCost || 0).toLocaleString("en-IN")}`;
+    const netCell = tr.querySelector(".flat-cell-net");
+    if (netCell) netCell.textContent = `₹${Number(f.netCost || 0).toLocaleString("en-IN")}`;
+    const savCell = tr.querySelector(".flat-cell-savings");
+    if (savCell) savCell.textContent = `₹${Number(f.monthlySavings || 0).toLocaleString("en-IN")}`;
+    const pbCell = tr.querySelector(".flat-cell-payback");
+    if (pbCell) pbCell.textContent = `${f.paybackYears} yrs`;
+  };
+
+  const activeInvTier = config?.pricing?.inverterPriceTier === "price2" ? "price2" : "price1";
+  const buildFlatInverterOptionsHtml = (f) => {
+    const autoLabel = escapeHtml(f.autoInverterModel || f.inverterModel || "Auto");
+    const opts = [`<option value="auto" ${!f.isInverterOverridden ? "selected" : ""}>Auto (${autoLabel})</option>`];
+    INVERTER_PRICE_CATALOG.forEach((inv) => {
+      const val = inv.id || inv.label;
+      const isSelected = f.isInverterOverridden && (f.inverterOverride === val || f.inverterOverride === inv.label);
+      const priceVal = Number(inv[activeInvTier] || inv.price1 || 0).toLocaleString("en-IN");
+      const phaseShort = inv.phase === "3-phase" ? "3-Ph" : "1-Ph";
+      opts.push(`<option value="${escapeHtml(val)}" ${isSelected ? "selected" : ""}>${escapeHtml(inv.label)} (${phaseShort}, ₹${priceVal})</option>`);
+    });
+    return opts.join("");
+  };
+
+  // Render Table Rows (update in-place while actively editing a cell so realtime calcs never drop focus)
   const tbody = $("buildingFlatsTableBody");
-  if (tbody && !tbody.contains(document.activeElement)) {
+  if (tbody && tbody.contains(document.activeElement) && tbody.querySelectorAll("tr").length === buildingResult.flatLedger.length) {
+    buildingResult.flatLedger.forEach((f, i) => {
+      const tr = tbody.querySelector(`tr[data-flat-idx="${i}"]`);
+      if (tr) updateBuildingRowInPlace(tr, f);
+    });
+  } else if (tbody) {
     tbody.innerHTML = buildingResult.flatLedger.map((f, i) => `
       <tr data-flat-idx="${i}">
         <td style="text-align: center; vertical-align: middle;">
@@ -5955,10 +6022,10 @@ function updateBuildingStudio(options = {}) {
           <span>${i + 1}</span>
         </td>
         <td>
-          <input type="text" class="flat-row-field" data-field="flatNo" data-idx="${i}" value="${f.flatNo}" style="width: 55px; font-weight: 700; text-align: center;">
+          <input type="text" class="flat-row-field" data-field="flatNo" data-idx="${i}" value="${escapeHtml(f.flatNo)}" style="width: 55px; font-weight: 700; text-align: center;">
         </td>
         <td>
-          <input type="text" class="flat-row-field" data-field="customerName" data-idx="${i}" value="${f.customerName}" style="width: 120px;">
+          <input type="text" class="flat-row-field" data-field="customerName" data-idx="${i}" value="${escapeHtml(f.customerName)}" style="width: 120px;">
         </td>
         <td>
           <input type="number" step="0.5" min="0.5" class="flat-row-field" data-field="sanctionedLoad" data-idx="${i}" value="${f.sanctionedLoad}" style="width: 55px; text-align: right;">
@@ -5983,14 +6050,23 @@ function updateBuildingStudio(options = {}) {
         <td>
           <input type="number" step="50" min="0" class="flat-row-field" data-field="monthlyBill" data-idx="${i}" value="${f.monthlyBill}" style="width: 65px; text-align: right;">
         </td>
-        <td style="text-align: center; font-weight: 700; color: #0f172a;">${f.panels}</td>
-        <td style="text-align: right; font-weight: 600;">${(f.allocatedKw || 0).toFixed(2)}</td>
-        <td style="text-align: left; font-size: 10px; font-weight: 600; color: #0284c7; white-space: nowrap;">${f.inverterModel || "—"}</td>
-        <td style="text-align: right; font-weight: 700; color: #15803d; background: #f0fdf4;">₹${Number(f.subsidy || 0).toLocaleString("en-IN")}</td>
-        <td style="text-align: right;">₹${Number(f.grossCost || 0).toLocaleString("en-IN")}</td>
-        <td style="text-align: right; font-weight: 700; color: #0284c7; background: #f0f9ff;">₹${Number(f.netCost || 0).toLocaleString("en-IN")}</td>
-        <td style="text-align: right; color: #15803d; font-weight: 600;">₹${Number(f.monthlySavings || 0).toLocaleString("en-IN")}</td>
-        <td style="text-align: center;">${f.paybackYears} yrs</td>
+        <td class="flat-cell-panels" style="text-align: center; font-weight: 700; color: #0f172a;">${f.panels}</td>
+        <td style="text-align: right; white-space: nowrap;">
+          <div style="display: inline-flex; align-items: center; gap: 2px; justify-content: flex-end;">
+            <input type="number" step="0.05" min="0" class="flat-row-field flat-kwp-override" data-field="kwpOverride" data-idx="${i}" value="${f.isKwOverridden ? f.kwpOverride : (f.allocatedKw || 0).toFixed(2)}" placeholder="${(f.autoAllocatedKw || 0).toFixed(2)}" title="${f.isKwOverridden ? `Manual override (Auto: ${(f.autoAllocatedKw || 0).toFixed(2)} kWp). Clear or click ↺ to reset.` : `Auto-sized (${(f.autoAllocatedKw || 0).toFixed(2)} kWp). Type to override.`}" style="width: 58px; text-align: right; font-weight: ${f.isKwOverridden ? "700" : "600"}; ${f.isKwOverridden ? "border: 1.5px solid #0284c7; background: #f0f9ff; color: #0369a1;" : ""}">
+            <button type="button" class="btn-flat-reset-kwp" data-idx="${i}" title="Reset kWp to Auto" style="display: ${f.isKwOverridden ? "inline-block" : "none"}; background: none; border: none; cursor: pointer; color: #0284c7; font-size: 11px; padding: 0 2px; font-weight: 700;">↺</button>
+          </div>
+        </td>
+        <td style="text-align: left;">
+          <select class="flat-row-field flat-inverter-override" data-field="inverterOverride" data-idx="${i}" title="${f.isInverterOverridden ? `Manual override: ${escapeHtml(f.inverterModel)} (Auto: ${escapeHtml(f.autoInverterModel || "—")})` : `Auto-selected: ${escapeHtml(f.inverterModel)}`}" style="font-size: 10px; max-width: 185px; width: 100%; color: ${f.isInverterOverridden ? "#0369a1" : "#0284c7"}; font-weight: ${f.isInverterOverridden ? "700" : "600"}; ${f.isInverterOverridden ? "border: 1.5px solid #0284c7; background: #f0f9ff;" : ""}">
+            ${buildFlatInverterOptionsHtml(f)}
+          </select>
+        </td>
+        <td class="flat-cell-subsidy" style="text-align: right; font-weight: 700; color: #15803d; background: #f0fdf4;">₹${Number(f.subsidy || 0).toLocaleString("en-IN")}</td>
+        <td class="flat-cell-gross" style="text-align: right;">₹${Number(f.grossCost || 0).toLocaleString("en-IN")}</td>
+        <td class="flat-cell-net" style="text-align: right; font-weight: 700; color: #0284c7; background: #f0f9ff;">₹${Number(f.netCost || 0).toLocaleString("en-IN")}</td>
+        <td class="flat-cell-savings" style="text-align: right; color: #15803d; font-weight: 600;">₹${Number(f.monthlySavings || 0).toLocaleString("en-IN")}</td>
+        <td class="flat-cell-payback" style="text-align: center;">${f.paybackYears} yrs</td>
         <td>
           <select class="flat-row-field" data-field="loanMode" data-idx="${i}" style="font-size: 10.5px;">
             <option value="yes" ${f.loanMode ? "selected" : ""}>Yes</option>
@@ -6006,19 +6082,50 @@ function updateBuildingStudio(options = {}) {
       </tr>
     `).join("");
 
-    // Wire input changes in table
+    // Wire realtime input & change handlers in table
+    const handleFlatRowFieldEvent = (e) => {
+      const idx = parseInt(e.target.dataset.idx, 10);
+      const field = e.target.dataset.field;
+      let val = e.target.value;
+      if (field === "sanctionedLoad" || field === "monthlyUnits" || field === "monthlyBill") {
+        val = Number(val) || 0;
+      } else if (field === "kwpOverride") {
+        const trimmed = String(val).trim();
+        const num = Number(trimmed);
+        val = (trimmed === "" || !Number.isFinite(num) || num <= 0) ? null : Math.round(num * 100) / 100;
+      } else if (field === "inverterOverride") {
+        val = (!val || String(val).toLowerCase() === "auto") ? "auto" : String(val);
+      } else if (field === "loanMode") {
+        val = val === "yes";
+      }
+      if (state.buildingFlats[idx]) {
+        state.buildingFlats[idx][field] = val;
+        updateBuildingStudio();
+      }
+    };
+
     tbody.querySelectorAll(".flat-row-field").forEach((el) => {
-      el.addEventListener("change", (e) => {
-        const idx = parseInt(e.target.dataset.idx, 10);
-        const field = e.target.dataset.field;
-        let val = e.target.value;
-        if (field === "sanctionedLoad" || field === "monthlyUnits" || field === "monthlyBill") {
-          val = Number(val) || 0;
-        } else if (field === "loanMode") {
-          val = val === "yes";
+      if (el.tagName === "INPUT") {
+        el.addEventListener("input", handleFlatRowFieldEvent);
+        if (el.dataset.field === "kwpOverride") {
+          el.addEventListener("blur", (e) => {
+            const idx = parseInt(e.target.dataset.idx, 10);
+            const fl = state.buildingData?.flatLedger?.[idx];
+            if (fl) {
+              e.target.value = fl.isKwOverridden ? fl.kwpOverride : (fl.allocatedKw || 0).toFixed(2);
+            }
+          });
         }
+      }
+      el.addEventListener("change", handleFlatRowFieldEvent);
+    });
+
+    // Wire reset-kWp-to-auto buttons
+    tbody.querySelectorAll(".btn-flat-reset-kwp").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.idx, 10);
         if (state.buildingFlats[idx]) {
-          state.buildingFlats[idx][field] = val;
+          state.buildingFlats[idx].kwpOverride = null;
           updateBuildingStudio();
         }
       });
@@ -6068,7 +6175,10 @@ function updateBuildingStudio(options = {}) {
   if ($("footBills")) $("footBills").textContent = `₹${summary.totalCurrentBill.toLocaleString("en-IN")}`;
   if ($("footPanels")) $("footPanels").textContent = String(summary.totalBuildingPanels);
   if ($("footKw")) $("footKw").textContent = `${summary.totalBuildingCapacityKw.toFixed(2)} kWp`;
-  if ($("footInverters")) $("footInverters").textContent = `${summary.totalInverters || summary.totalFlats} Inverters`;
+  if ($("footInverters")) {
+    $("footInverters").textContent = `${summary.totalInverters || summary.totalFlats} Inverters`;
+    $("footInverters").title = summary.inverterModelSummary || "";
+  }
   if ($("footSubsidy")) $("footSubsidy").textContent = `₹${summary.totalSubsidy.toLocaleString("en-IN")}`;
   if ($("footGross")) $("footGross").textContent = `₹${summary.totalBuildingGrossCost.toLocaleString("en-IN")}`;
   if ($("footNet")) $("footNet").textContent = `₹${summary.totalNetCost.toLocaleString("en-IN")}`;
@@ -6125,6 +6235,12 @@ function syncBuildingDataToWorkspace(buildingResult, options = {}) {
     monthlyUnits: Number(f.monthlyUnits) || 0,
     monthlyBill: Number(f.monthlyBill) || 0,
     allocatedKw: Number(f.allocatedKw) || 0,
+    kwpOverride: f.isKwOverridden ? Number(f.kwpOverride) : null,
+    inverterOverride: f.isInverterOverridden ? f.inverterOverride : "auto",
+    inverterModel: f.inverterModel || "",
+    inverterRatingKw: Number(f.inverterRatingKw) || 0,
+    inverterPhase: f.inverterPhase || f.phase || "1-phase",
+    inverterCost: Number(f.inverterCost) || 0,
     panels: Number(f.panels) || 0,
     subsidy: Number(f.subsidy) || 0,
     color: f.color,
@@ -7788,6 +7904,8 @@ function attachEvents() {
       phase: last ? last.phase : "1-phase",
       monthlyUnits: last ? last.monthlyUnits : 400,
       monthlyBill: last ? last.monthlyBill : 4500,
+      kwpOverride: null,
+      inverterOverride: "auto",
       loanMode: last ? last.loanMode : true,
     };
     flats.push(newFlat);
@@ -7822,7 +7940,10 @@ function attachEvents() {
   });
 
   $("exportCsvBtn")?.addEventListener("click", () => {
-    const csvContent = exportBuildingToCSV(state.buildingFlats);
+    const csvRows = (state.buildingData && Array.isArray(state.buildingData.flatLedger) && state.buildingData.flatLedger.length > 0)
+      ? state.buildingData.flatLedger
+      : state.buildingFlats;
+    const csvContent = exportBuildingToCSV(csvRows);
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -7932,13 +8053,21 @@ function attachEvents() {
         if (flatsList && flatsList.length > 0) {
           state.buildingFlats = flatsList;
 
-          // Calculate estimated requirements based on imported flat records
+          // Calculate estimated requirements based on imported flat records (respecting KwpOverride)
+          const importPanelWp = Number($("buildingPanelWpInput")?.value) || Number($("panelWp")?.value) || 550;
           const totalPanels = flatsList.reduce((sum, f) => {
-            const p = Number(f.panels) || getRecommendedPanelsForFlat(f.monthlyUnits, f.sanctionedLoad, 550, 105);
+            if (Number(f.kwpOverride) > 0) {
+              return sum + Math.max(1, Math.round((Number(f.kwpOverride) * 1000) / importPanelWp));
+            }
+            const p = Number(f.panels) || getRecommendedPanelsForFlat(f.monthlyUnits, f.sanctionedLoad, importPanelWp, 105);
             return sum + p;
           }, 0);
           const minRecommendedArea = Math.ceil((totalPanels * 27.5) / 0.70);
-          const totalKw = ((totalPanels * 550) / 1000).toFixed(1);
+          const hasKwOv = flatsList.some((f) => Number(f.kwpOverride) > 0);
+          const totalKw = (hasKwOv
+            ? flatsList.reduce((sum, f) => sum + (Number(f.kwpOverride) > 0 ? Number(f.kwpOverride) : ((Number(f.panels) || getRecommendedPanelsForFlat(f.monthlyUnits, f.sanctionedLoad, importPanelWp, 105)) * importPanelWp / 1000)), 0)
+            : (totalPanels * importPanelWp) / 1000
+          ).toFixed(1);
 
           const { l: recL, b: recB } = solveRoofDimensions(minRecommendedArea, 1.35);
 

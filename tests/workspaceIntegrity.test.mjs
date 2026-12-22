@@ -1381,4 +1381,56 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Panel Brand Cost Categories (A, B, C) verified successfully!");
 }
 
+// =========================================================================
+// TEST 13: Building Studio Realtime kWp & Inverter Override Controls
+// =========================================================================
+{
+  console.log("\nTesting Building Studio Realtime kWp & Inverter Override Controls...");
+  const buildingTabBtn = document.getElementById("workspaceTabBuildingBtn");
+  if (buildingTabBtn) buildingTabBtn.click();
+  window.updateBuildingStudio();
+
+  const tbody = document.getElementById("buildingFlatsTableBody");
+  assert.ok(tbody, "Building flats table body must exist");
+  const kwpInput0 = tbody.querySelector('input.flat-kwp-override[data-idx="0"]');
+  const invSelect0 = tbody.querySelector('select.flat-inverter-override[data-idx="0"]');
+  assert.ok(kwpInput0, "Per-flat kWp override input must exist");
+  assert.ok(invSelect0, "Per-flat inverter override select must exist");
+  assert.ok(Array.from(invSelect0.options).some(o => o.value === "feston_micro_1kw"), "Inverter override dropdown must include FESTON MICRO 1 KW");
+  assert.ok(Array.from(invSelect0.options).some(o => o.value === "feston_micro_2_2kw"), "Inverter override dropdown must include FESTON 2.2 KW MICRO");
+
+  const capBefore = document.getElementById("bldgKpiCapacity").textContent;
+  const costBefore = document.getElementById("bldgKpiCost").textContent;
+
+  // Realtime kWp override via input event
+  kwpInput0.value = "7.5";
+  kwpInput0.dispatchEvent(new window.Event("input", { bubbles: true }));
+  assert.notEqual(document.getElementById("bldgKpiCapacity").textContent, capBefore, "KPI capacity must update in realtime when kWp is overridden");
+  assert.notEqual(document.getElementById("bldgKpiCost").textContent, costBefore, "KPI cost must update in realtime when kWp is overridden");
+  assert.equal(window.appState.buildingData.flatLedger[0].allocatedKw, 7.5, "Flat ledger allocatedKw must match realtime override");
+  assert.equal(window.appState.buildingData.flatLedger[0].isKwOverridden, true);
+
+  // Realtime inverter override via change event
+  const costBeforeInv = document.getElementById("bldgKpiCost").textContent;
+  invSelect0.value = "feston_micro_2_2kw";
+  invSelect0.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(window.appState.buildingData.flatLedger[0].inverterModel, "FESTON 2.2 KW 1 PHASE MICRO INVERTER");
+  assert.equal(window.appState.buildingData.flatLedger[0].inverterCost, 14200);
+  assert.notEqual(document.getElementById("bldgKpiCost").textContent, costBeforeInv, "KPI cost must update in realtime when inverter is overridden");
+
+  // Reset kWp back to auto
+  const resetBtn0 = tbody.querySelector('.btn-flat-reset-kwp[data-idx="0"]');
+  assert.ok(resetBtn0 && resetBtn0.style.display !== "none", "Reset kWp button must be visible when kWp is overridden");
+  resetBtn0.click();
+  assert.equal(window.appState.buildingData.flatLedger[0].isKwOverridden, false, "Resetting kWp must clear override flag");
+
+  // Reset inverter back to auto
+  const invSelectAfter = tbody.querySelector('select.flat-inverter-override[data-idx="0"]');
+  invSelectAfter.value = "auto";
+  invSelectAfter.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(window.appState.buildingData.flatLedger[0].isInverterOverridden, false, "Resetting inverter to auto must clear override flag");
+
+  console.log("✓ Building Studio Realtime kWp & Inverter Override Controls verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

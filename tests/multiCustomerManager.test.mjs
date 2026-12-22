@@ -303,4 +303,60 @@ console.log("✓ Left-side pricing and rates configuration in Building Ledger ve
 console.log("✓ MNRE Guidelines 07.06.2024 Multi-Customer Building constraints verified!");
 
 console.log("✓ CSV template, parsing, and export verified.");
+
+// 8. Per-Flat kWp & Inverter Overrides + CSV Template/Import/Export Roundtrip
+console.log("Testing Per-Flat kWp & Inverter Overrides and CSV Roundtrip...");
+const overrideBaseLedger = calculateBuildingLedger({
+  buildingName: "Override Heights",
+  flats: [
+    { id: "ov1", flatNo: "101", customerName: "A", sanctionedLoad: 5, category: "LT-I", phase: "1-phase", monthlyUnits: 250, monthlyBill: 2800 },
+    { id: "ov2", flatNo: "102", customerName: "B", sanctionedLoad: 5, category: "LT-I", phase: "3-phase", monthlyUnits: 400, monthlyBill: 4500 },
+  ],
+});
+const ovAppliedLedger = calculateBuildingLedger({
+  buildingName: "Override Heights",
+  flats: [
+    { id: "ov1", flatNo: "101", customerName: "A", sanctionedLoad: 5, category: "LT-I", phase: "1-phase", monthlyUnits: 250, monthlyBill: 2800, kwpOverride: 4.5, inverterOverride: "feston_micro_2_2kw" },
+    { id: "ov2", flatNo: "102", customerName: "B", sanctionedLoad: 5, category: "LT-I", phase: "3-phase", monthlyUnits: 400, monthlyBill: 4500, kwpOverride: 6.0, inverterOverride: "10kw Three Phase" },
+  ],
+});
+
+const f1 = ovAppliedLedger.flatLedger[0];
+const f2 = ovAppliedLedger.flatLedger[1];
+assert.equal(f1.isKwOverridden, true);
+assert.equal(f1.allocatedKw, 4.5, "Flat 101 kWp must equal override 4.5");
+assert.equal(f1.isInverterOverridden, true);
+assert.equal(f1.inverterModel, "FESTON 2.2 KW 1 PHASE MICRO INVERTER");
+assert.equal(f1.inverterCost, 14200);
+assert.equal(f2.isKwOverridden, true);
+assert.equal(f2.allocatedKw, 6.0, "Flat 102 kWp must equal override 6.0");
+assert.equal(f2.isInverterOverridden, true);
+assert.equal(f2.inverterModel, "10kw Three Phase");
+assert.equal(f2.inverterCost, 44378);
+assert.equal(ovAppliedLedger.summary.totalBuildingCapacityKw, 10.5, "Total building kWp must reflect exact sum of overrides (4.5 + 6.0 = 10.5)");
+assert.equal(ovAppliedLedger.summary.costBreakup.inverter, 14200 + 44378, "Total inverter cost must sum overridden inverter costs");
+assert.notEqual(ovAppliedLedger.summary.totalBuildingGrossCost, overrideBaseLedger.summary.totalBuildingGrossCost, "Gross cost must update with overrides");
+assert.ok(ovAppliedLedger.summary.inverterModelSummary.includes("FESTON 2.2 KW 1 PHASE MICRO INVERTER") && ovAppliedLedger.summary.inverterModelSummary.includes("10kw Three Phase"));
+
+// CSV Template & Roundtrip
+const ovTemplate = generateBuildingCSVTemplate();
+assert.ok(ovTemplate.includes("KwpOverride") && ovTemplate.includes("InverterOverride"), "CSV template must include KwpOverride and InverterOverride headers");
+const ovExported = exportBuildingToCSV(ovAppliedLedger.flatLedger);
+assert.ok(ovExported.includes("KwpOverride") && ovExported.includes("InverterOverride") && ovExported.includes("InverterModel"), "Exported CSV must include override and inverter model columns");
+const ovReimported = parseBuildingCSV(ovExported);
+assert.equal(ovReimported.length, 2);
+assert.equal(ovReimported[0].kwpOverride, 4.5, "Re-imported CSV must preserve KwpOverride=4.5");
+assert.equal(ovReimported[0].inverterOverride, "feston_micro_2_2kw", "Re-imported CSV must preserve InverterOverride=feston_micro_2_2kw");
+assert.equal(ovReimported[1].kwpOverride, 6, "Re-imported CSV must preserve KwpOverride=6");
+assert.equal(ovReimported[1].inverterOverride, "10kw Three Phase", "Re-imported CSV must preserve InverterOverride='10kw Three Phase'");
+
+// Old template rows without overrides still stay auto
+const tmplParsed = parseBuildingCSV(ovTemplate);
+assert.equal(tmplParsed[0].kwpOverride, null, "Blank KwpOverride must stay null (auto)");
+assert.equal(tmplParsed[0].inverterOverride, "auto", "Blank InverterOverride must stay 'auto'");
+assert.equal(tmplParsed[2].kwpOverride, 5, "Sample override row 201 must parse KwpOverride=5");
+assert.equal(tmplParsed[2].inverterOverride, "5Kw Three Phase", "Sample override row 201 must parse InverterOverride='5Kw Three Phase'");
+assert.equal(tmplParsed[3].inverterOverride, "feston_micro_2_2kw", "Sample override row 202 must parse InverterOverride='feston_micro_2_2kw'");
+console.log("✓ Per-Flat kWp & Inverter Overrides and CSV Roundtrip verified!");
+
 console.log("ALL MULTI-CUSTOMER MANAGER TESTS PASSED! 🎉");
