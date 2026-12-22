@@ -1507,4 +1507,51 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Selectable Panel Brand Category (A / B / C) verified successfully!");
 }
 
+// =========================================================================
+// TEST 15: No Automatic Proposal Creation/Save on Open, Preview or PDF
+// =========================================================================
+{
+  console.log("\nTesting No Automatic Proposal Save (Manual Save Only)...");
+  localStorage.removeItem("solar_saved_proposals");
+  localStorage.removeItem("solar_proposal_last_saved");
+  window.createNewProposal();
+
+  // Opening app / creating a fresh draft must NOT save a proposal
+  const afterNew = JSON.parse(localStorage.getItem("solar_saved_proposals") || "[]");
+  assert.equal(afterNew.length, 0, "Opening app / creating a new draft must NOT auto-save a proposal");
+
+  // Opening Sample PDF View must NOT auto-create or save a proposal
+  document.getElementById("openSampleViewBtn").click();
+  const afterSample = JSON.parse(localStorage.getItem("solar_saved_proposals") || "[]");
+  assert.equal(afterSample.length, 0, "Opening Sample PDF View must NOT auto-save a proposal");
+  const sampleModal = document.getElementById("pdfSampleViewModal");
+  if (sampleModal) sampleModal.style.display = "none";
+
+  // Clicking Download Proposal PDF button must NOT auto-create or save a proposal
+  const dlBtn = document.getElementById("downloadProposalButtonInternal");
+  if (dlBtn) dlBtn.click();
+  const afterDownload = JSON.parse(localStorage.getItem("solar_saved_proposals") || "[]");
+  assert.equal(afterDownload.length, 0, "Clicking Download Proposal PDF must NOT auto-save a proposal");
+  if (sampleModal) sampleModal.style.display = "none";
+
+  // Updating customer details on an unsaved draft must NOT auto-create a proposal
+  const modalCustName = document.getElementById("modalCustomerName");
+  const modalUpdateOnly = document.getElementById("modalUpdateCustomerOnlyBtn");
+  if (modalCustName && modalUpdateOnly) {
+    modalCustName.value = "Draft Unsaved Customer";
+    modalUpdateOnly.click();
+    const afterUpdateOnly = JSON.parse(localStorage.getItem("solar_saved_proposals") || "[]");
+    assert.equal(afterUpdateOnly.length, 0, "Updating customer info on an unsaved draft must NOT auto-save a proposal");
+  }
+
+  // Clicking Save Data manually MUST create and save the proposal
+  const manualSaveBtn = document.getElementById("saveProposalButtonInternal");
+  assert.ok(manualSaveBtn, "Manual Save Data button must exist");
+  manualSaveBtn.click();
+  const afterManualSave = JSON.parse(localStorage.getItem("solar_saved_proposals") || "[]");
+  assert.equal(afterManualSave.length, 1, "Manual Save Data click MUST create and save exactly one proposal");
+
+  console.log("✓ No Automatic Proposal Save (Manual Save Only) verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

@@ -7779,7 +7779,11 @@ function attachEvents() {
       if (address && $("buildingAddressInput")) $("buildingAddressInput").value = address;
     }
 
-    saveProposalData();
+    if (state.currentProposalId || state.currentServerId) {
+      saveProposalData();
+    } else {
+      updateProposalStatusBadge("modified", state.currentProposalSerialNo || $("proposalSerialNo")?.value || "");
+    }
     render();
     closeChangeCustomerModal();
   });
@@ -7845,8 +7849,6 @@ function attachEvents() {
           return;
         }
       }
-
-      saveProposalData(); // Automatically save data
 
       const est = state.estimates || { input: {}, options: [], recommended: {} };
       const selectedOption = (state.selectedSystemIndex !== null && state.selectedSystemIndex >= 0 && est.options && state.selectedSystemIndex < est.options.length)
