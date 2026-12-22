@@ -385,3 +385,28 @@ export function getPanelSpecificationText(panelType, customSpec, panelWp = 550, 
   return `${prefix} Mono PERC / TOPCon (${wp} Wp)`;
 }
 
+export const PAYMENT_BANK_DETAILS = {
+  bankName: "HDFC",
+  accountNumber: "50200113008961",
+  ifscCode: "HDFC0001115",
+  accountHolder: "Datlion Cnergy Pvt. Ltd.",
+};
+
+export const PAYMENT_SCHEDULE_PHASES = [
+  { phase: "Phase 1", pct: 30, description: "Advance" },
+  { phase: "Phase 2", pct: 60, description: "After Installation" },
+  { phase: "Phase 3", pct: 10, description: "After Commissioning" },
+];
+
+export function calculatePaymentSchedule(totalAmount = 0) {
+  const total = Math.max(0, Math.round(Number(totalAmount) || 0));
+  const phase1 = Math.round(total * 0.30);
+  const phase2 = Math.round(total * 0.60);
+  const phase3 = Math.max(0, total - phase1 - phase2);
+  return [
+    { ...PAYMENT_SCHEDULE_PHASES[0], amount: phase1 },
+    { ...PAYMENT_SCHEDULE_PHASES[1], amount: phase2 },
+    { ...PAYMENT_SCHEDULE_PHASES[2], amount: phase3 },
+  ];
+}
+

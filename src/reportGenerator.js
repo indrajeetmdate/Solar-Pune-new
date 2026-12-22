@@ -1,4 +1,4 @@
-import { getPanelSpecificationText } from "./config.js";
+import { getPanelSpecificationText, PAYMENT_BANK_DETAILS, calculatePaymentSchedule } from "./config.js";
 
 // Helper to load image and get base64 data
 const loadImage = (url, maxDim = 400) => {
@@ -260,7 +260,7 @@ export const PROPOSAL_TERMS_CATEGORIES = [
     terms: [
       {
         title: "1. Quotation Validity & Milestone Progress:",
-        desc: "Pricing is valid for 15 days from issue date. Payments follow agreed project milestones (advance booking, material dispatch, installation, and commissioning), ensuring smooth procurement and prompt execution."
+        desc: "Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. Bank Details: HDFC Bank, A/c 50200113008961, IFSC HDFC0001115."
       },
       {
         title: "2. Cabling, Wiring & Civil Works at Actuals:",
@@ -591,17 +591,23 @@ export async function generateBuildingProposalPDF({
 
   // Panel Brand Category Cost Options (A / B / C - Total System Cost only)
   if (Array.isArray(summary.panelTierOptions) && summary.panelTierOptions.length > 0 && doc.autoTable) {
+    const selectedBldgTierIndex = summary.panelTierOptions.findIndex((t) =>
+      t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)
+    );
     doc.setTextColor(COLORS.primary);
     doc.setFontSize(10);
     doc.setFont("helvetica", "bold");
     doc.text("Panel Brand Category Options (Total System Cost)", margin, yPos);
     yPos += 4;
-    const tierBody = summary.panelTierOptions.map((t) => [
-      `${t.label}${t.isDefault ? " (Proposed)" : ""}`,
-      t.brands,
-      formatCurrency(t.totalPreSubsidy),
-      formatCurrency(t.netCost),
-    ]);
+    const tierBody = summary.panelTierOptions.map((t) => {
+      const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
+      return [
+        `${t.label}${isSel ? " (Selected)" : ""}`,
+        t.brands,
+        formatCurrency(t.totalPreSubsidy),
+        formatCurrency(t.netCost),
+      ];
+    });
     doc.autoTable({
       startY: yPos,
       head: [["Category", "Panel Brands", "Total System Cost (Inc. GST)", "Net Investment"]],
@@ -615,9 +621,75 @@ export async function generateBuildingProposalPDF({
         2: { cellWidth: 42, halign: "right", fontStyle: "bold" },
         3: { cellWidth: 38, halign: "right" },
       },
+      didParseCell: function (data) {
+        if (data.section === "body" && data.row.index === selectedBldgTierIndex) {
+          data.cell.styles.fillColor = [240, 253, 244];
+          data.cell.styles.fontStyle = "bold";
+          data.cell.styles.textColor = [22, 101, 52];
+        }
+      },
       margin: { left: margin, right: margin },
     });
     yPos = (doc.lastAutoTable?.finalY || yPos + 20) + 6;
+  }
+
+  // Payment Schedule & Banking Details (Building Proposal)
+  {
+    const bldgSchedule = calculatePaymentSchedule(summary.totalBuildingGrossCost);
+    const boxGap = 4;
+    const contentW = pageWidth - margin * 2;
+    const leftW = contentW * 0.58;
+    const rightW = contentW - leftW - boxGap;
+    const boxH = 21;
+
+    // Left: Highlighted Payment Schedule
+    doc.setFillColor(255, 251, 235);
+    doc.setDrawColor(253, 230, 138);
+    doc.setLineWidth(0.35);
+    doc.roundedRect(margin, yPos, leftW, boxH, 1.5, 1.5, "FD");
+    doc.setFillColor(245, 158, 11);
+    doc.roundedRect(margin, yPos, 2.2, boxH, 0.8, 0.8, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.8);
+    doc.setTextColor(146, 64, 14);
+    doc.text("PAYMENT SCHEDULE (Total Project Value)", margin + 4.5, yPos + 4.8);
+    let sy = yPos + 9.2;
+    bldgSchedule.forEach((p) => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.2);
+      doc.setTextColor(COLORS.black);
+      doc.text(`${p.phase}: ${p.pct}% ${p.description}`, margin + 4.5, sy);
+      doc.text(formatCurrency(p.amount), margin + leftW - 3.5, sy, { align: "right" });
+      sy += 4.3;
+    });
+
+    // Right: Banking Details for Payment
+    const rx = margin + leftW + boxGap;
+    doc.setFillColor(239, 246, 255);
+    doc.setDrawColor(191, 219, 254);
+    doc.roundedRect(rx, yPos, rightW, boxH, 1.5, 1.5, "FD");
+    doc.setFillColor(37, 99, 235);
+    doc.roundedRect(rx, yPos, 2.2, boxH, 0.8, 0.8, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.8);
+    doc.setTextColor(30, 64, 175);
+    doc.text("BANKING DETAILS FOR PAYMENT", rx + 4.5, yPos + 4.8);
+    doc.setFontSize(7.3);
+    doc.setTextColor(COLORS.black);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Bank: `, rx + 4.5, yPos + 9.5);
+    doc.setFont("helvetica", "bold");
+    doc.text(PAYMENT_BANK_DETAILS.bankName, rx + 14, yPos + 9.5);
+    doc.setFont("helvetica", "normal");
+    doc.text(`A/c: `, rx + 4.5, yPos + 13.8);
+    doc.setFont("helvetica", "bold");
+    doc.text(PAYMENT_BANK_DETAILS.accountNumber, rx + 14, yPos + 13.8);
+    doc.setFont("helvetica", "normal");
+    doc.text(`IFSC: `, rx + 4.5, yPos + 18.1);
+    doc.setFont("helvetica", "bold");
+    doc.text(PAYMENT_BANK_DETAILS.ifscCode, rx + 14, yPos + 18.1);
+
+    yPos += boxH + 5;
   }
 
   // Shared Technical Architecture Box
@@ -2059,7 +2131,13 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     yPos += pillH + 5;
 
     const costData = [];
-    costData.push(["Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.)", formatCurrency(option.totalPreSubsidy)]);
+    const selectedTierObj = Array.isArray(option.panelTierOptions)
+      ? option.panelTierOptions.find((t) => (t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)))
+      : null;
+    const totalCostLabel = selectedTierObj
+      ? `Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.) [${selectedTierObj.label}]`
+      : "Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.)";
+    costData.push([totalCostLabel, formatCurrency(option.totalPreSubsidy)]);
     if (hasCablingPdf) {
       costData.push([`  Includes AC (${acLenPdf}m 2C 4 sq mm) & DC (${dcLenPdf}m 4 sq mm Red+Black) Solar Cabling`, "Included"]);
     }
@@ -2077,13 +2155,20 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       : Math.max(0, (option.totalPreSubsidy || 0) - (option.subsidy || 0));
     costData.push(["Net Payable Cost to customer", formatCurrency(finalNet)]);
 
+    const costStartY = yPos;
+    const costTableW = 104;
+    const schedGap = 4;
+    const schedBoxX = margin + costTableW + schedGap;
+    const schedBoxW = (pageWidth - margin * 2) - costTableW - schedGap;
+
     doc.autoTable({
-      startY: yPos,
+      startY: costStartY,
       body: costData,
       theme: "plain",
+      styles: { fontSize: 7.4, cellPadding: 1.5, textColor: [15, 23, 42] },
       columnStyles: {
-        0: { fontStyle: "normal", cellWidth: 135 },
-        1: { halign: "right", cellWidth: 45 },
+        0: { fontStyle: "normal", cellWidth: 74 },
+        1: { halign: "right", cellWidth: 30 },
       },
       didParseCell: function (data) {
         if (
@@ -2100,7 +2185,51 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       margin: { left: margin },
     });
 
-    yPos = doc.lastAutoTable.finalY + 4;
+    const costEndY = doc.lastAutoTable.finalY;
+
+    // Highlighted Payment Schedule box directly next to Total System Cost
+    const singleSchedule = calculatePaymentSchedule(option.totalPreSubsidy);
+    const schedMinH = 22;
+    const schedH = Math.max(schedMinH, costEndY - costStartY);
+    doc.setFillColor(255, 251, 235); // #fffbeb
+    doc.setDrawColor(245, 158, 11); // #f59e0b
+    doc.setLineWidth(0.35);
+    doc.roundedRect(schedBoxX, costStartY, schedBoxW, schedH, 1.4, 1.4, "FD");
+    doc.setFillColor(245, 158, 11);
+    doc.roundedRect(schedBoxX, costStartY, 2.2, schedH, 0.8, 0.8, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.2);
+    doc.setTextColor(146, 64, 14);
+    doc.text("PAYMENT SCHEDULE", schedBoxX + 4, costStartY + 4.5);
+    let psy = costStartY + 8.8;
+    singleSchedule.forEach((p) => {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(6.6);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`${p.phase}: ${p.pct}% ${p.description}`, schedBoxX + 4, psy);
+      doc.text(formatCurrency(p.amount), schedBoxX + schedBoxW - 2.8, psy, { align: "right" });
+      psy += 4.3;
+    });
+
+    yPos = Math.max(costEndY, costStartY + schedH) + 3;
+
+    // Banking Details strip directly below Total System Cost & Payment Schedule
+    const bankBarH = 7.6;
+    doc.setFillColor(239, 246, 255); // #eff6ff
+    doc.setDrawColor(191, 219, 254); // #bfdbfe
+    doc.setLineWidth(0.3);
+    doc.roundedRect(margin, yPos, pageWidth - margin * 2, bankBarH, 1.2, 1.2, "FD");
+    doc.setFillColor(37, 99, 235);
+    doc.roundedRect(margin, yPos, 2.2, bankBarH, 0.8, 0.8, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.3);
+    doc.setTextColor(30, 64, 175);
+    doc.text(
+      `Banking Details for Payment  |  Bank: ${PAYMENT_BANK_DETAILS.bankName}  |  A/c: ${PAYMENT_BANK_DETAILS.accountNumber}  |  IFSC: ${PAYMENT_BANK_DETAILS.ifscCode}`,
+      margin + 4.5,
+      yPos + 4.9
+    );
+    yPos += bankBarH + 3.5;
 
     // Additional costs note
     doc.setFontSize(7.5);
@@ -2119,6 +2248,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     // Panel Brand Category Options (A / B / C - Total System Cost only, no per-Wp rates)
     if (Array.isArray(option.panelTierOptions) && option.panelTierOptions.length > 0 && doc.autoTable) {
       const showNetCol = !hideSubsidy && (option.subsidy || 0) > 0;
+      const selectedTierIndex = option.panelTierOptions.findIndex((t) =>
+        t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)
+      );
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
       doc.setTextColor(COLORS.black);
@@ -2128,7 +2260,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
         ? [["Category", "Panel Brands", "Total System Cost (Inc. GST)", "Net Payable Cost"]]
         : [["Category", "Panel Brands", "Total System Cost (Inc. GST)"]];
       const tierRows = option.panelTierOptions.map((t) => {
-        const base = [`${t.label}${t.isDefault ? " (Proposed)" : ""}`, t.brands, formatCurrency(t.totalPreSubsidy)];
+        const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
+        const base = [`${t.label}${isSel ? " (Selected)" : ""}`, t.brands, formatCurrency(t.totalPreSubsidy)];
         if (showNetCol) base.push(formatCurrency(t.netCost));
         return base;
       });
@@ -2142,6 +2275,13 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
         columnStyles: showNetCol
           ? { 0: { cellWidth: 36, fontStyle: "bold" }, 1: { cellWidth: 66 }, 2: { cellWidth: 42, halign: "right", fontStyle: "bold" }, 3: { cellWidth: 36, halign: "right" } }
           : { 0: { cellWidth: 40, fontStyle: "bold" }, 1: { cellWidth: 85 }, 2: { cellWidth: 55, halign: "right", fontStyle: "bold" } },
+        didParseCell: function (data) {
+          if (data.section === "body" && data.row.index === selectedTierIndex) {
+            data.cell.styles.fillColor = [240, 253, 244];
+            data.cell.styles.fontStyle = "bold";
+            data.cell.styles.textColor = [22, 101, 52];
+          }
+        },
         margin: { left: margin, right: margin },
       });
       yPos = doc.lastAutoTable.finalY + 3;

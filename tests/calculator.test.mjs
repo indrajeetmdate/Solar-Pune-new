@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { DEFAULT_CONFIG, findPanelMakePreset } from "../src/config.js";
+import { DEFAULT_CONFIG, findPanelMakePreset, PAYMENT_BANK_DETAILS, calculatePaymentSchedule } from "../src/config.js";
 import {
   calculateBill,
   calculateEstimate,
@@ -588,6 +588,11 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   assert.ok(costTable.body.some(row => row[0].includes("Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.)")), "Total System Cost label must match");
   assert.ok(costTable.body.some(row => row[0].includes("Expected Subsidy (PM Surya Ghar Direct bank transfer to Customers bank account)")), "Expected Subsidy label must match");
   assert.ok(costTable.body.some(row => row[0].includes("Net Payable Cost to customer")), "Net Payable Cost to customer label must match");
+  assert.ok(allTexts.some(t => String(t).includes("PAYMENT SCHEDULE")), "PDF must render highlighted PAYMENT SCHEDULE next to Total System Cost");
+  assert.ok(allTexts.some(t => String(t).includes("Phase 1: 30% Advance")), "PDF must render Phase 1: 30% Advance");
+  assert.ok(allTexts.some(t => String(t).includes("Phase 2: 60% After Installation")), "PDF must render Phase 2: 60% After Installation");
+  assert.ok(allTexts.some(t => String(t).includes("Phase 3: 10% After Commissioning")), "PDF must render Phase 3: 10% After Commissioning");
+  assert.ok(allTexts.some(t => String(t).includes("HDFC") && String(t).includes("50200113008961") && String(t).includes("HDFC0001115")), "PDF must include HDFC banking details");
 
   // Verify Bank Partner Loan Proposal heading with disclaimer
   assert.ok(allTexts.some(t => String(t).includes("Bank Partner Loan Proposal") && String(t).includes("For illustrative purposes only actual cost depends on actual loan rates")), "Bank Partner Loan Proposal disclaimer title must be rendered");
@@ -929,7 +934,45 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   assert.ok(customTierEst.recommended.panelTierOptions[1].totalPreSubsidy > tierB.totalPreSubsidy);
   assert.ok(customTierEst.recommended.panelTierOptions[2].totalPreSubsidy < tierC.totalPreSubsidy);
 
+  // Selecting Category A or B updates final cost, net cost, loan principal, and isSelected flags
+  const estCatA = calculateEstimate(makeInput({ panelType: "dcr", selectedPanelCategory: "A" }), DEFAULT_CONFIG);
+  const optA = estCatA.recommended;
+  assert.equal(optA.selectedPanelCategory, "A");
+  assert.equal(optA.panelTierOptions[0].isSelected, true);
+  assert.equal(optA.panelTierOptions[1].isSelected, false);
+  assert.equal(optA.panelTierOptions[2].isSelected, false);
+  assert.equal(optA.totalPreSubsidy, optA.panelTierOptions[0].totalPreSubsidy, "Final cost must match Category A when selected");
+  assert.equal(optA.netCost, optA.panelTierOptions[0].netCost, "Net cost after subsidy must match Category A when selected");
+  assert.ok(optA.financing.principal > opt.financing.principal, "Loan principal must increase when Category A is selected over Category C");
+
+  const estCatB = calculateEstimate(makeInput({ panelType: "dcr", selectedPanelCategory: "B" }), DEFAULT_CONFIG);
+  const optB = estCatB.recommended;
+  assert.equal(optB.selectedPanelCategory, "B");
+  assert.equal(optB.panelTierOptions[1].isSelected, true);
+  assert.equal(optB.totalPreSubsidy, optB.panelTierOptions[1].totalPreSubsidy, "Final cost must match Category B when selected");
+  assert.equal(optB.netCost, optB.panelTierOptions[1].netCost, "Net cost after subsidy must match Category B when selected");
+  assert.ok(optB.financing.principal > opt.financing.principal && optB.financing.principal < optA.financing.principal, "Category B loan principal must lie between C and A");
+
   console.log("✓ Panel Brand Cost Categories (A, B, C) verified!");
+}
+
+// Payment Schedule (30% / 60% / 10%) & Banking Details (HDFC) Tests
+{
+  assert.equal(PAYMENT_BANK_DETAILS.bankName, "HDFC");
+  assert.equal(PAYMENT_BANK_DETAILS.accountNumber, "50200113008961");
+  assert.equal(PAYMENT_BANK_DETAILS.ifscCode, "HDFC0001115");
+
+  const sched1 = calculatePaymentSchedule(211979);
+  assert.equal(sched1.length, 3);
+  assert.equal(sched1[0].pct, 30);
+  assert.equal(sched1[1].pct, 60);
+  assert.equal(sched1[2].pct, 10);
+  assert.equal(sched1[0].amount + sched1[1].amount + sched1[2].amount, 211979, "Payment schedule phases must sum exactly to Total System Cost");
+
+  const schedZero = calculatePaymentSchedule(0);
+  assert.equal(schedZero[0].amount + schedZero[1].amount + schedZero[2].amount, 0);
+
+  console.log("✓ Payment Schedule (30% / 60% / 10%) & HDFC Banking Details verified!");
 }
 
 console.log("calculator tests passed");

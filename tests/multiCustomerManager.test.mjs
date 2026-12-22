@@ -359,4 +359,25 @@ assert.equal(tmplParsed[2].inverterOverride, "5Kw Three Phase", "Sample override
 assert.equal(tmplParsed[3].inverterOverride, "feston_micro_2_2kw", "Sample override row 202 must parse InverterOverride='feston_micro_2_2kw'");
 console.log("✓ Per-Flat kWp & Inverter Overrides and CSV Roundtrip verified!");
 
+// Selected Panel Category (A / B / C) in Building Ledger
+const bldgFlatsTierTest = [
+  { id: "t1", flatNo: "101", customerName: "A", sanctionedLoad: 5, category: "LT-I", phase: "1-phase", monthlyUnits: 300, monthlyBill: 3200 },
+  { id: "t2", flatNo: "102", customerName: "B", sanctionedLoad: 5, category: "LT-I", phase: "1-phase", monthlyUnits: 350, monthlyBill: 3800 },
+];
+const ledgerC = calculateBuildingLedger({ buildingName: "Tier Test", flats: bldgFlatsTierTest, panelRate: null, selectedPanelCategory: "C" });
+const ledgerB = calculateBuildingLedger({ buildingName: "Tier Test", flats: bldgFlatsTierTest, panelRate: null, selectedPanelCategory: "B" });
+const ledgerA = calculateBuildingLedger({ buildingName: "Tier Test", flats: bldgFlatsTierTest, panelRate: null, selectedPanelCategory: "A" });
+assert.equal(ledgerC.summary.selectedPanelCategory, "C");
+assert.equal(ledgerC.summary.panelTierOptions[2].isSelected, true);
+assert.equal(ledgerC.summary.totalBuildingGrossCost, ledgerC.summary.panelTierOptions[2].totalPreSubsidy);
+assert.equal(ledgerB.summary.selectedPanelCategory, "B");
+assert.equal(ledgerB.summary.panelTierOptions[1].isSelected, true);
+assert.equal(ledgerB.summary.totalBuildingGrossCost, ledgerB.summary.panelTierOptions[1].totalPreSubsidy);
+assert.equal(ledgerA.summary.selectedPanelCategory, "A");
+assert.equal(ledgerA.summary.panelTierOptions[0].isSelected, true);
+assert.equal(ledgerA.summary.totalBuildingGrossCost, ledgerA.summary.panelTierOptions[0].totalPreSubsidy);
+assert.ok(ledgerA.summary.totalBuildingGrossCost > ledgerB.summary.totalBuildingGrossCost && ledgerB.summary.totalBuildingGrossCost > ledgerC.summary.totalBuildingGrossCost);
+assert.ok(ledgerA.summary.totalNetCost > ledgerB.summary.totalNetCost && ledgerB.summary.totalNetCost > ledgerC.summary.totalNetCost);
+console.log("✓ Building Ledger Panel Category Selection (A, B, C) verified!");
+
 console.log("ALL MULTI-CUSTOMER MANAGER TESTS PASSED! 🎉");

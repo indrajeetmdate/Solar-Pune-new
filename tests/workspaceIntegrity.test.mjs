@@ -1433,4 +1433,78 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Building Studio Realtime kWp & Inverter Override Controls verified successfully!");
 }
 
+// =========================================================================
+// TEST 14: Selectable Panel Brand Category (A / B / C) End-to-End
+// =========================================================================
+{
+  console.log("\nTesting Selectable Panel Brand Category (A / B / C)...");
+  const singleTabBtn = document.getElementById("workspaceTabSingleBtn");
+  if (singleTabBtn) singleTabBtn.click();
+
+  const tierSelect = document.getElementById("selectedPanelCategory");
+  assert.ok(tierSelect, "#selectedPanelCategory dropdown must exist in Financials & Savings");
+  assert.equal(tierSelect.value, "C", "Default selected panel category must be C");
+
+  const tierADcrValBefore = document.getElementById("tierADcrRate").value;
+  const tierBDcrValBefore = document.getElementById("tierBDcrRate").value;
+  const tierCDcrValBefore = document.getElementById("panelDcrRate").value;
+  const costC = document.getElementById("financialTotalCost").textContent.trim();
+  const netC = document.getElementById("financialNetCost").textContent.trim();
+  const loanC = Number(window.appState.estimates.recommended.financing.principal || 0);
+
+  // Switch to Category A via dropdown
+  tierSelect.value = "A";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  const costA = document.getElementById("financialTotalCost").textContent.trim();
+  const netA = document.getElementById("financialNetCost").textContent.trim();
+  const loanA = Number(window.appState.estimates.recommended.financing.principal || 0);
+  const cardsA = document.getElementById("panelTierOptionsList").children;
+  assert.notEqual(costA, costC, "Total System Cost must update when Category A is selected");
+  assert.notEqual(netA, netC, "Net Payable Cost must update when Category A is selected");
+  assert.ok(loanA > loanC, "Loan principal must recalculate higher for Category A");
+  assert.ok(cardsA[0].textContent.includes(costA) && cardsA[0].textContent.includes("Selected"), "Category A card must match final cost and be marked Selected");
+  assert.ok(!cardsA[2].textContent.includes("Selected"), "Category C card must no longer be marked Selected");
+
+  // Ensure other tier rate inputs in Pricing & Settings were NOT clobbered
+  assert.equal(document.getElementById("tierADcrRate").value, tierADcrValBefore);
+  assert.equal(document.getElementById("tierBDcrRate").value, tierBDcrValBefore);
+  assert.equal(document.getElementById("panelDcrRate").value, tierCDcrValBefore);
+
+  // Verify PDF Sample View highlights Category A (Selected) with NO per-Wp rates
+  document.getElementById("openSampleViewBtn").click();
+  const modalBodyA = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(modalBodyA.includes("Category A (Selected)"), "PDF Sample View must mark Category A as (Selected)");
+  assert.ok(modalBodyA.includes("Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.) [Category A]"), "PDF Sample View Total System Cost line must reflect selected Category A");
+  assert.ok(!modalBodyA.includes("Category C (Selected)"), "Category C must not be marked Selected in PDF when A is chosen");
+  assert.ok(!modalBodyA.includes("25.5/Wp") && !modalBodyA.includes("23/Wp") && !modalBodyA.includes("22/Wp"), "Proposal PDF must NOT expose per-Wp rates");
+  assert.ok(modalBodyA.includes("Payment Schedule") && modalBodyA.includes("30% Advance") && modalBodyA.includes("60% After Installation") && modalBodyA.includes("10% After Commissioning"), "PDF Sample View must show 3-phase Payment Schedule next to Total System Cost");
+  assert.ok(modalBodyA.includes("HDFC") && modalBodyA.includes("50200113008961") && modalBodyA.includes("HDFC0001115"), "PDF Sample View must include HDFC banking details");
+
+  // Verify Financials & Savings UI Payment Schedule & Banking Details card updates live with category
+  const bankCard = document.getElementById("paymentScheduleAndBankCard");
+  assert.ok(bankCard && bankCard.textContent.includes("HDFC") && bankCard.textContent.includes("50200113008961") && bankCard.textContent.includes("HDFC0001115"), "Financials UI must display HDFC bank details");
+  const p1A = document.getElementById("paymentPhase1Amt").textContent.trim();
+  const p2A = document.getElementById("paymentPhase2Amt").textContent.trim();
+  const p3A = document.getElementById("paymentPhase3Amt").textContent.trim();
+  assert.ok(p1A !== "₹0" && p2A !== "₹0" && p3A !== "₹0", "Payment Schedule phase amounts must populate in Financials UI");
+  const sampleModalEl = document.getElementById("pdfSampleViewModal");
+  if (sampleModalEl) sampleModalEl.style.display = "none";
+
+  // Switch to Category B by clicking its card directly
+  cardsA[1].click();
+  assert.equal(tierSelect.value, "B", "Clicking Category B card must sync #selectedPanelCategory dropdown");
+  const costB = document.getElementById("financialTotalCost").textContent.trim();
+  const loanB = Number(window.appState.estimates.recommended.financing.principal || 0);
+  const cardsB = document.getElementById("panelTierOptionsList").children;
+  assert.ok(cardsB[1].textContent.includes(costB) && cardsB[1].textContent.includes("Selected"), "Category B card must match final cost and be marked Selected");
+  assert.ok(loanB > loanC && loanB < loanA, "Category B loan principal must be between Category C and Category A");
+
+  // Reset back to Category C
+  tierSelect.value = "C";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(document.getElementById("financialTotalCost").textContent.trim(), costC, "Switching back to Category C must restore original final cost");
+
+  console.log("✓ Selectable Panel Brand Category (A / B / C) verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

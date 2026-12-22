@@ -6,7 +6,7 @@
 
 import { DEFAULT_CONFIG, INVERTER_PRICE_CATALOG } from "./config.js";
 import { calculateSolarFinancing } from "./loanEngine.js";
-import { findInverterForCapacity, calculatePanelTierOptions } from "./calculator.js";
+import { findInverterForCapacity, calculatePanelTierOptions, getPanelTierRate, normalizePanelCategory } from "./calculator.js";
 
 /**
  * Normalize an inverter override string (ID or label) against INVERTER_PRICE_CATALOG.
@@ -218,6 +218,7 @@ export function calculateBuildingLedger({
   panelMake = "Tata Power Solar",
   panelType = "dcr",
   panelRate = null,
+  selectedPanelCategory = "C",
   panelWp = 550,
   structureType = "hotDip",
   mountingType = "roof",
@@ -340,12 +341,11 @@ export function calculateBuildingLedger({
   const cablingCost = acCableCost + dcCableCost;
 
   // Calculate Building Gross Project Cost with Separate Inverters per Flat
+  const activePanelCategory = normalizePanelCategory(selectedPanelCategory || config?.selectedPanelCategory || "C");
   const totalDcWatts = totalBuildingCapacityKw * 1000;
   const effectivePanelRate = (panelRate !== null && panelRate !== undefined && Number(panelRate) > 0)
     ? Number(panelRate)
-    : (isDcr
-        ? (pricing.panelDcrRatePerWp || pricing.panelRate || 25)
-        : (pricing.panelNonDcrRatePerWp || pricing.panelRate || 15));
+    : getPanelTierRate(activePanelCategory, isDcr, pricing);
   const panelCost = totalDcWatts * effectivePanelRate;
   const structureCost = totalDcWatts * structureRate;
   const wiringCost = totalDcWatts * wiringRate;
@@ -426,14 +426,14 @@ export function calculateBuildingLedger({
 
   const preTaxSubtotal = panelCost + structureCost + inverterCost + installationCost + consultancyCost + safetyAndEarthingCostTotal + wiringCost + cablingCost + transportCost;
   const contingency = preTaxSubtotal * ((pricing.contingencyRate || 0) / 100);
-  const costBeforeMargin = preTaxSubtotal + contingency;
+  const costBeforeMargin = Math.round(preTaxSubtotal + contingency);
   const marginRatePct = pricing.marginRate !== undefined ? Number(pricing.marginRate) : (DEFAULT_CONFIG.pricing.marginRate || 25);
-  const margin = costBeforeMargin * (marginRatePct / 100); // Margin on pre-tax cost & contingency
+  const margin = Math.round(costBeforeMargin * (marginRatePct / 100)); // Margin on pre-tax cost & contingency
   const taxableSubtotal = costBeforeMargin + margin;
   const effectiveGstRate = 0.089; // 8.9% effective GST (70% goods @ 5% + 30% services @ 18% on taxable amount)
-  const gst = taxableSubtotal * effectiveGstRate;
-  const totalBuildingGrossCost = Math.round(taxableSubtotal + gst);
-  const baseCostInclGst = Math.round(taxableSubtotal); // Kept for backwards compatibility
+  const gst = Math.round(taxableSubtotal * effectiveGstRate);
+  const totalBuildingGrossCost = taxableSubtotal + gst;
+  const baseCostInclGst = taxableSubtotal; // Kept for backwards compatibility
 
   // Gross cost per kWp
   const grossCostPerKw = totalBuildingCapacityKw > 0 ? (totalBuildingGrossCost / totalBuildingCapacityKw) : 60000;
@@ -659,6 +659,7 @@ export function calculateBuildingLedger({
       baseCostInclGst: Math.round(taxableSubtotal),
       totalBuildingGrossCost,
     },
+    selectedPanelCategory: activePanelCategory,
     panelTierOptions: calculatePanelTierOptions({
       dcCapacityWp: totalDcWatts,
       otherPreTax: preTaxSubtotal - panelCost,
@@ -667,6 +668,7 @@ export function calculateBuildingLedger({
       marginRate: marginRatePct,
       effectiveGstRate: 8.9,
       isDcr,
+      selectedTier: activePanelCategory,
       pricing,
     }),
   };

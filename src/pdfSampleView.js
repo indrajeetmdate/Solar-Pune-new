@@ -1,4 +1,4 @@
-import { getPanelSpecificationText } from "./config.js";
+import { getPanelSpecificationText, PAYMENT_BANK_DETAILS, calculatePaymentSchedule } from "./config.js";
 import { getScopeOfWorkItems, getProposalWarrantyMaterialRows } from "./reportGenerator.js";
 
 let currentEstimates = null;
@@ -207,16 +207,40 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
               </tr>
             </thead>
             <tbody>
-              ${summary.panelTierOptions.map((t) => `
-              <tr style="${t.isDefault ? "background: #f0fdf4; font-weight: 700;" : ""}">
-                <td style="padding: 1.3mm 2mm;">${t.label}${t.isDefault ? " (Proposed)" : ""}</td>
+              ${summary.panelTierOptions.map((t) => {
+                const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
+                return `
+              <tr style="${isSel ? "background: #f0fdf4; font-weight: 700; color: #166534;" : ""}">
+                <td style="padding: 1.3mm 2mm;">${t.label}${isSel ? " (Selected)" : ""}</td>
                 <td style="padding: 1.3mm 2mm;">${t.brands}</td>
                 <td style="padding: 1.3mm 2mm; text-align: right; font-weight: 700;">${formatCurrency(t.totalPreSubsidy)}</td>
                 <td style="padding: 1.3mm 2mm; text-align: right;">${formatCurrency(t.netCost)}</td>
-              </tr>`).join("")}
+              </tr>`;
+              }).join("")}
             </tbody>
           </table>
         </div>` : ""}
+
+        ${(() => {
+          const bldgSched = calculatePaymentSchedule(summary.totalBuildingGrossCost);
+          return `
+        <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 3mm; margin-bottom: 3mm;">
+          <div style="background: #fffbeb; border: 1px solid #fde68a; border-left: 3px solid #f59e0b; border-radius: 1.5mm; padding: 2mm 3mm;">
+            <div style="font-size: 7.4pt; font-weight: 800; color: #92400e; margin-bottom: 1.2mm; text-transform: uppercase;">Payment Schedule (Total Project Value)</div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 7pt; color: #0f172a;">
+              ${bldgSched.map(p => `<tr><td style="padding: 0.4mm 0;"><strong>${p.phase}:</strong> ${p.pct}% ${p.description}</td><td style="padding: 0.4mm 0; text-align: right; font-weight: 700;">${formatCurrency(p.amount)}</td></tr>`).join("")}
+            </table>
+          </div>
+          <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 3px solid #2563eb; border-radius: 1.5mm; padding: 2mm 3mm;">
+            <div style="font-size: 7.4pt; font-weight: 800; color: #1e40af; margin-bottom: 1.2mm; text-transform: uppercase;">Banking Details for Payment</div>
+            <div style="font-size: 7.2pt; color: #0f172a; line-height: 1.45;">
+              <div><span style="color: #475569;">Bank:</span> <strong>${PAYMENT_BANK_DETAILS.bankName}</strong></div>
+              <div><span style="color: #475569;">A/c:</span> <strong style="font-family: monospace;">${PAYMENT_BANK_DETAILS.accountNumber}</strong></div>
+              <div><span style="color: #475569;">IFSC:</span> <strong style="font-family: monospace;">${PAYMENT_BANK_DETAILS.ifscCode}</strong></div>
+            </div>
+          </div>
+        </div>`;
+        })()}
 
         <div class="pdf-card" style="background: #ffffff; border: 1px solid #e2e8f0; padding: 2.5mm 3.5mm;">
           <div style="font-size: 8.5pt; font-weight: 700; color: #63923e; margin-bottom: 2mm;">Shared Technical System Architecture</div>
@@ -522,7 +546,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           C. Commercial, Pricing &amp; Milestone Payment Terms
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
-          <div><strong>1. Quotation Validity &amp; Milestone Progress:</strong> Pricing is valid for 15 days from issue date. Payments follow agreed project milestones (advance booking, material dispatch, installation, and commissioning), ensuring smooth procurement and prompt execution.</div>
+          <div><strong>1. Quotation Validity &amp; Milestone Progress:</strong> Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. Bank Details: ${PAYMENT_BANK_DETAILS.bankName}, A/c ${PAYMENT_BANK_DETAILS.accountNumber}, IFSC ${PAYMENT_BANK_DETAILS.ifscCode}.</div>
           <div style="margin-top: 1mm;">${summary.costBreakup?.includeCabling ? `<strong>2. Cabling, Wiring &amp; Civil Works:</strong> Specified AC (${summary.costBreakup.acCableLengthM || 0}m, 2 Core 4 sq mm) and DC (${summary.costBreakup.dcCableLengthM || 0}m, 4 sq mm Red &amp; Black) solar cabling is included in this proposal. Any additional cabling length beyond the included allowance will be billed at actual measured site length.` : `<strong>2. Cabling, Wiring &amp; Civil Works at Actuals:</strong> Standard bill of materials (BOM) allowances are included. Cabling and wiring charges will be at actual measured length of DC and AC cabling required on site, ensuring client pays transparently for exact site requirements.`}</div>
           <div style="margin-top: 1mm;"><strong>3. Statutory Taxes &amp; On-Site Material Custody:</strong> Pricing reflects prevailing GST rates (effective composite 8.9%). Delivered materials stored safely at site transition to client custody, with ownership title transferring upon final milestone settlement.</div>
         </div>
@@ -1127,29 +1151,50 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         </div>
 
         ${!hideCost ? `
-        <!-- Commercial Summary Plain Lines -->
-        <table class="pdf-plain-table" style="width: 100%; margin-bottom: 1.5mm; font-size: 7.8pt; border-collapse: collapse;">
-          <tbody>
-            <tr>
-              <td style="padding: 1mm 0;"><strong>Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.)</strong></td>
-              <td style="text-align: right; font-weight: 700;"><span class="editable-field">${formatCurrency(option.totalPreSubsidy)}</span></td>
-            </tr>
-            ${(option.costBreakup?.includeCabling || input?.includeCabling) ? `
-            <tr>
-              <td style="padding: 0.5mm 0 1mm; color: #0369a1; font-size: 7pt;">&nbsp;&nbsp;Includes AC (${option.costBreakup?.acCableLengthM ?? (Number(input?.acCableLengthM) || 0)}m 2C 4 sq mm) &amp; DC (${option.costBreakup?.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0)}m 4 sq mm Red+Black) Solar Cabling</td>
-              <td style="text-align: right; color: #0369a1; font-size: 7pt; font-weight: 600;">Included</td>
-            </tr>` : ""}
-            ${!hideSubsidy && (option.subsidy || 0) > 0 ? `
-            <tr>
-              <td style="padding: 1mm 0; color: #15803d; font-weight: 700;">${(input.meters && Array.isArray(input.meters) && input.meters.length > 1) ? `Expected Subsidy (PM Surya Ghar Direct bank transfer to Customers bank account across ${input.meters.length} flats)` : "Expected Subsidy (PM Surya Ghar Direct bank transfer to Customers bank account)"}</td>
-              <td style="text-align: right; color: #15803d; font-weight: 700;"><span class="editable-field">- ${formatCurrency(option.subsidy)}</span></td>
-            </tr>` : ""}
-            <tr style="border-top: 1px solid #cbd5e1;">
-              <td style="padding: 1.5mm 0; font-weight: 800; font-size: 8.5pt;">Net Payable Cost to customer</td>
-              <td style="text-align: right; font-weight: 800; font-size: 8.5pt;"><span class="editable-field">${formatCurrency((hideSubsidy || !(option.subsidy > 0)) ? option.totalPreSubsidy : Math.max(0, (option.totalPreSubsidy || 0) - (option.subsidy || 0)))}</span></td>
-            </tr>
-          </tbody>
-        </table>
+        <!-- Commercial Summary + Highlighted Payment Schedule Side-by-Side -->
+        <div style="display: grid; grid-template-columns: 1.32fr 1fr; gap: 3mm; align-items: stretch; margin-bottom: 1.8mm;">
+          <table class="pdf-plain-table" style="width: 100%; margin-bottom: 0; font-size: 7.4pt; border-collapse: collapse;">
+            <tbody>
+              <tr>
+                <td style="padding: 0.9mm 0;"><strong>Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.)${(() => {
+                  const sel = Array.isArray(option.panelTierOptions)
+                    ? option.panelTierOptions.find((t) => (t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)))
+                    : null;
+                  return sel ? ` [${sel.label}]` : "";
+                })()}</strong></td>
+                <td style="text-align: right; font-weight: 700; white-space: nowrap; padding-left: 2mm;"><span class="editable-field">${formatCurrency(option.totalPreSubsidy)}</span></td>
+              </tr>
+              ${(option.costBreakup?.includeCabling || input?.includeCabling) ? `
+              <tr>
+                <td style="padding: 0.4mm 0 0.8mm; color: #0369a1; font-size: 6.7pt;">&nbsp;&nbsp;Includes AC (${option.costBreakup?.acCableLengthM ?? (Number(input?.acCableLengthM) || 0)}m 2C 4 sq mm) &amp; DC (${option.costBreakup?.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0)}m 4 sq mm Red+Black) Solar Cabling</td>
+                <td style="text-align: right; color: #0369a1; font-size: 6.7pt; font-weight: 600;">Included</td>
+              </tr>` : ""}
+              ${!hideSubsidy && (option.subsidy || 0) > 0 ? `
+              <tr>
+                <td style="padding: 0.9mm 0; color: #15803d; font-weight: 700;">${(input.meters && Array.isArray(input.meters) && input.meters.length > 1) ? `Expected Subsidy (PM Surya Ghar Direct bank transfer to Customers bank account across ${input.meters.length} flats)` : "Expected Subsidy (PM Surya Ghar Direct bank transfer to Customers bank account)"}</td>
+                <td style="text-align: right; color: #15803d; font-weight: 700; white-space: nowrap; padding-left: 2mm;"><span class="editable-field">- ${formatCurrency(option.subsidy)}</span></td>
+              </tr>` : ""}
+              <tr style="border-top: 1px solid #cbd5e1;">
+                <td style="padding: 1.2mm 0; font-weight: 800; font-size: 8.1pt;">Net Payable Cost to customer</td>
+                <td style="text-align: right; font-weight: 800; font-size: 8.1pt; white-space: nowrap; padding-left: 2mm;"><span class="editable-field">${formatCurrency((hideSubsidy || !(option.subsidy > 0)) ? option.totalPreSubsidy : Math.max(0, (option.totalPreSubsidy || 0) - (option.subsidy || 0)))}</span></td>
+              </tr>
+            </tbody>
+          </table>
+          ${(() => {
+            const sched = calculatePaymentSchedule(option.totalPreSubsidy);
+            return `
+          <div style="background: #fffbeb; border: 1px solid #f59e0b; border-left: 3px solid #f59e0b; border-radius: 1.5mm; padding: 1.8mm 2.5mm; display: flex; flex-direction: column; justify-content: center;">
+            <div style="font-size: 7pt; font-weight: 800; color: #92400e; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 1mm;">Payment Schedule</div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 6.8pt; color: #0f172a;">
+              ${sched.map(p => `<tr><td style="padding: 0.45mm 0;"><strong>${p.phase}:</strong> ${p.pct}% ${p.description}</td><td style="padding: 0.45mm 0; text-align: right; font-weight: 700; white-space: nowrap;">${formatCurrency(p.amount)}</td></tr>`).join("")}
+            </table>
+          </div>`;
+          })()}
+        </div>
+        <!-- Banking Details Bar -->
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 3px solid #2563eb; border-radius: 1.2mm; padding: 1.4mm 2.8mm; margin-bottom: 1.8mm; font-size: 7.2pt; color: #1e40af; font-weight: 700;">
+          Banking Details for Payment &nbsp;|&nbsp; Bank: <span style="color: #0f172a;">${PAYMENT_BANK_DETAILS.bankName}</span> &nbsp;|&nbsp; A/c: <span style="color: #0f172a; font-family: monospace;">${PAYMENT_BANK_DETAILS.accountNumber}</span> &nbsp;|&nbsp; IFSC: <span style="color: #0f172a; font-family: monospace;">${PAYMENT_BANK_DETAILS.ifscCode}</span>
+        </div>
         <div style="font-size: 6.8pt; font-style: italic; color: #64748b; line-height: 1.35; margin-bottom: 2.5mm;">
           <div>* GST: 70% goods @ 5% + 30% services @ 18% = 8.9% effective rate.</div>
           <div>* Quotation validity: 15 days. Full contract value is payable to Datlion Cnergy Pvt. Ltd. regardless of central subsidy disbursement.</div>
@@ -1167,13 +1212,16 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
               </tr>
             </thead>
             <tbody>
-              ${option.panelTierOptions.map((t) => `
-              <tr style="${t.isDefault ? "background: #f0fdf4; font-weight: 700;" : ""}">
-                <td style="padding: 1mm 2mm;">${t.label}${t.isDefault ? " (Proposed)" : ""}</td>
+              ${option.panelTierOptions.map((t) => {
+                const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
+                return `
+              <tr style="${isSel ? "background: #f0fdf4; font-weight: 700; color: #166534;" : ""}">
+                <td style="padding: 1mm 2mm;">${t.label}${isSel ? " (Selected)" : ""}</td>
                 <td style="padding: 1mm 2mm;">${t.brands}</td>
                 <td style="padding: 1mm 2mm; text-align: right; font-weight: 700;">${formatCurrency(t.totalPreSubsidy)}</td>
                 ${!hideSubsidy && (option.subsidy || 0) > 0 ? `<td style="padding: 1mm 2mm; text-align: right;">${formatCurrency(t.netCost)}</td>` : ""}
-              </tr>`).join("")}
+              </tr>`;
+              }).join("")}
             </tbody>
           </table>
         </div>` : ""}` : ""}
@@ -1445,7 +1493,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           C. Commercial, Pricing &amp; Milestone Payment Terms
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
-          <div><strong>1. Quotation Validity &amp; Milestone Progress:</strong> Pricing is valid for 15 days from issue date. Payments follow agreed project milestones (advance booking, material dispatch, installation, and commissioning), ensuring smooth procurement and prompt execution.</div>
+          <div><strong>1. Quotation Validity &amp; Milestone Progress:</strong> Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. Bank Details: ${PAYMENT_BANK_DETAILS.bankName}, A/c ${PAYMENT_BANK_DETAILS.accountNumber}, IFSC ${PAYMENT_BANK_DETAILS.ifscCode}.</div>
           <div style="margin-top: 1mm;">${(option.costBreakup?.includeCabling || input?.includeCabling) ? `<strong>2. Cabling, Wiring &amp; Civil Works:</strong> Specified AC (${option.costBreakup?.acCableLengthM ?? (Number(input?.acCableLengthM) || 0)}m, 2 Core 4 sq mm) and DC (${option.costBreakup?.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0)}m, 4 sq mm Red &amp; Black) solar cabling is included in this proposal. Any additional cabling length beyond the included allowance will be billed at actual measured site length.` : `<strong>2. Cabling, Wiring &amp; Civil Works at Actuals:</strong> Standard bill of materials (BOM) allowances are included. Cabling and wiring charges will be at actual measured length of DC and AC cabling required on site, ensuring client pays transparently for exact site requirements.`}</div>
           <div style="margin-top: 1mm;"><strong>3. Statutory Taxes &amp; On-Site Material Custody:</strong> Pricing reflects prevailing GST rates (effective composite 8.9%). Delivered materials stored safely at site transition to client custody, with ownership title transferring upon final milestone settlement.</div>
         </div>
