@@ -247,7 +247,7 @@ export const PROPOSAL_TERMS_CATEGORIES = [
       },
       {
         title: "3. Rooftop Access & Routine Module Washing:",
-        desc: "The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains OEM warranties."
+        desc: "The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains manufacturer's warranties."
       },
       {
         title: "4. Indicative Blueprint & Site Adaptations:",
@@ -303,19 +303,19 @@ export const PROPOSAL_TERMS_CATEGORIES = [
     ]
   },
   {
-    categoryTitle: "F. Terms and Conditions for Warranty & OEM Pass-Through",
+    categoryTitle: "F. Terms and Conditions for Manufacturer's Warranty & OEM Pass-Through",
     terms: [
       {
         title: "1. Original Equipment Manufacturer (OEM) Pass-Through:",
-        desc: "Solar panels (12-yr product / 30-yr performance), inverters (8-10 yr), and switchgear carry direct manufacturer warranties. Datlion Cnergy acts as your local single-point facilitator for manufacturer warranty claims and RMA processing."
+        desc: "Solar panels (12-year manufacturer's product / 30-year manufacturer's performance warranty), inverters (8-10 year manufacturer's warranty), and switchgear/components carry direct manufacturer's warranties. Datlion Cnergy acts solely as your local single-point facilitator for manufacturer's warranty claims and RMA processing."
       },
       {
         title: "2. Operation, Maintenance & Pass-Through Warranty:",
-        desc: "All product warranties are original equipment manufacturer (OEM) pass-through warranties. Standard warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel."
+        desc: "All product warranties for components not made by Datlion Cnergy are original equipment manufacturer (OEM) pass-through manufacturer's warranties. Standard manufacturer's warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel."
       },
       {
         title: "3. Natural Calamity & Force Majeure Protections:",
-        desc: "Warranties cover equipment manufacturing and performance defects. Damages caused by Natural Calamity events (cyclones exceeding design rating, hailstorms, flooding, earthquakes) or Force Majeure disruptions (civil unrest, grid-level anomalies) are covered under comprehensive plant insurance rather than equipment warranties."
+        desc: "Manufacturer's warranties cover equipment manufacturing and performance defects. Damages caused by Natural Calamity events (cyclones exceeding design rating, hailstorms, flooding, earthquakes) or Force Majeure disruptions (civil unrest, grid-level anomalies) are covered under comprehensive plant insurance rather than manufacturer's equipment warranties."
       },
       {
         title: "4. Change in Government Policies & Regulatory Framework:",
@@ -362,21 +362,21 @@ export function getProposalWarrantyMaterialRows({ inverterLabel = "ONGRID INVERT
   const panelBrandsSummary = "Cat A: Adani / Waaree / Premier / Usha | Cat B: UTL / Gautam | Cat C: Sova";
   const invMake = inverterSpec && !/feston/i.test(inverterSpec) ? `Feston / ${inverterSpec}` : (inverterSpec || "Feston");
   return [
-    ["1", "SOLAR PANELS", panelBrandsSummary, "12 Year Product /\n30 Year Performance Warranty"],
-    ["2", isBuilding ? "INVERTER ARCHITECTURE" : inverterLabel, invMake, isBuilding ? "8-Year Comprehensive Replacement Warranty" : "10 Year Warranty"],
-    ["3", "MOUNTING STRUCTURE", "Elevated Hot-dip Galvanized Structure (HDG 80-120 micron)", "25-Year Structural Integrity"],
-    ["4", "EARTHING KIT", "Kraman — 3 copper-bonded rods (16 MM EARTHING ALU. CONDUCTOR ROD; 14 MM × 1 MTR COPPER ROD), 1 lightning arrester, 15 kg compound & 3 pit covers", "10 Year System Life Warranty"],
-    ["5", "GENERATION METER", "L&T / HPL — Single/Three-phase generation & net meter", "Statutory DISCOM Standard"],
-    ["6", "ACDB + DCDB COMBO", "Havells + Sighter — ACDB + DCDB combo with Type-2 SPDs", "5 Year"],
-    ["7", "EARTHING CABLE", "Sky Elite — 16 sq. mm green earthing cable, 45 strands", "20 Year"],
-    ["8", "AC CABLE", "Polycab — 4 sq. mm AC cable", "20 Year"],
-    ["9", "DC SOLAR CABLE (RED & BLACK)", "Polycab / HPL — 4 sq. mm Red & Black DC solar cable (Copper Tin)", "20 Year"],
-    ["10", "CONDUIT PIPE", "Greatwhite — 25 mm conduit pipe", "Standard OEM"],
-    ["11", "MC4 SOLAR CONNECTOR", "Worldsun / Ningbo — MC4-type solar connector", "Standard OEM"],
-    ["12", "CABLE LUGS (16 SQ. MM)", "Kenbrook — Lugs for 16 sq. mm cable", "Standard OEM"],
-    ["13", "INSULATION TAPE", "Steelgrip — Electrical insulation tape", "Standard OEM"],
-    ["14", "CIVIL CHAMBER", "ISI Standard — Heavy duty precast concrete chamber", "10 Year"],
-    ["15", "BOS & MOUNTING HARDWARE", "Industry Standard — 25 mm saddle box, 8×35 mm Rawl plug, 35×8 black screws, flexible conduit, cable tray, tee & elbow fittings", "Project BOM Standard"],
+    ["1", "SOLAR PANELS", panelBrandsSummary, "12-Year Manufacturer's Product /\n30-Year Manufacturer's Performance Warranty"],
+    ["2", isBuilding ? "INVERTER ARCHITECTURE" : inverterLabel, invMake, isBuilding ? "8-Year Manufacturer's Comprehensive Replacement Warranty" : "10-Year Manufacturer's Warranty"],
+    ["3", "MOUNTING STRUCTURE", "Elevated Hot-dip Galvanized Structure (HDG 80-120 micron)", "25-Year Manufacturer's Structural Integrity Warranty"],
+    ["4", "EARTHING KIT", "Kraman — 3 copper-bonded rods (16 MM EARTHING ALU. CONDUCTOR ROD; 14 MM × 1 MTR COPPER ROD), 1 lightning arrester, 15 kg compound & 3 pit covers", "10-Year Manufacturer's System Life Warranty"],
+    ["5", "GENERATION METER", "L&T / HPL — Single/Three-phase generation & net meter", "Statutory DISCOM Standard (Manufacturer's Warranty)"],
+    ["6", "ACDB + DCDB COMBO", "Havells + Sighter — ACDB + DCDB combo with Type-2 SPDs", "5-Year Manufacturer's Warranty"],
+    ["7", "EARTHING CABLE", "Sky Elite — 16 sq. mm green earthing cable, 45 strands", "20-Year Manufacturer's Warranty"],
+    ["8", "AC CABLE", "Polycab — 4 sq. mm AC cable", "20-Year Manufacturer's Warranty"],
+    ["9", "DC SOLAR CABLE (RED & BLACK)", "Polycab / HPL — 4 sq. mm Red & Black DC solar cable (Copper Tin)", "20-Year Manufacturer's Warranty"],
+    ["10", "CONDUIT PIPE", "Greatwhite — 25 mm conduit pipe", "Standard Manufacturer's Warranty"],
+    ["11", "MC4 SOLAR CONNECTOR", "Worldsun / Ningbo — MC4-type solar connector", "Standard Manufacturer's Warranty"],
+    ["12", "CABLE LUGS (16 SQ. MM)", "Kenbrook — Lugs for 16 sq. mm cable", "Standard Manufacturer's Warranty"],
+    ["13", "INSULATION TAPE", "Steelgrip — Electrical insulation tape", "Standard Manufacturer's Warranty"],
+    ["14", "CIVIL CHAMBER", "ISI Standard — Heavy duty precast concrete chamber", "10-Year Manufacturer's Warranty"],
+    ["15", "BOS & MOUNTING HARDWARE", "Industry Standard — 25 mm saddle box, 8×35 mm Rawl plug, 35×8 black screws, flexible conduit, cable tray, tee & elbow fittings", "Standard Manufacturer's Warranty (BOM)"],
   ];
 }
 
@@ -987,7 +987,7 @@ export async function generateBuildingProposalPDF({
   doc.setFontSize(8.5);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(COLORS.text);
-  doc.text("Comprehensive component warranties, manufacturer guarantees, and contractual terms governing this society solar EPC proposal.", margin, tyPos);
+  doc.text("Comprehensive component manufacturer's warranties, manufacturer's guarantees, and contractual terms governing this society solar EPC proposal.", margin, tyPos);
   tyPos += 5.5;
 
   const warrantyPanelSpec = `${buildingData.panelMake || "Tier-1 Mono PERC DCR"} (${buildingData.panelWp || 550} Wp High-efficiency modules)`;
@@ -1004,7 +1004,7 @@ export async function generateBuildingProposalPDF({
   if (doc.autoTable) {
     doc.autoTable({
       startY: tyPos,
-      head: [["Sr. No.", "Product", "Make & Specification", "Warranty"]],
+      head: [["Sr. No.", "Product", "Make & Specification", "Manufacturer's Warranty"]],
       body: warrantyData,
       theme: "grid",
       headStyles: { fillColor: COLORS.primary, fontStyle: "bold", fontSize: 8.5, halign: "center", cellPadding: 2 },
@@ -1025,7 +1025,7 @@ export async function generateBuildingProposalPDF({
   doc.setFontSize(7.5);
   doc.setFont("helvetica", "italic");
   doc.setTextColor(COLORS.textLight);
-  const otherWarrantyNote = "* Note: Other product warranties not mentioned above will be added later / as per project BOM.";
+  const otherWarrantyNote = "* Note: Other component warranties not mentioned above are manufacturer's warranties and will be added later / as per project BOM.";
   const splitOtherWarranty = doc.splitTextToSize(otherWarrantyNote, pageWidth - margin * 2);
   doc.text(splitOtherWarranty, margin, tyPos);
   tyPos += splitOtherWarranty.length * 3.2 + 4;
@@ -1046,7 +1046,7 @@ export async function generateBuildingProposalPDF({
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(COLORS.black);
-  doc.text("Terms and Conditions for Warranty, System Design, Installation & Commercials", margin, tyPos);
+  doc.text("Terms and Conditions for Manufacturer's Warranty, System Design, Installation & Commercials", margin, tyPos);
   tyPos += 5;
 
   doc.setFont("helvetica", "normal");
@@ -1178,7 +1178,7 @@ export async function generateBuildingProposalPDF({
         [
           { content: "Dedicated Solar Inverter", styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
           { content: `${flat.inverterModel || "Dedicated Solar Inverter"} (${flat.inverterPhase || flat.phase || "1-phase"})`, styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
-          { content: "Inverter Warranty", styles: { fontStyle: "bold" } }, "8-Year Comprehensive Replacement Warranty"
+          { content: "Inverter Warranty", styles: { fontStyle: "bold" } }, "8-Year Manufacturer's Comprehensive Replacement Warranty"
         ]
       ];
 
@@ -1329,13 +1329,13 @@ export async function generateBuildingProposalPDF({
       doc.setFontSize(9.5);
       doc.setFont("helvetica", "bold");
       doc.setTextColor(COLORS.primary);
-      doc.text("System Warranties & Turnkey Scope of Delivery", margin, iyPos);
+      doc.text("System Manufacturer's Warranties & Turnkey Scope of Delivery", margin, iyPos);
       iyPos += 4;
 
       const warranties = [
-        ["Solar Modules", "25-Year Linear Performance Warranty (≥ 84.8% output at 25 yrs)"],
-        ["Dedicated Inverter", `${flat.inverterModel || "Dedicated Grid-Tied Inverter"} — 8-Year Comprehensive Replacement Warranty`],
-        ["Mounting Structure", "25-Year Galvanization & Structural Integrity Warranty (HDG)"],
+        ["Solar Modules", "25-Year Manufacturer's Linear Performance Warranty (≥ 84.8% output at 25 yrs)"],
+        ["Dedicated Inverter", `${flat.inverterModel || "Dedicated Grid-Tied Inverter"} — 8-Year Manufacturer's Comprehensive Replacement Warranty`],
+        ["Mounting Structure", "25-Year Manufacturer's Galvanization & Structural Integrity Warranty (HDG)"],
         ["Safety & Earthing Rods", "Dedicated 16 mm and 14 mm chemical copper bonded earthing electrode rods"],
         ["Turnkey Scope", "Includes Design, Procurement, Structural mounting, Electrical safety, Net Metering & Commissioning"]
       ];
@@ -2783,7 +2783,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFontSize(10);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(COLORS.text);
-  doc.text("Comprehensive component warranties, manufacturer guarantees, and contractual terms governing this EPC proposal.", margin, yPos);
+  doc.text("Comprehensive component manufacturer's warranties, manufacturer's guarantees, and contractual terms governing this EPC proposal.", margin, yPos);
   yPos += 8;
 
   const warrantyPanelSpec = option.panelSpec || input.panelSpec || getPanelSpecificationText(option.panelType, input.panelSpecCustom, estimates.panelLayout?.panelWp);
@@ -2805,7 +2805,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
   doc.autoTable({
     startY: yPos,
-    head: [["Sr. No.", "Product", "Make & Specification", "Warranty"]],
+    head: [["Sr. No.", "Product", "Make & Specification", "Manufacturer's Warranty"]],
     body: warrantyData,
     theme: "grid",
     headStyles: { fillColor: COLORS.primary, fontStyle: "bold", fontSize: 9.5, halign: "center" },
@@ -2823,7 +2823,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFontSize(8);
   doc.setFont("helvetica", "italic");
   doc.setTextColor(COLORS.textLight);
-  const otherWarrantyNote = "* Note: Other product warranties not mentioned above will be added later / as per project BOM.";
+  const otherWarrantyNote = "* Note: Other component warranties not mentioned above are manufacturer's warranties and will be added later / as per project BOM.";
   const splitOtherWarranty = doc.splitTextToSize(otherWarrantyNote, pageWidth - margin * 2);
   doc.text(splitOtherWarranty, margin, yPos);
   yPos += splitOtherWarranty.length * 3.6 + 4;
@@ -2833,7 +2833,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11.5);
   doc.setTextColor(COLORS.black);
-  doc.text("Terms and Conditions for Warranty, System Design, Installation & Commercials", margin, yPos);
+  doc.text("Terms and Conditions for Manufacturer's Warranty, System Design, Installation & Commercials", margin, yPos);
   yPos += 5.2;
 
   doc.setFont("helvetica", "normal");

@@ -470,7 +470,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
       <div class="pdf-page-body">
         <div class="pdf-section-title">${termsSectionNum}. Terms &amp; Conditions, Warranty and Details</div>
         <p class="pdf-paragraph" style="font-size: 8pt; color: #475569; margin-bottom: 2mm;">
-          Comprehensive component warranties, manufacturer guarantees, and contractual terms governing this society solar EPC proposal.
+          Comprehensive component manufacturer's warranties, manufacturer's guarantees, and contractual terms governing this society solar EPC proposal.
         </p>
 
         <!-- Product Warranty Table -->
@@ -486,7 +486,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
               <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1.5mm; border-color: #4d7c2a;">Sr. No.</th>
               <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm; border-color: #4d7c2a;">Product</th>
               <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm; border-color: #4d7c2a;">Make &amp; Specification</th>
-              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1.5mm; border-color: #4d7c2a;">Warranty</th>
+              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1.5mm; border-color: #4d7c2a;">Manufacturer's Warranty</th>
             </tr>
           </thead>
           <tbody>
@@ -495,11 +495,11 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           </tbody>
         </table>
         <div style="font-size: 6.8pt; font-style: italic; color: #64748b; margin-bottom: 3mm;">
-          * Note: Other product warranties not mentioned above will be added later / as per project BOM.
+          * Note: Other component warranties not mentioned above are manufacturer's warranties and will be added later / as per project BOM.
         </div>
 
         <div style="font-size: 8.5pt; font-weight: 700; color: #000000; margin-bottom: 1mm;">
-          Terms and Conditions for Warranty, System Design, Installation &amp; Commercials
+          Terms and Conditions for Manufacturer's Warranty, System Design, Installation &amp; Commercials
         </div>
         <div style="font-size: 7.2pt; color: #64748b; margin-bottom: 2mm;">
           The following terms and conditions govern this society solar EPC proposal and form the collaborative agreement between Datlion Cnergy Pvt. Ltd. and the Client / Housing Society.
@@ -522,7 +522,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35;">
           <div><strong>1. Roof Structural Soundness &amp; Load Capacity:</strong> Mounting structures are engineered for wind speeds up to 150 km/h. The client confirms the roof slab or support structure possesses adequate structural load-bearing capacity for the solar installation.</div>
           <div style="margin-top: 1mm;"><strong>2. Fastener Sealing &amp; Roof Water Ingress:</strong> Datlion Cnergy employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.</div>
-          <div style="margin-top: 1mm;"><strong>3. Rooftop Access &amp; Routine Module Washing:</strong> The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains OEM warranties.</div>
+          <div style="margin-top: 1mm;"><strong>3. Rooftop Access &amp; Routine Module Washing:</strong> The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains manufacturer's warranties.</div>
           <div style="margin-top: 1mm;"><strong>4. Indicative Blueprint &amp; Site Adaptations:</strong> The CAD layout is an indicative engineering blueprint. Minor string routing or walkway adjustments may be made during physical installation to best accommodate site conduits without reducing contracted DC capacity.</div>
         </div>
       </div>
@@ -570,12 +570,12 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
 
         <!-- Section F -->
         <div class="pdf-card" style="background: #f1f5f9; border-color: #cbd5e1; padding: 1.5mm 3mm; font-size: 7.5pt; font-weight: 700; color: #63923e; margin-bottom: 1.5mm;">
-          F. Terms and Conditions for Warranty &amp; OEM Pass-Through
+          F. Terms and Conditions for Manufacturer's Warranty &amp; OEM Pass-Through
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
-          <div><strong>1. Original Equipment Manufacturer (OEM) Pass-Through:</strong> Solar panels (12-yr product / 30-yr performance), inverters (10-yr), and switchgear carry direct manufacturer warranties. Datlion Cnergy acts as your local single-point facilitator for manufacturer warranty claims and RMA processing.</div>
-          <div style="margin-top: 1mm;"><strong>2. Operation, Maintenance &amp; Pass-Through Warranty:</strong> All product warranties are original equipment manufacturer (OEM) pass-through warranties. Standard warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel.</div>
-          <div style="margin-top: 1mm;"><strong>3. Natural Calamity &amp; Force Majeure Protections:</strong> Warranties cover equipment manufacturing and performance defects. Damages caused by Natural Calamity events (cyclones exceeding design rating, hailstorms, flooding, earthquakes) or Force Majeure disruptions (civil unrest, grid-level anomalies) are covered under comprehensive plant insurance rather than equipment warranties.</div>
+          <div><strong>1. Original Equipment Manufacturer (OEM) Pass-Through:</strong> Solar panels (12-year manufacturer's product / 30-year manufacturer's performance warranty), inverters (10-year manufacturer's warranty), and switchgear/components carry direct manufacturer's warranties. Datlion Cnergy acts solely as your local single-point facilitator for manufacturer's warranty claims and RMA processing.</div>
+          <div style="margin-top: 1mm;"><strong>2. Operation, Maintenance &amp; Pass-Through Warranty:</strong> All product warranties for components not made by Datlion Cnergy are original equipment manufacturer (OEM) pass-through manufacturer's warranties. Standard manufacturer's warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel.</div>
+          <div style="margin-top: 1mm;"><strong>3. Natural Calamity &amp; Force Majeure Protections:</strong> Manufacturer's warranties cover equipment manufacturing and performance defects. Damages caused by Natural Calamity events (cyclones exceeding design rating, hailstorms, flooding, earthquakes) or Force Majeure disruptions (civil unrest, grid-level anomalies) are covered under comprehensive plant insurance rather than manufacturer's equipment warranties.</div>
           <div style="margin-top: 1mm;"><strong>4. Change in Government Policies &amp; Regulatory Framework:</strong> Savings and payback models are based on current MERC net metering regulations and MSEDCL tariffs. Any future Change in Government Policies, tariff revisions, or DISCOM grid-banking rules are external regulatory updates.</div>
         </div>
 
@@ -670,7 +670,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
                 </tr>
                 <tr>
                   <td style="background: #f8fafc; font-weight: 700;">Dedicated Inverter</td>
-                  <td colspan="3"><span class="editable-field" style="color: #0284c7; font-weight: 700;">${flat.inverterModel || "Dedicated Solar Inverter"}</span> (${flat.inverterPhase || flat.phase || "1-phase"}) — 8-Year Replacement Warranty</td>
+                  <td colspan="3"><span class="editable-field" style="color: #0284c7; font-weight: 700;">${flat.inverterModel || "Dedicated Solar Inverter"}</span> (${flat.inverterPhase || flat.phase || "1-phase"}) — 8-Year Manufacturer's Replacement Warranty</td>
                 </tr>
               </tbody>
             </table>
@@ -784,9 +784,9 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
             <div class="pdf-card" style="background: #ffffff; border: 1px solid #e2e8f0; padding: 2mm 3mm;">
               <div style="font-size: 7.5pt; font-weight: 700; color: #0f172a; margin-bottom: 1mm;">WARRANTIES &amp; TURNKEY SCOPE OF DELIVERY</div>
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5mm 3mm; font-size: 6.8pt; color: #475569;">
-                <div>✓ <strong>Solar Modules:</strong> 25-Year Linear Performance Warranty</div>
-                <div>✓ <strong>Inverter:</strong> 8-Year Comprehensive Replacement Warranty</div>
-                <div>✓ <strong>Structure:</strong> 25-Year Hot-dip Galvanization Warranty</div>
+                <div>✓ <strong>Solar Modules:</strong> 25-Year Manufacturer's Linear Performance Warranty</div>
+                <div>✓ <strong>Inverter:</strong> 8-Year Manufacturer's Comprehensive Replacement Warranty</div>
+                <div>✓ <strong>Structure:</strong> 25-Year Manufacturer's Hot-dip Galvanization Warranty</div>
                 <div>✓ <strong>Safety:</strong> 16 mm and 14 mm copper bonded earthing electrode rods</div>
                 <div style="grid-column: 1 / -1;">✓ <strong>Turnkey Scope:</strong> Supply, Structural Mounting, Wiring, MSEDCL Net Metering &amp; Commissioning</div>
               </div>
@@ -1415,7 +1415,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
       <div class="pdf-page-body">
         <div class="pdf-section-title">${warrantySectionNum}. Terms &amp; Conditions, Warranty and Details</div>
         <p class="pdf-paragraph" style="font-size: 8pt; color: #475569; margin-bottom: 2mm;">
-          Comprehensive component warranties, manufacturer guarantees, and contractual terms governing this EPC proposal.
+          Comprehensive component manufacturer's warranties, manufacturer's guarantees, and contractual terms governing this EPC proposal.
         </p>
 
         <!-- Product Warranty Table -->
@@ -1431,7 +1431,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
               <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1.5mm; border-color: #4d7c2a;">Sr. No.</th>
               <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm; border-color: #4d7c2a;">Product</th>
               <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm; border-color: #4d7c2a;">Make &amp; Specification</th>
-              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1.5mm; border-color: #4d7c2a;">Warranty</th>
+              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1.5mm; border-color: #4d7c2a;">Manufacturer's Warranty</th>
             </tr>
           </thead>
           <tbody>
@@ -1440,11 +1440,11 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           </tbody>
         </table>
         <div style="font-size: 6.8pt; font-style: italic; color: #64748b; margin-bottom: 3mm;">
-          * Note: Other product warranties not mentioned above will be added later / as per project BOM.
+          * Note: Other component warranties not mentioned above are manufacturer's warranties and will be added later / as per project BOM.
         </div>
 
         <div style="font-size: 8.5pt; font-weight: 700; color: #000000; margin-bottom: 1mm;">
-          Terms and Conditions for Warranty, System Design, Installation &amp; Commercials
+          Terms and Conditions for Manufacturer's Warranty, System Design, Installation &amp; Commercials
         </div>
         <div style="font-size: 7.2pt; color: #64748b; margin-bottom: 2mm;">
           The following terms and conditions govern this EPC proposal and form the collaborative agreement between Datlion Cnergy Pvt. Ltd. and the Client.
@@ -1467,7 +1467,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35;">
           <div><strong>1. Roof Structural Soundness &amp; Load Capacity:</strong> Mounting structures are engineered for wind speeds up to 150 km/h. The client confirms the roof slab or support structure possesses adequate structural load-bearing capacity for the solar installation.</div>
           <div style="margin-top: 1mm;"><strong>2. Fastener Sealing &amp; Roof Water Ingress:</strong> Datlion Cnergy employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.</div>
-          <div style="margin-top: 1mm;"><strong>3. Rooftop Access &amp; Routine Module Washing:</strong> The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains OEM warranties.</div>
+          <div style="margin-top: 1mm;"><strong>3. Rooftop Access &amp; Routine Module Washing:</strong> The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains manufacturer's warranties.</div>
           <div style="margin-top: 1mm;"><strong>4. Indicative Blueprint &amp; Site Adaptations:</strong> The CAD layout is an indicative engineering blueprint. Minor string routing or walkway adjustments may be made during physical installation to best accommodate site conduits without reducing contracted DC capacity.</div>
         </div>
       </div>
@@ -1515,12 +1515,12 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
 
         <!-- Section F -->
         <div class="pdf-card" style="background: #f1f5f9; border-color: #cbd5e1; padding: 1.5mm 3mm; font-size: 7.5pt; font-weight: 700; color: #63923e; margin-bottom: 1.5mm;">
-          F. Terms and Conditions for Warranty &amp; OEM Pass-Through
+          F. Terms and Conditions for Manufacturer's Warranty &amp; OEM Pass-Through
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
-          <div><strong>1. Original Equipment Manufacturer (OEM) Pass-Through:</strong> Solar panels (12-yr product / 30-yr performance), inverters (10-yr), and switchgear carry direct manufacturer warranties. Datlion Cnergy acts as your local single-point facilitator for manufacturer warranty claims and RMA processing.</div>
-          <div style="margin-top: 1mm;"><strong>2. Operation, Maintenance &amp; Pass-Through Warranty:</strong> All product warranties are original equipment manufacturer (OEM) pass-through warranties. Standard warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel.</div>
-          <div style="margin-top: 1mm;"><strong>3. Natural Calamity &amp; Force Majeure Protections:</strong> Warranties cover equipment manufacturing and performance defects. Damages caused by Natural Calamity events (cyclones exceeding design rating, hailstorms, flooding, earthquakes) or Force Majeure disruptions (civil unrest, grid-level anomalies) are covered under comprehensive plant insurance rather than equipment warranties.</div>
+          <div><strong>1. Original Equipment Manufacturer (OEM) Pass-Through:</strong> Solar panels (12-year manufacturer's product / 30-year manufacturer's performance warranty), inverters (10-year manufacturer's warranty), and switchgear/components carry direct manufacturer's warranties. Datlion Cnergy acts solely as your local single-point facilitator for manufacturer's warranty claims and RMA processing.</div>
+          <div style="margin-top: 1mm;"><strong>2. Operation, Maintenance &amp; Pass-Through Warranty:</strong> All product warranties for components not made by Datlion Cnergy are original equipment manufacturer (OEM) pass-through manufacturer's warranties. Standard manufacturer's warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel.</div>
+          <div style="margin-top: 1mm;"><strong>3. Natural Calamity &amp; Force Majeure Protections:</strong> Manufacturer's warranties cover equipment manufacturing and performance defects. Damages caused by Natural Calamity events (cyclones exceeding design rating, hailstorms, flooding, earthquakes) or Force Majeure disruptions (civil unrest, grid-level anomalies) are covered under comprehensive plant insurance rather than manufacturer's equipment warranties.</div>
           <div style="margin-top: 1mm;"><strong>4. Change in Government Policies &amp; Regulatory Framework:</strong> Savings and payback models are based on current MERC net metering regulations and MSEDCL tariffs. Any future Change in Government Policies, tariff revisions, or DISCOM grid-banking rules are external regulatory updates.</div>
         </div>
 

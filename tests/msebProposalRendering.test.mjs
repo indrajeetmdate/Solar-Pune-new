@@ -285,7 +285,7 @@ assert.ok(buildingAutoTableOpts.head[0][lastColIndex - 2].includes("Post Bill"),
 
 assert.ok(buildingDoc.getNumberOfPages() >= 5, `Building proposal PDF must have at least 5 pages including Warranty and Terms, got ${buildingDoc.getNumberOfPages()}`);
 assert.ok(buildingDoc.textCalls.some(t => String(t).includes("Terms & Conditions, Warranty and Details")), "Building proposal PDF must contain 'Terms & Conditions, Warranty and Details'");
-assert.ok(buildingDoc.textCalls.some(t => String(t).includes("Terms and Conditions for Warranty")), "Building proposal PDF must contain 'Terms and Conditions for Warranty'");
+assert.ok(buildingDoc.textCalls.some(t => String(t).includes("Terms and Conditions for Manufacturer's Warranty")), "Building proposal PDF must contain 'Terms and Conditions for Manufacturer's Warranty'");
 assert.ok(buildingDoc.textCalls.some(t => String(t).includes("MSEDCL Net Metering")), "Building proposal PDF must contain MSEDCL Net Metering terms");
 
 console.log("All MSEB Proposal Rendering, Panel Selection, and Loan Omission tests passed successfully! 🎉");

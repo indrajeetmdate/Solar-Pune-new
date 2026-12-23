@@ -426,7 +426,7 @@ assert.ok(sampleContent.includes("1. System Design Considerations & Capacity Sum
 assert.ok(sampleContent.includes("Current MSEDCL Bill (Before Solar)"), "Must include Current Bill Before Solar table");
 assert.ok(sampleContent.includes("With Rooftop Solar (After Solar)"), "Must include After Solar table");
 assert.ok(sampleContent.includes("16 MM EARTHING ALU. CONDUCTOR ROD; 14 MM × 1 MTR COPPER ROD"), "Must include 16 MM & 14 MM earthing spec");
-assert.ok(sampleContent.includes("Terms and Conditions for Warranty"), "Must include Warranty Terms");
+assert.ok(sampleContent.includes("Terms and Conditions for Manufacturer's Warranty"), "Must include Manufacturer's Warranty Terms");
 assert.ok(sampleContent.includes("Scope of Work"), "Must include Scope of Work");
 
 // Verify that initially elements are read-only (not contenteditable)
