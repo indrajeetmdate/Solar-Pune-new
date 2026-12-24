@@ -1168,7 +1168,7 @@ export async function generateBuildingProposalPDF({
 
   // Authorized Stamps shifted to the right with tight spacing (no issuer signature line)
   const bStampSize = 16;
-  const bStampW = 28;
+  const bStampW = 34;
   const bStampGap = 5;
   const bStampY = tyPos + 26;
   const bDcX = pageWidth - margin - 4 - bStampW;
@@ -3018,7 +3018,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
   // Authorized Stamps shifted to the right with tight spacing (no issuer signature line)
   const sStampSize = 16.5;
-  const sStampW = 29;
+  const sStampW = 35;
   const sStampGap = 5;
   const sStampY = sigY + 27.5;
   const sDcX = pageWidth - margin - 4 - sStampW;
