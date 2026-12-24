@@ -479,12 +479,18 @@ export function calculateBuildingLedger({
     const flatMonthlyUnits = Number(flat.monthlyUnits) || 0;
     const flatMonthlyBill = Number(flat.monthlyBill) || 0;
 
-    // Avg rate per unit
-    const avgTariffPerUnit = flatMonthlyUnits > 0 ? (flatMonthlyBill / flatMonthlyUnits) : 10.5;
+    // Mandatory fixed charge retained post-solar (consistent with single-customer MSEDCL bill math)
+    const flatCat = String(flat.consumerCategory || flat.category || "LT-I").toUpperCase();
+    const baseFixed = (flatCat.startsWith("LT-II") || flatCat.startsWith("LT-III") || flatCat.startsWith("HT"))
+      ? Math.round((Number(flat.sanctionedLoad) || 0) * (config?.tariff?.fixedChargePerKw || 420))
+      : (Number(config?.tariff?.fixedCharge) || 130);
+    const flatFixedCharge = flatMonthlyBill > 0 ? Math.min(flatMonthlyBill, baseFixed) : 0;
+    const flatVariableBill = Math.max(0, flatMonthlyBill - flatFixedCharge);
 
-    // Offset up to flat's consumption
+    // Offset up to flat's consumption (variable/energy portion only; fixed charges remain mandatory)
     const offsetUnits = Math.min(flatMonthlyUnits, flatMonthlyGen);
-    const monthlySavings = Math.round(Math.min(flatMonthlyBill, offsetUnits * avgTariffPerUnit));
+    const offsetRatio = flatMonthlyUnits > 0 ? (offsetUnits / flatMonthlyUnits) : 0;
+    const monthlySavings = Math.round(flatVariableBill * offsetRatio);
     totalMonthlySavingsSum += monthlySavings;
 
     const annualSavings = monthlySavings * 12;
@@ -493,7 +499,7 @@ export function calculateBuildingLedger({
     const lifetimeSavings = annualSavings * 25;
     totalLifetimeSavingsSum += lifetimeSavings;
 
-    const postSolarBill = Math.max(0, flatMonthlyBill - monthlySavings);
+    const postSolarBill = Math.max(flatFixedCharge, flatMonthlyBill - monthlySavings);
     const paybackYears = annualSavings > 0 && netCost > 0 ? Math.round((netCost / annualSavings) * 10) / 10 : 0;
     const roiPercent = netCost > 0 ? Math.round((annualSavings / netCost) * 1000) / 10 : 0;
 
@@ -541,6 +547,8 @@ export function calculateBuildingLedger({
       phase: flat.phase || "1-phase",
       monthlyUnits: flatMonthlyUnits,
       monthlyBill: flatMonthlyBill,
+      fixedCharge: flatFixedCharge,
+      energyCharge: flatVariableBill,
       panels: flat.panels || 0,
       autoPanels: flat.autoPanels ?? flat.panels ?? 0,
       allocatedKw: flatCapKw,

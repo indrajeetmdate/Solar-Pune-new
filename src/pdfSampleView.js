@@ -474,10 +474,245 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
   }
 
   // ==========================================
-  // PAGE: Building Terms & Conditions, Warranty and Details
+  // OPTIONAL: Individual Resident Sheets
+  // (1 page per resident — placed BEFORE Terms & Conditions so Terms sit at the bottom)
+  // ==========================================
+  if (includeIndividualSheets && flatLedger.length > 0) {
+    flatLedger.forEach((flat, idx) => {
+      const pageIndex = 1 + cadPagesCount + ledgerPagesCount + 1 + idx;
+      let subsidyExplanation = "Not eligible for subsidy (ground mount, off-grid, non-DCR, or commercial)";
+      if (flat.subsidy > 0) {
+        if (flat.allocatedKw <= 2.0) {
+          subsidyExplanation = `PM Surya Ghar Pro-Rata Slab (Rs 30,000/kWp) = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
+        } else if (flat.allocatedKw <= 3.0) {
+          subsidyExplanation = `PM Surya Ghar Pro-Rata Slab (Rs 60,000 + Rs 18,000/kWp above 2 kWp) = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
+        } else {
+          subsidyExplanation = `PM Surya Ghar Maximum CFA Cap = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
+        }
+      }
+
+      const dpPct = flat.financing?.downPaymentPct ?? (Number(flat.loanDownPaymentPct) || 10);
+
+      // Consistent MSEDCL bill breakdown (Fixed Charges mandatory; Energy & Variable Charges offset)
+      const baselineBill = Number(flat.monthlyBill) || ((Number(flat.postSolarBill) || 0) + (Number(flat.monthlySavings) || 0));
+      const fixedChg = flat.fixedCharge !== undefined ? Number(flat.fixedCharge) : (baselineBill > 0 ? Math.min(baselineBill, 130) : 0);
+      const variableWithout = Math.max(0, baselineBill - fixedChg);
+      const postBill = flat.postSolarBill !== undefined
+        ? Math.max(fixedChg, Math.min(baselineBill, Number(flat.postSolarBill)))
+        : Math.max(fixedChg, baselineBill - (Number(flat.monthlySavings) || 0));
+      const variableWith = Math.max(0, postBill - fixedChg);
+      const variableBenefit = Math.max(0, variableWithout - variableWith);
+      const netBenefit = Math.max(0, baselineBill - postBill);
+
+      const flatPage = `
+        <div class="pdf-sample-page" data-page-index="${pageIndex}">
+          ${createPageHeader(`Individual Proposal — Flat ${flat.flatNo}`)}
+          <div class="pdf-page-body">
+            <div class="pdf-section-title">Official Solar Proposal — Flat ${flat.flatNo} (<span class="editable-field">${flat.customerName}</span>)</div>
+            <div class="pdf-section-desc" style="font-size: 7.5pt; color: #475569; margin-bottom: 2mm;">Dedicated turnkey solar PV system share for Flat ${flat.flatNo} at ${bldgName}.</div>
+
+            <!-- Parameters -->
+            <table class="pdf-table" style="margin-bottom: 2.5mm; font-size: 7.2pt; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
+              <colgroup>
+                <col style="width: 25%;">
+                <col style="width: 25%;">
+                <col style="width: 25%;">
+                <col style="width: 25%;">
+              </colgroup>
+              <tbody>
+                <tr>
+                  <td style="width: 25%; background: #f8fafc; font-weight: 700;">Resident Name</td>
+                  <td style="width: 25%;"><span class="editable-field">${flat.customerName}</span></td>
+                  <td style="width: 25%; background: #f8fafc; font-weight: 700;">Flat Number</td>
+                  <td style="width: 25%; font-weight: 700;"><span class="editable-field">${flat.flatNo}</span></td>
+                </tr>
+                <tr>
+                  <td style="background: #f8fafc; font-weight: 700;">Sanctioned Load</td>
+                  <td><span class="editable-field">${flat.sanctionedLoad} kW</span> (${flat.phase || "1-phase"})</td>
+                  <td style="background: #f8fafc; font-weight: 700;">Consumer Category</td>
+                  <td><span class="editable-field">${flat.category || "LT-I Residential"}</span></td>
+                </tr>
+                <tr>
+                  <td style="background: #f8fafc; font-weight: 700;">Monthly Units</td>
+                  <td><span class="editable-field">${flat.monthlyUnits}</span> kWh / mo</td>
+                  <td style="background: #f8fafc; font-weight: 700;">Baseline Bill</td>
+                  <td><span class="editable-field">${formatCurrency(baselineBill)}</span></td>
+                </tr>
+                <tr style="background: #f0f9ff;">
+                  <td style="font-weight: 700; color: #0284c7;">Allocated Solar PV</td>
+                  <td style="font-weight: 700; color: #0284c7;"><span class="editable-field">${(flat.allocatedKw || 0).toFixed(2)} kWp</span> (${flat.panels} Modules)</td>
+                  <td style="font-weight: 700;">Monthly Solar Gen</td>
+                  <td><span class="editable-field">${flat.monthlyGeneration}</span> kWh / mo</td>
+                </tr>
+                <tr>
+                  <td style="background: #f8fafc; font-weight: 700;">Dedicated Inverter</td>
+                  <td colspan="3"><span class="editable-field" style="color: #0284c7; font-weight: 700;">${flat.inverterModel || "Dedicated Solar Inverter"}</span> (${flat.inverterPhase || flat.phase || "1-phase"}) — 8-Year Manufacturer's Replacement Warranty</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <!-- Bill Comparison -->
+            <div style="font-size: 8pt; font-weight: 700; color: #63923e; margin-bottom: 1.5mm;">ELECTRICITY BILL COMPARISON: BEFORE VS AFTER SOLAR</div>
+            <table class="pdf-table" style="font-size: 7.2pt; margin-bottom: 2.5mm; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
+              <colgroup>
+                <col style="width: 31%;">
+                <col style="width: 23%;">
+                <col style="width: 23%;">
+                <col style="width: 23%;">
+              </colgroup>
+              <thead>
+                <tr style="background-color: #63923e; color: white;">
+                  <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm 2mm; border-color: #4d7c2a;">Bill Parameter</th>
+                  <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm 2mm; text-align: center; border-color: #4d7c2a;">Without Solar</th>
+                  <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm 2mm; text-align: center; border-color: #4d7c2a;">With Rooftop Solar</th>
+                  <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm 2mm; text-align: right; border-color: #4d7c2a;">Monthly Benefit</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="text-align: center;">
+                  <td style="text-align: left;">Units Billed</td>
+                  <td><span class="editable-field">${flat.monthlyUnits}</span> units</td>
+                  <td><span class="editable-field">${Math.max(0, flat.monthlyUnits - flat.monthlyGeneration)}</span> units</td>
+                  <td style="color: #15803d; font-weight: bold; text-align: right;">Offset <span class="editable-field">${Math.min(flat.monthlyUnits, flat.monthlyGeneration)}</span> units</td>
+                </tr>
+                <tr style="text-align: center;">
+                  <td style="text-align: left;">Fixed Charges</td>
+                  <td><span class="editable-field">${formatCurrency(fixedChg)}</span></td>
+                  <td><span class="editable-field">${formatCurrency(fixedChg)}</span></td>
+                  <td style="text-align: right;">Rs 0 (Mandatory Grid Charge)</td>
+                </tr>
+                <tr style="text-align: center;">
+                  <td style="text-align: left;">Energy &amp; Variable Charges</td>
+                  <td><span class="editable-field">${formatCurrency(variableWithout)}</span></td>
+                  <td><span class="editable-field">${formatCurrency(variableWith)}</span></td>
+                  <td style="color: #15803d; font-weight: bold; text-align: right;"><span class="editable-field">${formatCurrency(variableBenefit)}</span></td>
+                </tr>
+                <tr style="background: #f0fdf4; font-weight: bold; text-align: center;">
+                  <td style="text-align: left;">Net Monthly Payable</td>
+                  <td><span class="editable-field">${formatCurrency(baselineBill)}</span></td>
+                  <td><span class="editable-field">${formatCurrency(postBill)}</span></td>
+                  <td style="color: #15803d; text-align: right;"><span class="editable-field">${formatCurrency(netBenefit)}</span></td>
+                </tr>
+              </tbody>
+            </table>
+
+            <!-- Investment Breakdown -->
+            <div style="font-size: 8pt; font-weight: 700; color: #63923e; margin-bottom: 1mm;">INVESTMENT &amp; PM SURYA GHAR SUBSIDY BREAKDOWN</div>
+            <table class="pdf-table" style="font-size: 7.2pt; margin-bottom: 2.5mm; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
+              <colgroup>
+                <col style="width: 35%;">
+                <col style="width: 25%;">
+                <col style="width: 40%;">
+              </colgroup>
+              <tbody>
+                <tr>
+                  <td style="width: 35%; background: #f8fafc; font-weight: 700;">Turnkey Gross Cost Share</td>
+                  <td style="width: 25%; font-weight: 700;"><span class="editable-field">${formatCurrency(flat.grossCost)}</span></td>
+                  <td style="color: #64748b; font-size: 6.8pt;">Proportional share of building solar EPC delivery</td>
+                </tr>
+                <tr style="background: #f0fdf4;">
+                  <td style="font-weight: 700; color: #15803d;">PM Surya Ghar Subsidy</td>
+                  <td style="font-weight: 700; color: #15803d;"><span class="editable-field">${formatCurrency(flat.subsidy)}</span></td>
+                  <td style="color: #15803d; font-size: 6.8pt;">${subsidyExplanation}</td>
+                </tr>
+                <tr style="background: #f0f9ff;">
+                  <td style="font-weight: 700; color: #0284c7;">Net Payable by Resident</td>
+                  <td style="font-weight: 700; color: #0284c7;"><span class="editable-field">${formatCurrency(flat.netCost)}</span></td>
+                  <td style="color: #0284c7; font-size: 6.8pt;">Gross cost minus direct central subsidy credit</td>
+                </tr>
+                <tr>
+                  <td style="background: #f8fafc; font-weight: 700;">Estimated Payback Period</td>
+                  <td><strong><span class="editable-field">${Number(flat.paybackYears || 0).toFixed(1)}</span> Years</strong></td>
+                  <td style="color: #64748b; font-size: 6.8pt;">Based on annual bill offset savings</td>
+                </tr>
+              </tbody>
+            </table>
+
+            ${flat.loanMode && flat.financing ? `
+              <div style="font-size: 8pt; font-weight: 700; color: #0284c7; margin-bottom: 1mm;">Solar Loan Financing Option (Nationalized Bank Tie-up)</div>
+              <table class="pdf-table" style="font-size: 7.2pt; margin-bottom: 2.5mm; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
+                <colgroup>
+                  <col style="width: 35%;">
+                  <col style="width: 25%;">
+                  <col style="width: 40%;">
+                </colgroup>
+                <tbody>
+                  <tr>
+                    <td style="width: 35%; background: #f0f9ff; font-weight: 700;">Customer Down Payment (${dpPct}%)</td>
+                    <td style="width: 25%;"><span class="editable-field">${formatCurrency(flat.financing.downPayment || (flat.netCost * (dpPct / 100)))}</span></td>
+                    <td style="color: #64748b; font-size: 6.8pt;">Initial upfront customer investment</td>
+                  </tr>
+                  <tr>
+                    <td style="background: #f0f9ff; font-weight: 700;">Bank Loan Principal (${100 - dpPct}%)</td>
+                    <td><strong><span class="editable-field">${formatCurrency(flat.financing.principal || (flat.netCost * ((100 - dpPct) / 100)))}</span></strong></td>
+                    <td style="color: #64748b; font-size: 6.8pt;">Financed by SBI / Canara Bank / Bank of Maharashtra</td>
+                  </tr>
+                  <tr>
+                    <td style="background: #f0f9ff; font-weight: 700;">Estimated Monthly EMI</td>
+                    <td style="color: #0284c7; font-weight: 700;"><span class="editable-field">${formatCurrency(flat.financing.monthlyEmi || Math.round(netBenefit * 0.85))} / mo</span></td>
+                    <td style="color: #0284c7; font-size: 6.8pt;">Flexible 5-year repayment tenure</td>
+                  </tr>
+                </tbody>
+              </table>
+            ` : ""}
+
+            <!-- Warranties -->
+            <div class="pdf-card" style="background: #ffffff; border: 1px solid #e2e8f0; padding: 2mm 3mm;">
+              <div style="font-size: 7.5pt; font-weight: 700; color: #0f172a; margin-bottom: 1mm;">WARRANTIES &amp; TURNKEY SCOPE OF DELIVERY</div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5mm 3mm; font-size: 6.8pt; color: #475569;">
+                <div>✓ <strong>Solar Modules:</strong> 25-Year Manufacturer's Linear Performance Warranty</div>
+                <div>✓ <strong>Inverter:</strong> 8-Year Manufacturer's Comprehensive Replacement Warranty</div>
+                <div>✓ <strong>Structure:</strong> 25-Year Manufacturer's Hot-dip Galvanization Warranty</div>
+                <div>✓ <strong>Safety:</strong> 16 mm and 14 mm copper bonded earthing electrode rods</div>
+                <div style="grid-column: 1 / -1;">✓ <strong>Turnkey Scope:</strong> Supply, Structural Mounting, Wiring, MSEDCL Net Metering &amp; Commissioning</div>
+              </div>
+            </div>
+
+            <!-- Individual Client Acceptance & Approval -->
+            <div class="pdf-signature-block" style="display: block; width: 100%; box-sizing: border-box; margin-top: 2.8mm; padding: 2.4mm 3.4mm; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px;">
+              <div style="font-size: 7.4pt; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 1.2mm;">Client Acceptance &amp; Approval</div>
+              <div style="display: flex; align-items: flex-end; gap: 5mm; font-size: 7.2pt; color: #334155;">
+                <div style="flex: 1; display: flex; align-items: flex-end; gap: 2mm;">
+                  <span style="white-space: nowrap;"><strong>Resident / Client Signature</strong> (<span class="editable-field">${flat.customerName}, Flat ${flat.flatNo}</span>):</span>
+                  <span style="flex: 1; border-bottom: 1px solid #64748b; display: inline-block; height: 10mm;"></span>
+                </div>
+                <div style="white-space: nowrap; padding-bottom: 0.5mm;">
+                  <strong>Date:</strong> <span class="editable-field">____ / ____ / ________</span>
+                </div>
+              </div>
+            </div>
+            <!-- Authorized Stamps (outside highlighted box, right-aligned) -->
+            <div class="pdf-stamps-row" style="display: flex; justify-content: flex-end; gap: 6mm; align-items: flex-start; width: 100%; box-sizing: border-box; margin-top: 2.2mm;">
+              <div style="text-align: center; min-width: 30mm;">
+                <div style="height: 13mm; display: flex; align-items: center; justify-content: center;">
+                  <img src="https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" alt="Aditya Cnergy Stamp" style="max-height: 13mm; max-width: 22mm; object-fit: contain;">
+                  <div style="display: none; width: 22mm; height: 12mm; border: 1px dashed #94a3b8; border-radius: 3px; align-items: center; justify-content: center; font-size: 5pt; color: #64748b;">AC Stamp Pending</div>
+                </div>
+                <div style="font-size: 6pt; font-weight: 700; color: #334155; margin-top: 0.6mm; white-space: nowrap;">For Aditya Cnergy</div>
+              </div>
+              <div style="text-align: center; min-width: 34mm;">
+                <div style="height: 13mm; display: flex; align-items: center; justify-content: center;">
+                  <img src="src/assets/DC_Stamp.png" onerror="this.onerror=null; this.src='https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png';" alt="Datlion Cnergy Pvt. Ltd. Stamp" style="max-height: 13mm; max-width: 22mm; object-fit: contain;">
+                </div>
+                <div style="font-size: 6pt; font-weight: 700; color: #334155; margin-top: 0.6mm; white-space: nowrap;">For Datlion Cnergy Pvt. Ltd.</div>
+              </div>
+            </div>
+            <div style="font-size: 6.2pt; font-style: italic; color: #64748b; margin-top: 1mm;">
+              * This is a system-generated proposal.
+            </div>
+          </div>
+          ${createPageFooter(pageIndex, totalPagesCount)}
+        </div>
+      `;
+      pages.push(flatPage);
+    });
+  }
+
+  // ==========================================
+  // PAGE: Building Terms & Conditions, Warranty and Details (Chronologically at the bottom)
   // ==========================================
   const termsSectionNum = showCadDiagram ? "4" : "3";
-  const warrantyPageNum = 1 + cadPagesCount + ledgerPagesCount + 1;
+  const warrantyPageNum = 1 + cadPagesCount + ledgerPagesCount + (includeIndividualSheets ? flatLedger.length : 0) + 1;
   const warrantyPanelSpec = `${buildingData.panelMake || "Tier-1 Mono PERC DCR"} (${buildingData.panelWp || 550} Wp High-efficiency modules)`;
   const warrantyInverterSpec = summary.inverterModelSummary 
     ? `${summary.inverterModelSummary} (Dedicated Inverter for Each Flat)`
@@ -644,197 +879,6 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
     </div>
   `;
   pages.push(pageTcContd);
-
-  // ==========================================
-  // OPTIONAL: Individual Resident Sheets
-  // (1 page per resident)
-  // ==========================================
-  if (includeIndividualSheets && flatLedger.length > 0) {
-    flatLedger.forEach((flat, idx) => {
-      const pageIndex = basePagesCount + 1 + idx;
-      let subsidyExplanation = "Not eligible for subsidy (ground mount, off-grid, non-DCR, or commercial)";
-      if (flat.subsidy > 0) {
-        if (flat.allocatedKw <= 2.0) {
-          subsidyExplanation = `PM Surya Ghar Pro-Rata Slab (Rs 30,000/kWp) = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
-        } else if (flat.allocatedKw <= 3.0) {
-          subsidyExplanation = `PM Surya Ghar Pro-Rata Slab (Rs 60,000 + Rs 18,000/kWp above 2 kWp) = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
-        } else {
-          subsidyExplanation = `PM Surya Ghar Maximum CFA Cap = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
-        }
-      }
-
-      const dpPct = flat.financing?.downPaymentPct ?? (Number(flat.loanDownPaymentPct) || 10);
-
-      const flatPage = `
-        <div class="pdf-sample-page" data-page-index="${pageIndex}">
-          ${createPageHeader(`Individual Proposal — Flat ${flat.flatNo}`)}
-          <div class="pdf-page-body">
-            <div class="pdf-section-title">Official Solar Proposal — Flat ${flat.flatNo} (<span class="editable-field">${flat.customerName}</span>)</div>
-            <div class="pdf-section-desc" style="font-size: 7.5pt; color: #475569; margin-bottom: 2mm;">Dedicated turnkey solar PV system share for Flat ${flat.flatNo} at ${bldgName}.</div>
-
-            <!-- Parameters -->
-            <table class="pdf-table" style="margin-bottom: 2.5mm; font-size: 7.2pt; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
-              <colgroup>
-                <col style="width: 25%;">
-                <col style="width: 25%;">
-                <col style="width: 25%;">
-                <col style="width: 25%;">
-              </colgroup>
-              <tbody>
-                <tr>
-                  <td style="width: 25%; background: #f8fafc; font-weight: 700;">Resident Name</td>
-                  <td style="width: 25%;"><span class="editable-field">${flat.customerName}</span></td>
-                  <td style="width: 25%; background: #f8fafc; font-weight: 700;">Flat Number</td>
-                  <td style="width: 25%; font-weight: 700;"><span class="editable-field">${flat.flatNo}</span></td>
-                </tr>
-                <tr>
-                  <td style="background: #f8fafc; font-weight: 700;">Sanctioned Load</td>
-                  <td><span class="editable-field">${flat.sanctionedLoad} kW</span> (${flat.phase || "1-phase"})</td>
-                  <td style="background: #f8fafc; font-weight: 700;">Consumer Category</td>
-                  <td><span class="editable-field">${flat.category || "LT-I Residential"}</span></td>
-                </tr>
-                <tr>
-                  <td style="background: #f8fafc; font-weight: 700;">Monthly Units</td>
-                  <td><span class="editable-field">${flat.monthlyUnits}</span> kWh / mo</td>
-                  <td style="background: #f8fafc; font-weight: 700;">Baseline Bill</td>
-                  <td><span class="editable-field">${formatCurrency(flat.monthlyBill)}</span></td>
-                </tr>
-                <tr style="background: #f0f9ff;">
-                  <td style="font-weight: 700; color: #0284c7;">Allocated Solar PV</td>
-                  <td style="font-weight: 700; color: #0284c7;"><span class="editable-field">${(flat.allocatedKw || 0).toFixed(2)} kWp</span> (${flat.panels} Modules)</td>
-                  <td style="font-weight: 700;">Monthly Solar Gen</td>
-                  <td><span class="editable-field">${flat.monthlyGeneration}</span> kWh / mo</td>
-                </tr>
-                <tr>
-                  <td style="background: #f8fafc; font-weight: 700;">Dedicated Inverter</td>
-                  <td colspan="3"><span class="editable-field" style="color: #0284c7; font-weight: 700;">${flat.inverterModel || "Dedicated Solar Inverter"}</span> (${flat.inverterPhase || flat.phase || "1-phase"}) — 8-Year Manufacturer's Replacement Warranty</td>
-                </tr>
-              </tbody>
-            </table>
-
-            <!-- Bill Comparison -->
-            <div style="font-size: 8pt; font-weight: 700; color: #63923e; margin-bottom: 1.5mm;">ELECTRICITY BILL COMPARISON: BEFORE VS AFTER SOLAR</div>
-            <table class="pdf-table" style="font-size: 7.2pt; margin-bottom: 2.5mm; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
-              <colgroup>
-                <col style="width: 31%;">
-                <col style="width: 23%;">
-                <col style="width: 23%;">
-                <col style="width: 23%;">
-              </colgroup>
-              <thead>
-                <tr style="background-color: #63923e; color: white;">
-                  <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm 2mm; border-color: #4d7c2a;">Bill Parameter</th>
-                  <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm 2mm; text-align: center; border-color: #4d7c2a;">Without Solar</th>
-                  <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm 2mm; text-align: center; border-color: #4d7c2a;">With Rooftop Solar</th>
-                  <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm 2mm; text-align: right; border-color: #4d7c2a;">Monthly Benefit</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr style="text-align: center;">
-                  <td style="text-align: left;">Units Billed</td>
-                  <td><span class="editable-field">${flat.monthlyUnits}</span> units</td>
-                  <td><span class="editable-field">${Math.max(0, flat.monthlyUnits - flat.monthlyGeneration)}</span> units</td>
-                  <td style="color: #15803d; font-weight: bold; text-align: right;">Offset <span class="editable-field">${Math.min(flat.monthlyUnits, flat.monthlyGeneration)}</span> units</td>
-                </tr>
-                <tr style="text-align: center;">
-                  <td style="text-align: left;">Fixed Charges</td>
-                  <td>Rs 130</td>
-                  <td>Rs 130</td>
-                  <td style="text-align: right;">Rs 0 (Mandatory Grid Charge)</td>
-                </tr>
-                <tr style="text-align: center;">
-                  <td style="text-align: left;">Energy Charges</td>
-                  <td><span class="editable-field">${formatCurrency(flat.energyCharge || (flat.monthlyBill - 130 - 300))}</span></td>
-                  <td><span class="editable-field">${formatCurrency(Math.max(0, flat.monthlyBill - flat.monthlySavings - 130))}</span></td>
-                  <td style="color: #15803d; font-weight: bold; text-align: right;"><span class="editable-field">${formatCurrency(flat.monthlySavings)}</span></td>
-                </tr>
-                <tr style="background: #f0fdf4; font-weight: bold; text-align: center;">
-                  <td style="text-align: left;">Net Monthly Payable</td>
-                  <td><span class="editable-field">${formatCurrency(flat.monthlyBill)}</span></td>
-                  <td><span class="editable-field">${formatCurrency(flat.postSolarBill)}</span></td>
-                  <td style="color: #15803d; text-align: right;"><span class="editable-field">${formatCurrency(flat.monthlySavings)}</span></td>
-                </tr>
-              </tbody>
-            </table>
-
-            <!-- Investment Breakdown -->
-            <div style="font-size: 8pt; font-weight: 700; color: #63923e; margin-bottom: 1mm;">INVESTMENT &amp; PM SURYA GHAR SUBSIDY BREAKDOWN</div>
-            <table class="pdf-table" style="font-size: 7.2pt; margin-bottom: 2.5mm; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
-              <colgroup>
-                <col style="width: 35%;">
-                <col style="width: 25%;">
-                <col style="width: 40%;">
-              </colgroup>
-              <tbody>
-                <tr>
-                  <td style="width: 35%; background: #f8fafc; font-weight: 700;">Turnkey Gross Cost Share</td>
-                  <td style="width: 25%; font-weight: 700;"><span class="editable-field">${formatCurrency(flat.grossCost)}</span></td>
-                  <td style="color: #64748b; font-size: 6.8pt;">Proportional share of building solar EPC delivery</td>
-                </tr>
-                <tr style="background: #f0fdf4;">
-                  <td style="font-weight: 700; color: #15803d;">PM Surya Ghar Subsidy</td>
-                  <td style="font-weight: 700; color: #15803d;"><span class="editable-field">${formatCurrency(flat.subsidy)}</span></td>
-                  <td style="color: #15803d; font-size: 6.8pt;">${subsidyExplanation}</td>
-                </tr>
-                <tr style="background: #f0f9ff;">
-                  <td style="font-weight: 700; color: #0284c7;">Net Payable by Resident</td>
-                  <td style="font-weight: 700; color: #0284c7;"><span class="editable-field">${formatCurrency(flat.netCost)}</span></td>
-                  <td style="color: #0284c7; font-size: 6.8pt;">Gross cost minus direct central subsidy credit</td>
-                </tr>
-                <tr>
-                  <td style="background: #f8fafc; font-weight: 700;">Estimated Payback Period</td>
-                  <td><strong><span class="editable-field">${Number(flat.paybackYears || 0).toFixed(1)}</span> Years</strong></td>
-                  <td style="color: #64748b; font-size: 6.8pt;">Based on annual bill offset savings</td>
-                </tr>
-              </tbody>
-            </table>
-
-            ${flat.loanMode && flat.financing ? `
-              <div style="font-size: 8pt; font-weight: 700; color: #0284c7; margin-bottom: 1mm;">Solar Loan Financing Option (Nationalized Bank Tie-up)</div>
-              <table class="pdf-table" style="font-size: 7.2pt; margin-bottom: 2.5mm; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
-                <colgroup>
-                  <col style="width: 35%;">
-                  <col style="width: 25%;">
-                  <col style="width: 40%;">
-                </colgroup>
-                <tbody>
-                  <tr>
-                    <td style="width: 35%; background: #f0f9ff; font-weight: 700;">Customer Down Payment (${dpPct}%)</td>
-                    <td style="width: 25%;"><span class="editable-field">${formatCurrency(flat.financing.downPayment || (flat.netCost * (dpPct / 100)))}</span></td>
-                    <td style="color: #64748b; font-size: 6.8pt;">Initial upfront customer investment</td>
-                  </tr>
-                  <tr>
-                    <td style="background: #f0f9ff; font-weight: 700;">Bank Loan Principal (${100 - dpPct}%)</td>
-                    <td><strong><span class="editable-field">${formatCurrency(flat.financing.principal || (flat.netCost * ((100 - dpPct) / 100)))}</span></strong></td>
-                    <td style="color: #64748b; font-size: 6.8pt;">Financed by SBI / Canara Bank / Bank of Maharashtra</td>
-                  </tr>
-                  <tr>
-                    <td style="background: #f0f9ff; font-weight: 700;">Estimated Monthly EMI</td>
-                    <td style="color: #0284c7; font-weight: 700;"><span class="editable-field">${formatCurrency(flat.financing.monthlyEmi || Math.round(flat.monthlySavings * 0.85))} / mo</span></td>
-                    <td style="color: #0284c7; font-size: 6.8pt;">Flexible 5-year repayment tenure</td>
-                  </tr>
-                </tbody>
-              </table>
-            ` : ""}
-
-            <!-- Warranties -->
-            <div class="pdf-card" style="background: #ffffff; border: 1px solid #e2e8f0; padding: 2mm 3mm;">
-              <div style="font-size: 7.5pt; font-weight: 700; color: #0f172a; margin-bottom: 1mm;">WARRANTIES &amp; TURNKEY SCOPE OF DELIVERY</div>
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5mm 3mm; font-size: 6.8pt; color: #475569;">
-                <div>✓ <strong>Solar Modules:</strong> 25-Year Manufacturer's Linear Performance Warranty</div>
-                <div>✓ <strong>Inverter:</strong> 8-Year Manufacturer's Comprehensive Replacement Warranty</div>
-                <div>✓ <strong>Structure:</strong> 25-Year Manufacturer's Hot-dip Galvanization Warranty</div>
-                <div>✓ <strong>Safety:</strong> 16 mm and 14 mm copper bonded earthing electrode rods</div>
-                <div style="grid-column: 1 / -1;">✓ <strong>Turnkey Scope:</strong> Supply, Structural Mounting, Wiring, MSEDCL Net Metering &amp; Commissioning</div>
-              </div>
-            </div>
-          </div>
-          ${createPageFooter(pageIndex, totalPagesCount)}
-        </div>
-      `;
-      pages.push(flatPage);
-    });
-  }
 
   return pages.join("\n");
 }

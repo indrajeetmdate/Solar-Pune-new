@@ -798,8 +798,9 @@ openPdfBtn.click();
 const fullPages = samplePagesContainer.querySelectorAll(".pdf-sample-page");
 assert.equal(fullPages.length, 5 + 32, "When 'Include Full Individual Resident Sheets' is checked, proposal must include 5 base pages + all 32 individual flat sheets!");
 
-const individualFlatPage = fullPages[5].textContent;
+const individualFlatPage = fullPages[3].textContent;
 assert.ok(individualFlatPage.includes("Official Solar Proposal — Flat 101"), "Individual sheet must have customized flat header");
+assert.ok(fullPages[fullPages.length - 2].textContent.includes("Terms & Conditions, Warranty and Details"), "Terms & Conditions must appear chronologically at the bottom after individual sheets");
 assert.ok(individualFlatPage.includes("ELECTRICITY BILL COMPARISON: BEFORE VS AFTER SOLAR"), "Individual sheet must NOT skip electricity bill comparison");
 assert.ok(
   individualFlatPage.includes("INVESTMENT & PM SURYA GHAR SUBSIDY BREAKDOWN") ||
@@ -1862,6 +1863,78 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   if (modeSingleBtn) modeSingleBtn.click();
 
   console.log("✓ Hide Other Panel Categories & Per-Category Panel Wp Calculations verified successfully!");
+}
+
+// =========================================================================
+// TEST 20: Individual Proposal Bill Table Accuracy, Sign-Off & Terms at Bottom
+// =========================================================================
+{
+  console.log("\nTesting Individual Proposal Bill Table, Sign-Off & Chronological Terms Order...");
+  const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+  if (modeMultiBtn) modeMultiBtn.click();
+  const includeIndivEl = document.getElementById("includeIndividualSheets");
+  const prevIndiv = includeIndivEl ? includeIndivEl.checked : false;
+  if (includeIndivEl) includeIndivEl.checked = true;
+
+  // Set Flat 0 to the exact reported case: 93 units, Rs 1,023 monthly bill
+  const savedFlats = JSON.parse(JSON.stringify(window.appState.buildingFlats));
+  window.appState.buildingFlats[0] = {
+    ...window.appState.buildingFlats[0],
+    flatNo: "101",
+    customerName: "Test Resident",
+    monthlyUnits: 93,
+    monthlyBill: 1023,
+    sanctionedLoad: 3,
+    category: "LT-I",
+    phase: "1-phase",
+    kwpOverride: 2.2,
+  };
+  window.updateBuildingStudio({ forceSyncFromLeft: true });
+  const flat0 = window.appState.buildingData.flatLedger[0];
+  assert.equal(flat0.fixedCharge, 130, "Flat 0 fixed charge must be Rs 130");
+  assert.equal(flat0.energyCharge, 893, "Flat 0 variable/energy charge must be Rs 893 (1023 - 130)");
+  assert.equal(flat0.monthlySavings, 893, "100% offset monthly savings must exclude mandatory Rs 130 fixed charge");
+  assert.equal(flat0.postSolarBill, 130, "100% offset post-solar bill must retain mandatory Rs 130 fixed charge");
+
+  document.getElementById("openSampleViewBtn").click();
+  const pages = Array.from(document.querySelectorAll("#pdfSampleViewPages .pdf-sample-page"));
+  const indivPages = pages.filter((p) => p.textContent.includes("Official Solar Proposal — Flat"));
+  assert.ok(indivPages.length === window.appState.buildingData.flatLedger.length, "All individual resident sheets must render");
+
+  // 1. Check Flat 101 bill table exact values
+  const flat101Html = indivPages[0].innerHTML;
+  const flat101Text = indivPages[0].textContent;
+  assert.ok(flat101Text.includes("Energy & Variable Charges"), "Bill table must label Energy & Variable Charges clearly");
+  assert.ok(flat101Text.includes("Rs 893"), "Energy & Variable Charges benefit must be Rs 893 (not Rs 1,023)");
+  assert.ok(flat101Text.includes("Rs 130"), "Fixed Charges and post-solar Net Monthly Payable must retain Rs 130");
+  assert.ok(!flat101Text.includes("Rs 593"), "Must not use hardcoded -300 energy charge hack");
+
+  // 2. Check individual Client Acceptance & Approval on every single-page proposal
+  indivPages.forEach((p, i) => {
+    const txt = p.textContent;
+    assert.ok(txt.includes("Client Acceptance & Approval"), `Individual sheet ${i + 1} must include Client Acceptance & Approval`);
+    assert.ok(txt.includes("Resident / Client Signature"), `Individual sheet ${i + 1} must include Resident / Client Signature`);
+    assert.ok(txt.includes("For Aditya Cnergy") && txt.includes("For Datlion Cnergy Pvt. Ltd."), `Individual sheet ${i + 1} must include both company stamps`);
+    assert.ok(txt.includes("This is a system-generated proposal."), `Individual sheet ${i + 1} must include system-generated note`);
+  });
+
+  // 3. Check Terms & Conditions, Warranty and Details sits chronologically at the bottom (after all individual sheets)
+  const lastIndivIdx = pages.findIndex((p) => p === indivPages[indivPages.length - 1]);
+  const termsIdx = pages.findIndex((p) => p.textContent.includes("Terms & Conditions, Warranty and Details"));
+  assert.ok(termsIdx > lastIndivIdx, `Terms & Conditions page (index ${termsIdx}) must appear AFTER last individual sheet (index ${lastIndivIdx})`);
+  assert.equal(termsIdx, pages.length - 2, "Terms & Conditions must be the final 2 pages at the very bottom");
+  assert.equal(Number(pages[pages.length - 1].getAttribute("data-page-index")), pages.length, "Sequential page index must end at total pages");
+
+  // Restore state
+  const modal = document.getElementById("pdfSampleViewModal");
+  if (modal) modal.style.display = "none";
+  window.appState.buildingFlats = savedFlats;
+  if (includeIndivEl) includeIndivEl.checked = prevIndiv;
+  window.updateBuildingStudio({ forceSyncFromLeft: true });
+  const modeSingleBtn = document.getElementById("modeSingleBtn");
+  if (modeSingleBtn) modeSingleBtn.click();
+
+  console.log("✓ Individual Proposal Bill Table, Sign-Off & Chronological Terms Order verified successfully!");
 }
 
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

@@ -1024,6 +1024,305 @@ export async function generateBuildingProposalPDF({
     });
   }
 
+  // ================= IF CHECKED: INDIVIDUAL RESIDENT PROPOSAL SHEETS =================
+  if (includeIndividualSheets && flatLedger.length > 0) {
+    for (const flat of flatLedger) {
+      doc.addPage();
+      addBuildingHeader(`Individual Proposal — Flat ${flat.flatNo}`);
+      let iyPos = 25;
+
+      doc.setTextColor(COLORS.black);
+      doc.setFontSize(13);
+      doc.setFont("helvetica", "bold");
+      doc.text(`Official Solar Proposal — Flat ${flat.flatNo} (${flat.customerName})`, margin, iyPos);
+      iyPos += 5;
+
+      doc.setFontSize(8.5);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(COLORS.text);
+      doc.text(`Dedicated turnkey solar PV system share for Flat ${flat.flatNo} at ${buildingData.buildingName}.`, margin, iyPos);
+      iyPos += 6;
+
+      const baselineBill = Number(flat.monthlyBill) || ((Number(flat.postSolarBill) || 0) + (Number(flat.monthlySavings) || 0));
+      const fixedChg = flat.fixedCharge !== undefined ? Number(flat.fixedCharge) : (baselineBill > 0 ? Math.min(baselineBill, 130) : 0);
+      const variableWithout = Math.max(0, baselineBill - fixedChg);
+      const postBill = flat.postSolarBill !== undefined
+        ? Math.max(fixedChg, Math.min(baselineBill, Number(flat.postSolarBill)))
+        : Math.max(fixedChg, baselineBill - (Number(flat.monthlySavings) || 0));
+      const variableWith = Math.max(0, postBill - fixedChg);
+      const variableBenefit = Math.max(0, variableWithout - variableWith);
+      const netBenefit = Math.max(0, baselineBill - postBill);
+
+      // Flat Resident Parameter Strip
+      const residentParams = [
+        [
+          { content: "Resident Name", styles: { fontStyle: "bold" } }, flat.customerName,
+          { content: "Flat Number", styles: { fontStyle: "bold" } }, flat.flatNo
+        ],
+        [
+          { content: "Sanctioned Load", styles: { fontStyle: "bold" } }, `${flat.sanctionedLoad} kW (${flat.phase || "1-phase"})`,
+          { content: "Consumer Category", styles: { fontStyle: "bold" } }, flat.category || "LT-I Residential"
+        ],
+        [
+          { content: "Baseline Monthly Units", styles: { fontStyle: "bold" } }, `${flat.monthlyUnits} kWh / month`,
+          { content: "Baseline Monthly Bill", styles: { fontStyle: "bold" } }, formatCurrency(baselineBill)
+        ],
+        [
+          { content: "Allocated Solar PV System", styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
+          { content: `${(flat.allocatedKw || 0).toFixed(2)} kWp (${flat.panels} Modules @ ${buildingData.panelWp || 550} Wp)`, styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
+          { content: "Estimated Monthly Solar Gen", styles: { fontStyle: "bold" } }, `${flat.monthlyGeneration} kWh / month`
+        ],
+        [
+          { content: "Dedicated Solar Inverter", styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
+          { content: `${flat.inverterModel || "Dedicated Solar Inverter"} (${flat.inverterPhase || flat.phase || "1-phase"})`, styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
+          { content: "Inverter Warranty", styles: { fontStyle: "bold" } }, "8-Year Manufacturer's Comprehensive Replacement Warranty"
+        ]
+      ];
+
+      if (doc.autoTable) {
+        doc.autoTable({
+          startY: iyPos,
+          body: residentParams,
+          theme: "grid",
+          styles: { fontSize: 8, cellPadding: 2.5 },
+          columnStyles: {
+            0: { cellWidth: 45, fillColor: [248, 250, 252] },
+            1: { cellWidth: 45 },
+            2: { cellWidth: 45, fillColor: [248, 250, 252] },
+            3: { cellWidth: 45 }
+          },
+          margin: { left: margin, right: margin }
+        });
+        iyPos = (doc.lastAutoTable?.finalY || iyPos + 25) + 6;
+      } else {
+        iyPos += 30;
+      }
+
+      // Electricity Bill Comparison Before vs After Solar
+      doc.setFontSize(10.5);
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(COLORS.primary);
+      doc.text("Electricity Bill Comparison: Before vs After Solar", margin, iyPos);
+      iyPos += 4;
+
+      const billComparison = [
+        ["Bill Parameter", "Without Solar (Baseline)", "With Rooftop Solar", "Monthly Benefit"],
+        ["Units Billed", `${flat.monthlyUnits} units`, `${Math.max(0, flat.monthlyUnits - flat.monthlyGeneration)} units`, `Offset ${Math.min(flat.monthlyUnits, flat.monthlyGeneration)} units`],
+        ["Fixed Charges", formatCurrency(fixedChg), formatCurrency(fixedChg), "Rs 0 (Mandatory Grid Charge)"],
+        ["Energy & Variable Charges", formatCurrency(variableWithout), formatCurrency(variableWith), formatCurrency(variableBenefit)],
+        ["Net Monthly Payable", formatCurrency(baselineBill), formatCurrency(postBill), formatCurrency(netBenefit)],
+        ["Annual Electricity Cost", formatCurrency(baselineBill * 12), formatCurrency(postBill * 12), formatCurrency(netBenefit * 12)]
+      ];
+
+      if (doc.autoTable) {
+        doc.autoTable({
+          startY: iyPos,
+          head: [billComparison[0]],
+          body: billComparison.slice(1),
+          theme: "striped",
+          headStyles: { fillColor: COLORS.primary, fontSize: 8, cellPadding: 2 },
+          bodyStyles: { fontSize: 7.5, cellPadding: 2, halign: "center" },
+          columnStyles: {
+            0: { halign: "left", fontStyle: "bold" },
+            3: { textColor: [21, 128, 61], fontStyle: "bold" }
+          },
+          margin: { left: margin, right: margin }
+        });
+        iyPos = (doc.lastAutoTable?.finalY || iyPos + 35) + 6;
+      } else {
+        iyPos += 40;
+      }
+
+      // Financial Investment & PM Surya Ghar Subsidy Breakdown
+      doc.setFontSize(10.5);
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(COLORS.primary);
+      doc.text("Investment & PM Surya Ghar Subsidy Breakdown", margin, iyPos);
+      iyPos += 4;
+
+      let subsidySlabExplanation = "Not eligible for subsidy (ground mount, off-grid, non-DCR, or commercial)";
+      if (flat.subsidy > 0) {
+        if (flat.allocatedKw <= 2.0) {
+          subsidySlabExplanation = `PM Surya Ghar Pro-Rata Slab (Rs 30,000/kWp) = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
+        } else if (flat.allocatedKw <= 3.0) {
+          subsidySlabExplanation = `PM Surya Ghar Pro-Rata Slab (Rs 60,000 + Rs 18,000/kWp above 2 kWp) = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
+        } else {
+          subsidySlabExplanation = `PM Surya Ghar Maximum CFA Cap = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
+        }
+      }
+
+      const finBreakdown = [
+        ["Turnkey Gross Cost Share", formatCurrency(flat.grossCost), "Proportional share of building solar EPC delivery"],
+        ["PM Surya Ghar Subsidy", formatCurrency(flat.subsidy), subsidySlabExplanation],
+        ["Net Payable by Resident", formatCurrency(flat.netCost), "Gross cost minus direct central subsidy credit"],
+        ["Estimated Payback Period", `${flat.paybackYears} Years`, "Based on annual bill offset savings"],
+        ["Return on Investment (ROI)", `${Math.round(((netBenefit * 12) / (flat.netCost || 1)) * 100)}%`, "Annual savings divided by net customer investment"]
+      ];
+
+      if (doc.autoTable) {
+        doc.autoTable({
+          startY: iyPos,
+          body: finBreakdown,
+          theme: "grid",
+          styles: { fontSize: 7.5, cellPadding: 2 },
+          columnStyles: {
+            0: { cellWidth: 50, fontStyle: "bold", fillColor: [248, 250, 252] },
+            1: { cellWidth: 35, fontStyle: "bold" },
+            2: { cellWidth: pageWidth - margin * 2 - 85, textColor: [71, 85, 105] }
+          },
+          margin: { left: margin, right: margin },
+          didParseCell: function (data) {
+            if (data.row.index === 1) {
+              data.cell.styles.textColor = [21, 128, 61];
+            }
+            if (data.row.index === 2) {
+              data.cell.styles.textColor = [2, 132, 199];
+            }
+          }
+        });
+        iyPos = (doc.lastAutoTable?.finalY || iyPos + 30) + 6;
+      } else {
+        iyPos += 35;
+      }
+
+      // If Flat opted for Loan
+      if (flat.loanMode && flat.financing) {
+        doc.setFontSize(10.5);
+        doc.setFont("helvetica", "bold");
+        doc.setTextColor(COLORS.primary);
+        doc.text("Solar Loan Financing Option (Nationalized Bank Tie-up)", margin, iyPos);
+        iyPos += 4;
+
+        const dpPct = flat.financing?.downPaymentPct ?? (Number(flat.loanDownPaymentPct) || 10);
+        const loanSchedule = [
+          [`Customer Down Payment (${dpPct}%)`, formatCurrency(flat.financing.downPayment || (flat.netCost * (dpPct / 100))), "Initial upfront customer investment"],
+          [`Bank Loan Principal (${100 - dpPct}%)`, formatCurrency(flat.financing.principal || (flat.netCost * ((100 - dpPct) / 100))), "Financed by SBI / Canara Bank / Bank of Maharashtra"],
+          ["Annual Interest Rate", `${flat.financing.interestRatePct || 7.0}% p.a.`, "Concessional PM Surya Ghar Priority Sector Green Lending"],
+          ["Loan Tenure", "5 Years (60 Months)", "Flexible repayment tenure"],
+          ["Estimated Monthly EMI", `${formatCurrency(flat.financing.monthlyEmi || Math.round(flat.monthlySavings * 0.85))} / mo`, "Less than or equal to monthly electricity bill savings!"],
+          ["Net Monthly Cashflow Gain", `${formatCurrency(Math.max(0, netBenefit - (flat.financing.monthlyEmi || 0)))} / mo`, "Monthly solar bill savings exceed loan EMI immediately!"]
+        ];
+
+        if (doc.autoTable) {
+          doc.autoTable({
+            startY: iyPos,
+            body: loanSchedule,
+            theme: "grid",
+            styles: { fontSize: 7.5, cellPadding: 2 },
+            columnStyles: {
+              0: { cellWidth: 50, fontStyle: "bold", fillColor: [248, 250, 252] },
+              1: { cellWidth: 35, fontStyle: "bold", textColor: [2, 132, 199] },
+              2: { cellWidth: pageWidth - margin * 2 - 85, textColor: [71, 85, 105] }
+            },
+            margin: { left: margin, right: margin }
+          });
+          iyPos = (doc.lastAutoTable?.finalY || iyPos + 35) + 6;
+        } else {
+          iyPos += 40;
+        }
+      }
+
+      // Component Specs & Scope of Work
+      doc.setFontSize(9.5);
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(COLORS.primary);
+      doc.text("System Manufacturer's Warranties & Turnkey Scope of Delivery", margin, iyPos);
+      iyPos += 4;
+
+      const warranties = [
+        ["Solar Modules", "25-Year Manufacturer's Linear Performance Warranty (≥ 84.8% output at 25 yrs)"],
+        ["Dedicated Inverter", `${flat.inverterModel || "Dedicated Grid-Tied Inverter"} — 8-Year Manufacturer's Comprehensive Replacement Warranty`],
+        ["Mounting Structure", "25-Year Manufacturer's Galvanization & Structural Integrity Warranty (HDG)"],
+        ["Safety & Earthing Rods", "Dedicated 16 mm and 14 mm chemical copper bonded earthing electrode rods"],
+        ["Turnkey Scope", "Includes Design, Procurement, Structural mounting, Electrical safety, Net Metering & Commissioning"]
+      ];
+
+      if (doc.autoTable) {
+        doc.autoTable({
+          startY: iyPos,
+          body: warranties,
+          theme: "plain",
+          styles: { fontSize: 7.2, cellPadding: 1.6 },
+          columnStyles: {
+            0: { cellWidth: 45, fontStyle: "bold", textColor: [15, 23, 42] },
+            1: { cellWidth: pageWidth - margin * 2 - 45, textColor: [71, 85, 105] }
+          },
+          margin: { left: margin, right: margin }
+        });
+        iyPos = (doc.lastAutoTable?.finalY || iyPos + 24) + 5;
+      } else {
+        iyPos += 28;
+      }
+
+      // Individual Client Acceptance & Approval Block
+      const iSigBoxH = 22;
+      const maxSigBottom = pageHeight - 16;
+      if (iyPos + iSigBoxH + 22 > maxSigBottom) {
+        iyPos = Math.max(25, maxSigBottom - iSigBoxH - 22);
+      }
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.35);
+      doc.roundedRect(margin, iyPos, pageWidth - margin * 2, iSigBoxH, 1.5, 1.5, "FD");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text("CLIENT ACCEPTANCE & APPROVAL", margin + 4, iyPos + 5);
+
+      doc.setDrawColor(100, 116, 139);
+      doc.setLineWidth(0.3);
+      doc.line(margin + 4, iyPos + 15.5, pageWidth - margin - 50, iyPos + 15.5);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(51, 65, 85);
+      doc.text(`Resident / Client Signature (${flat.customerName || "Resident"}, Flat ${flat.flatNo})`, margin + 4, iyPos + 19.5);
+      doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 46, iyPos + 15.5);
+
+      // Compact Authorized Stamps outside highlighted box, right-aligned
+      const iStampSize = 13;
+      const iStampW = 32;
+      const iStampGap = 5;
+      const iStampY = iyPos + iSigBoxH + 2.5;
+      const iDcX = pageWidth - margin - iStampW;
+      const iAcX = iDcX - iStampGap - iStampW;
+      if (acStampResult && acStampResult.data) {
+        try {
+          const w = acStampResult.height ? Math.min(iStampW, (acStampResult.width / acStampResult.height) * iStampSize) : iStampSize;
+          doc.addImage(acStampResult.data, "PNG", iAcX + (iStampW - w) / 2, iStampY, w, iStampSize);
+        } catch (_) {}
+      } else {
+        doc.setDrawColor(148, 163, 184);
+        if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([1, 1], 0);
+        doc.roundedRect(iAcX, iStampY, iStampW, iStampSize, 1.5, 1.5, "S");
+        if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([], 0);
+        doc.setFontSize(5);
+        doc.setTextColor(100, 116, 139);
+        doc.text("AC Stamp Pending", iAcX + iStampW / 2, iStampY + 7.2, { align: "center" });
+      }
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(5.8);
+      doc.setTextColor(51, 65, 85);
+      doc.text("For Aditya Cnergy", iAcX + iStampW / 2, iStampY + iStampSize + 3, { align: "center" });
+
+      if (dcStampResult && dcStampResult.data) {
+        try {
+          const w = dcStampResult.height ? Math.min(iStampW, (dcStampResult.width / dcStampResult.height) * iStampSize) : iStampSize;
+          doc.addImage(dcStampResult.data, "PNG", iDcX + (iStampW - w) / 2, iStampY, w, iStampSize);
+        } catch (_) {}
+      }
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(5.8);
+      doc.setTextColor(51, 65, 85);
+      doc.text("For Datlion Cnergy Pvt. Ltd.", iDcX + iStampW / 2, iStampY + iStampSize + 3, { align: "center" });
+
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(6.2);
+      doc.setTextColor(100, 116, 139);
+      doc.text("* This is a system-generated proposal.", margin, iStampY + iStampSize + 4.5);
+    }
+  }
+
+
   // ================= SECTION: Terms & Conditions, Warranty and Details =================
   const termsSectionNum = showCadDiagram ? "4" : "3";
   doc.addPage();
@@ -1235,224 +1534,6 @@ export async function generateBuildingProposalPDF({
 
   tyPos = bStampY + bStampSize + 11;
 
-  // ================= IF CHECKED: INDIVIDUAL RESIDENT PROPOSAL SHEETS =================
-  if (includeIndividualSheets && flatLedger.length > 0) {
-    for (const flat of flatLedger) {
-      doc.addPage();
-      addBuildingHeader(`Individual Proposal — Flat ${flat.flatNo}`);
-      let iyPos = 25;
-
-      doc.setTextColor(COLORS.black);
-      doc.setFontSize(13);
-      doc.setFont("helvetica", "bold");
-      doc.text(`Official Solar Proposal — Flat ${flat.flatNo} (${flat.customerName})`, margin, iyPos);
-      iyPos += 5;
-
-      doc.setFontSize(8.5);
-      doc.setFont("helvetica", "normal");
-      doc.setTextColor(COLORS.text);
-      doc.text(`Dedicated turnkey solar PV system share for Flat ${flat.flatNo} at ${buildingData.buildingName}.`, margin, iyPos);
-      iyPos += 6;
-
-      // Flat Resident Parameter Strip
-      const residentParams = [
-        [
-          { content: "Resident Name", styles: { fontStyle: "bold" } }, flat.customerName,
-          { content: "Flat Number", styles: { fontStyle: "bold" } }, flat.flatNo
-        ],
-        [
-          { content: "Sanctioned Load", styles: { fontStyle: "bold" } }, `${flat.sanctionedLoad} kW (${flat.phase || "1-phase"})`,
-          { content: "Consumer Category", styles: { fontStyle: "bold" } }, flat.category || "LT-I Residential"
-        ],
-        [
-          { content: "Baseline Monthly Units", styles: { fontStyle: "bold" } }, `${flat.monthlyUnits} kWh / month`,
-          { content: "Baseline Monthly Bill", styles: { fontStyle: "bold" } }, formatCurrency(flat.monthlyBill)
-        ],
-        [
-          { content: "Allocated Solar PV System", styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
-          { content: `${(flat.allocatedKw || 0).toFixed(2)} kWp (${flat.panels} Modules @ ${buildingData.panelWp || 550} Wp)`, styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
-          { content: "Estimated Monthly Solar Gen", styles: { fontStyle: "bold" } }, `${flat.monthlyGeneration} kWh / month`
-        ],
-        [
-          { content: "Dedicated Solar Inverter", styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
-          { content: `${flat.inverterModel || "Dedicated Solar Inverter"} (${flat.inverterPhase || flat.phase || "1-phase"})`, styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
-          { content: "Inverter Warranty", styles: { fontStyle: "bold" } }, "8-Year Manufacturer's Comprehensive Replacement Warranty"
-        ]
-      ];
-
-      if (doc.autoTable) {
-        doc.autoTable({
-          startY: iyPos,
-          body: residentParams,
-          theme: "grid",
-          styles: { fontSize: 8, cellPadding: 2.5 },
-          columnStyles: {
-            0: { cellWidth: 45, fillColor: [248, 250, 252] },
-            1: { cellWidth: 45 },
-            2: { cellWidth: 45, fillColor: [248, 250, 252] },
-            3: { cellWidth: 45 }
-          },
-          margin: { left: margin, right: margin }
-        });
-        iyPos = (doc.lastAutoTable?.finalY || iyPos + 25) + 6;
-      } else {
-        iyPos += 30;
-      }
-
-      // Electricity Bill Comparison Before vs After Solar
-      doc.setFontSize(10.5);
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(COLORS.primary);
-      doc.text("Electricity Bill Comparison: Before vs After Solar", margin, iyPos);
-      iyPos += 4;
-
-      const billComparison = [
-        ["Bill Parameter", "Without Solar (Baseline)", "With Rooftop Solar", "Monthly Benefit"],
-        ["Units Billed", `${flat.monthlyUnits} units`, `${Math.max(0, flat.monthlyUnits - flat.monthlyGeneration)} units`, `Offset ${Math.min(flat.monthlyUnits, flat.monthlyGeneration)} units`],
-        ["Fixed Charges", "Rs 130", "Rs 130", "Rs 0 (Mandatory MSEDCL Grid Charge)"],
-        ["Energy Charges", formatCurrency(flat.energyCharge || (flat.monthlyBill - 130 - 300)), formatCurrency(Math.max(0, flat.monthlyBill - flat.monthlySavings - 130)), formatCurrency(flat.monthlySavings)],
-        ["Net Monthly Payable", formatCurrency(flat.monthlyBill), formatCurrency(flat.postSolarBill), formatCurrency(flat.monthlySavings)],
-        ["Annual Electricity Cost", formatCurrency(flat.monthlyBill * 12), formatCurrency(flat.postSolarBill * 12), formatCurrency(flat.monthlySavings * 12)]
-      ];
-
-      if (doc.autoTable) {
-        doc.autoTable({
-          startY: iyPos,
-          head: [billComparison[0]],
-          body: billComparison.slice(1),
-          theme: "striped",
-          headStyles: { fillColor: COLORS.primary, fontSize: 8, cellPadding: 2 },
-          bodyStyles: { fontSize: 7.5, cellPadding: 2, halign: "center" },
-          columnStyles: {
-            0: { halign: "left", fontStyle: "bold" },
-            3: { textColor: [21, 128, 61], fontStyle: "bold" }
-          },
-          margin: { left: margin, right: margin }
-        });
-        iyPos = (doc.lastAutoTable?.finalY || iyPos + 35) + 6;
-      } else {
-        iyPos += 40;
-      }
-
-      // Financial Investment & PM Surya Ghar Subsidy Breakdown
-      doc.setFontSize(10.5);
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(COLORS.primary);
-      doc.text("Investment & PM Surya Ghar Subsidy Breakdown", margin, iyPos);
-      iyPos += 4;
-
-      let subsidySlabExplanation = "Not eligible for subsidy (ground mount, off-grid, non-DCR, or commercial)";
-      if (flat.subsidy > 0) {
-        if (flat.allocatedKw <= 2.0) {
-          subsidySlabExplanation = `PM Surya Ghar Pro-Rata Slab (Rs 30,000/kWp) = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
-        } else if (flat.allocatedKw <= 3.0) {
-          subsidySlabExplanation = `PM Surya Ghar Pro-Rata Slab (Rs 60,000 + Rs 18,000/kWp above 2 kWp) = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
-        } else {
-          subsidySlabExplanation = `PM Surya Ghar Maximum CFA Cap = Rs ${flat.subsidy.toLocaleString("en-IN")}`;
-        }
-      }
-
-      const finBreakdown = [
-        ["Turnkey Gross Cost Share", formatCurrency(flat.grossCost), "Proportional share of building solar EPC delivery"],
-        ["PM Surya Ghar Subsidy", formatCurrency(flat.subsidy), subsidySlabExplanation],
-        ["Net Payable by Resident", formatCurrency(flat.netCost), "Gross cost minus direct central subsidy credit"],
-        ["Estimated Payback Period", `${flat.paybackYears} Years`, "Based on annual bill offset savings"],
-        ["Return on Investment (ROI)", `${Math.round(((flat.monthlySavings * 12) / (flat.netCost || 1)) * 100)}%`, "Annual savings divided by net customer investment"]
-      ];
-
-      if (doc.autoTable) {
-        doc.autoTable({
-          startY: iyPos,
-          body: finBreakdown,
-          theme: "grid",
-          styles: { fontSize: 7.5, cellPadding: 2 },
-          columnStyles: {
-            0: { cellWidth: 50, fontStyle: "bold", fillColor: [248, 250, 252] },
-            1: { cellWidth: 35, fontStyle: "bold" },
-            2: { cellWidth: pageWidth - margin * 2 - 85, textColor: [71, 85, 105] }
-          },
-          margin: { left: margin, right: margin },
-          didParseCell: function (data) {
-            if (data.row.index === 1) {
-              data.cell.styles.textColor = [21, 128, 61];
-            }
-            if (data.row.index === 2) {
-              data.cell.styles.textColor = [2, 132, 199];
-            }
-          }
-        });
-        iyPos = (doc.lastAutoTable?.finalY || iyPos + 30) + 6;
-      } else {
-        iyPos += 35;
-      }
-
-      // If Flat opted for Loan
-      if (flat.loanMode && flat.financing) {
-        doc.setFontSize(10.5);
-        doc.setFont("helvetica", "bold");
-        doc.setTextColor(COLORS.primary);
-        doc.text("Solar Loan Financing Option (Nationalized Bank Tie-up)", margin, iyPos);
-        iyPos += 4;
-
-        const dpPct = flat.financing?.downPaymentPct ?? (Number(flat.loanDownPaymentPct) || 10);
-        const loanSchedule = [
-          [`Customer Down Payment (${dpPct}%)`, formatCurrency(flat.financing.downPayment || (flat.netCost * (dpPct / 100))), "Initial upfront customer investment"],
-          [`Bank Loan Principal (${100 - dpPct}%)`, formatCurrency(flat.financing.principal || (flat.netCost * ((100 - dpPct) / 100))), "Financed by SBI / Canara Bank / Bank of Maharashtra"],
-          ["Annual Interest Rate", `${flat.financing.interestRatePct || 7.0}% p.a.`, "Concessional PM Surya Ghar Priority Sector Green Lending"],
-          ["Loan Tenure", "5 Years (60 Months)", "Flexible repayment tenure"],
-          ["Estimated Monthly EMI", `${formatCurrency(flat.financing.monthlyEmi || Math.round(flat.monthlySavings * 0.85))} / mo`, "Less than or equal to monthly electricity bill savings!"],
-          ["Net Monthly Cashflow Gain", `${formatCurrency(Math.max(0, flat.monthlySavings - (flat.financing.monthlyEmi || 0)))} / mo`, "Monthly solar bill savings exceed loan EMI immediately!"]
-        ];
-
-        if (doc.autoTable) {
-          doc.autoTable({
-            startY: iyPos,
-            body: loanSchedule,
-            theme: "grid",
-            styles: { fontSize: 7.5, cellPadding: 2 },
-            columnStyles: {
-              0: { cellWidth: 50, fontStyle: "bold", fillColor: [248, 250, 252] },
-              1: { cellWidth: 35, fontStyle: "bold", textColor: [2, 132, 199] },
-              2: { cellWidth: pageWidth - margin * 2 - 85, textColor: [71, 85, 105] }
-            },
-            margin: { left: margin, right: margin }
-          });
-          iyPos = (doc.lastAutoTable?.finalY || iyPos + 35) + 6;
-        } else {
-          iyPos += 40;
-        }
-      }
-
-      // Component Specs & Scope of Work
-      doc.setFontSize(9.5);
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(COLORS.primary);
-      doc.text("System Manufacturer's Warranties & Turnkey Scope of Delivery", margin, iyPos);
-      iyPos += 4;
-
-      const warranties = [
-        ["Solar Modules", "25-Year Manufacturer's Linear Performance Warranty (≥ 84.8% output at 25 yrs)"],
-        ["Dedicated Inverter", `${flat.inverterModel || "Dedicated Grid-Tied Inverter"} — 8-Year Manufacturer's Comprehensive Replacement Warranty`],
-        ["Mounting Structure", "25-Year Manufacturer's Galvanization & Structural Integrity Warranty (HDG)"],
-        ["Safety & Earthing Rods", "Dedicated 16 mm and 14 mm chemical copper bonded earthing electrode rods"],
-        ["Turnkey Scope", "Includes Design, Procurement, Structural mounting, Electrical safety, Net Metering & Commissioning"]
-      ];
-
-      if (doc.autoTable) {
-        doc.autoTable({
-          startY: iyPos,
-          body: warranties,
-          theme: "plain",
-          styles: { fontSize: 7.2, cellPadding: 1.6 },
-          columnStyles: {
-            0: { cellWidth: 45, fontStyle: "bold", textColor: [15, 23, 42] },
-            1: { cellWidth: pageWidth - margin * 2 - 45, textColor: [71, 85, 105] }
-          },
-          margin: { left: margin, right: margin }
-        });
-      }
-    }
-  }
 
   // ================= APPLY FOOTERS TO ALL PAGES =================
   const totalPages = doc.internal.getNumberOfPages();
