@@ -407,6 +407,8 @@ export async function generateBuildingProposalPDF({
   selectedOption,
   hideFlags,
   logoResult,
+  dcStampResult,
+  acStampResult,
   sysDiffResult,
   proposalSerialNo,
   proposalDate,
@@ -417,6 +419,7 @@ export async function generateBuildingProposalPDF({
   const flatLedger = buildingData.flatLedger || [];
   const includeIndividualSheets = hideFlags.includeIndividualSheets || false;
   const hideBankDetails = Boolean(hideFlags.hideBankDetails);
+  const hideDcLogo = Boolean(hideFlags.hideDcLogo);
   const showCadDiagram = hideFlags.showCadDiagram !== undefined 
     ? Boolean(hideFlags.showCadDiagram) 
     : (hideFlags.hideCadDiagram !== undefined ? !hideFlags.hideCadDiagram : true);
@@ -435,17 +438,7 @@ export async function generateBuildingProposalPDF({
     doc.setLineWidth(0.4);
     doc.line(margin, 20.5, pageWidth - margin, 20.5);
 
-    let textStartX = margin;
-    if (logoResult && logoResult.data) {
-      try {
-        const logoH = 12;
-        const logoW = (logoResult.width && logoResult.height) ? (logoResult.width / logoResult.height) * logoH : 28;
-        doc.addImage(logoResult.data, 'PNG', margin, 5.5, logoW, logoH);
-        textStartX = margin + logoW + 6;
-      } catch (e) {
-        console.warn("Could not draw logo in header:", e);
-      }
-    }
+    const textStartX = margin;
 
     doc.setFontSize(10.5);
     doc.setFont("helvetica", "bold");
@@ -1151,9 +1144,9 @@ export async function generateBuildingProposalPDF({
 
   renderBuildingTermsGroup(getProposalTermsCategories(summary?.costBreakup, { hideBankDetails }));
 
-  // Client Acceptance & Signature Block at end of Building Proposal
-  ensureBuildingVerticalSpace(30, "Proposal Acceptance & Sign-Off");
-  const bldgSigBoxH = 25;
+  // Client Acceptance & Signature Block with both AC & DC stamps below signs
+  ensureBuildingVerticalSpace(52, "Proposal Acceptance & Sign-Off");
+  const bldgSigBoxH = 48;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.35);
@@ -1164,13 +1157,49 @@ export async function generateBuildingProposalPDF({
   doc.text("CLIENT ACCEPTANCE & APPROVAL", margin + 4, tyPos + 5.5);
   doc.setDrawColor(100, 116, 139);
   doc.setLineWidth(0.3);
-  doc.line(margin + 4, tyPos + 16, margin + 88, tyPos + 16);
-  doc.line(pageWidth - margin - 52, tyPos + 16, pageWidth - margin - 4, tyPos + 16);
+  doc.line(margin + 4, tyPos + 15.5, margin + 88, tyPos + 15.5);
+  doc.line(pageWidth - margin - 52, tyPos + 15.5, pageWidth - margin - 4, tyPos + 15.5);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(51, 65, 85);
-  doc.text(`Client / Society Signature (${buildingData.buildingName || customerName || "Authorized Signatory"})`, margin + 4, tyPos + 21);
-  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 52, tyPos + 21);
+  doc.text(`Client / Society Signature (${buildingData.buildingName || customerName || "Authorized Signatory"})`, margin + 4, tyPos + 20);
+  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 52, tyPos + 20);
+
+  // Authorized Stamps below signature line (Aditya Cnergy & Datlion Cnergy Pvt. Ltd.)
+  const bStampSize = 18;
+  const bStampY = tyPos + 23.5;
+  const bAcX = margin + 12;
+  const bDcX = margin + 62;
+  if (acStampResult && acStampResult.data) {
+    try {
+      const w = acStampResult.height ? (acStampResult.width / acStampResult.height) * bStampSize : bStampSize;
+      doc.addImage(acStampResult.data, 'PNG', bAcX, bStampY, w, bStampSize);
+    } catch (_) {}
+  } else {
+    doc.setDrawColor(148, 163, 184);
+    if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([1, 1], 0);
+    doc.roundedRect(bAcX, bStampY, 34, bStampSize, 1.5, 1.5, "S");
+    if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([], 0);
+    doc.setFontSize(6);
+    doc.setTextColor(100, 116, 139);
+    doc.text("AC Stamp Pending", bAcX + 17, bStampY + 9.5, { align: "center" });
+  }
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(6.5);
+  doc.setTextColor(51, 65, 85);
+  doc.text("For Aditya Cnergy", bAcX, bStampY + bStampSize + 3.5);
+
+  if (dcStampResult && dcStampResult.data) {
+    try {
+      const w = dcStampResult.height ? (dcStampResult.width / dcStampResult.height) * bStampSize : bStampSize;
+      doc.addImage(dcStampResult.data, 'PNG', bDcX, bStampY, w, bStampSize);
+    } catch (_) {}
+  }
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(6.5);
+  doc.setTextColor(51, 65, 85);
+  doc.text("For Datlion Cnergy Pvt. Ltd.", bDcX, bStampY + bStampSize + 3.5);
+
   tyPos += bldgSigBoxH + 4;
 
   // ================= IF CHECKED: INDIVIDUAL RESIDENT PROPOSAL SHEETS =================
@@ -1400,7 +1429,18 @@ export async function generateBuildingProposalPDF({
     doc.setTextColor(COLORS.text);
     doc.setFontSize(8);
     doc.setFont("helvetica", "normal");
-    doc.text("www.cnergy.co.in", margin, footerY);
+    // Left: DC Energy logo (optional) + URL
+    let footTextX = margin;
+    if (!hideDcLogo && logoResult && logoResult.data) {
+      try {
+        const fLogoH = 5.5;
+        const fLogoW = (logoResult.width && logoResult.height) ? (logoResult.width / logoResult.height) * fLogoH : 12;
+        const fmt = (logoResult.data && logoResult.data.includes('image/png')) ? 'PNG' : (logoResult.format || 'JPEG');
+        doc.addImage(logoResult.data, fmt, margin, footerY - 4.4, fLogoW, fLogoH);
+        footTextX = margin + fLogoW + 2.5;
+      } catch (_) {}
+    }
+    doc.text("www.cnergy.co.in", footTextX, footerY);
     doc.text(`Page ${i} of ${totalPages}  |  Ref: ${proposalSerialNo}`, pageWidth / 2, footerY, { align: "center" });
     doc.setFontSize(7.5);
     doc.text("CNERGY GROUP", pageWidth - margin, footerY - 4, { align: "right" });
@@ -1439,12 +1479,16 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   }
 
   try {
-    // Load logo and system differences image in parallel
-    const [logoResultInitial, sysDiffResult] = await Promise.all([
-      loadImage("https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png"),
+    // Load logo, stamps, and system differences image in parallel
+    const [logoResultInitial, sysDiffResult, dcStampInitial, acStampInitial] = await Promise.all([
+      hideFlags.hideDcLogo ? Promise.resolve(null) : loadImage("https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png"),
       loadImage("https://solarcalculator.cnergy.co.in/src/system_differences.png", 2400),
+      loadImage("src/assets/DC_Stamp.png"),
+      loadImage("https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png"),
     ]);
-    const logoResult = logoResultInitial || await loadImage("logo.png");
+    const logoResult = hideFlags.hideDcLogo ? null : (logoResultInitial || await loadImage("logo.png"));
+    const dcStampResult = dcStampInitial || await loadImage("https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png");
+    const acStampResult = acStampInitial || await loadImage("src/assets/AC_Stamp.png");
 
   const doc = new jsPDF();
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -1466,7 +1510,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   // Use the explicitly selected option (passed from UI), falling back to recommended
   const option = selectedOption || estimates.recommended;
 
-  const { hidePayback, hideAreaFit, hideSubsidy, hideCost, hideFinancing, hideBankDetails, solarInstalled } = hideFlags;
+  const { hidePayback, hideAreaFit, hideSubsidy, hideCost, hideFinancing, hideBankDetails, hideDcLogo, solarInstalled } = hideFlags;
   const proposalSerialNo = hideFlags.proposalSerialNo || 
                            option.proposalSerialNo || 
                            (typeof document !== "undefined" && document.getElementById("proposalSerialNo")?.value) || 
@@ -1486,6 +1530,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       selectedOption: option,
       hideFlags,
       logoResult,
+      dcStampResult,
+      acStampResult,
       sysDiffResult,
       proposalSerialNo,
       proposalDate,
@@ -1521,22 +1567,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setLineWidth(0.4);
     doc.line(margin, 20.5, pageWidth - margin, 20.5);
 
-    let textStartX = margin;
+    const textStartX = margin;
 
-    // Top Left: DC Energy Logo
-    if (logoResult && logoResult.data) {
-      const logoH = 14;
-      const logoW = logoResult.height ? (logoResult.width / logoResult.height) * logoH : 14;
-      const fmt = (logoResult.data && logoResult.data.includes('image/png')) ? 'PNG' : (logoResult.format || 'JPEG');
-      try {
-        doc.addImage(logoResult.data, fmt, margin, 4.2, logoW, logoH, 'companyLogo');
-        textStartX = margin + logoW + 3.5;
-      } catch (e) {
-        console.warn("Failed to render logo in header:", e);
-      }
-    }
-
-    // Top Left Branding text next to logo
+    // Top Left Branding text (DC Energy logo moved to footer next to website)
     doc.setTextColor(30, 41, 59); // Slate-800 (#1e293b)
     doc.setFont("helvetica", "bold");
     doc.setFontSize(13);
@@ -2952,10 +2985,10 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
   renderTermsGroup(getProposalTermsCategories(option?.costBreakup, { hideBankDetails }));
 
-  // Client Acceptance & Signature Block just below the terms on the second last page
-  ensureVerticalSpace(32, "Proposal Acceptance & Sign-Off");
+  // Client Acceptance & Signature Block with both AC & DC stamps below signs
+  ensureVerticalSpace(54, "Proposal Acceptance & Sign-Off");
   const sigY = yPos + 2;
-  const sigBoxH = 26;
+  const sigBoxH = 50;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.35);
@@ -2966,13 +2999,49 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.text("CLIENT ACCEPTANCE & APPROVAL", margin + 4, sigY + 6);
   doc.setDrawColor(100, 116, 139);
   doc.setLineWidth(0.3);
-  doc.line(margin + 4, sigY + 17, margin + 90, sigY + 17);
-  doc.line(pageWidth - margin - 54, sigY + 17, pageWidth - margin - 4, sigY + 17);
+  doc.line(margin + 4, sigY + 16, margin + 90, sigY + 16);
+  doc.line(pageWidth - margin - 54, sigY + 16, pageWidth - margin - 4, sigY + 16);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(51, 65, 85);
-  doc.text(`Client Signature (${input.customerName || "Valued Customer"})`, margin + 4, sigY + 22);
-  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 54, sigY + 22);
+  doc.text(`Client Signature (${input.customerName || "Valued Customer"})`, margin + 4, sigY + 20.5);
+  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 54, sigY + 20.5);
+
+  // Authorized Stamps below signature line (Aditya Cnergy & Datlion Cnergy Pvt. Ltd.)
+  const sStampSize = 19;
+  const sStampY = sigY + 24;
+  const sAcX = margin + 12;
+  const sDcX = margin + 66;
+  if (acStampResult && acStampResult.data) {
+    try {
+      const w = acStampResult.height ? (acStampResult.width / acStampResult.height) * sStampSize : sStampSize;
+      doc.addImage(acStampResult.data, 'PNG', sAcX, sStampY, w, sStampSize);
+    } catch (_) {}
+  } else {
+    doc.setDrawColor(148, 163, 184);
+    if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([1, 1], 0);
+    doc.roundedRect(sAcX, sStampY, 36, sStampSize, 1.5, 1.5, "S");
+    if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([], 0);
+    doc.setFontSize(6.2);
+    doc.setTextColor(100, 116, 139);
+    doc.text("AC Stamp Pending", sAcX + 18, sStampY + 10, { align: "center" });
+  }
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(6.8);
+  doc.setTextColor(51, 65, 85);
+  doc.text("For Aditya Cnergy", sAcX, sStampY + sStampSize + 3.8);
+
+  if (dcStampResult && dcStampResult.data) {
+    try {
+      const w = dcStampResult.height ? (dcStampResult.width / dcStampResult.height) * sStampSize : sStampSize;
+      doc.addImage(dcStampResult.data, 'PNG', sDcX, sStampY, w, sStampSize);
+    } catch (_) {}
+  }
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(6.8);
+  doc.setTextColor(51, 65, 85);
+  doc.text("For Datlion Cnergy Pvt. Ltd.", sDcX, sStampY + sStampSize + 3.8);
+
   yPos = sigY + sigBoxH + 4;
 
   // ================= SECTION: Solar System Types =================
@@ -3045,7 +3114,18 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setFont("helvetica", "normal");
 
     // Left: URL
-    doc.text("www.cnergy.co.in", margin, footerY);
+    // Left: DC Energy logo (optional) + URL
+    let footTextX = margin;
+    if (!hideDcLogo && logoResult && logoResult.data) {
+      try {
+        const fLogoH = 5.5;
+        const fLogoW = (logoResult.width && logoResult.height) ? (logoResult.width / logoResult.height) * fLogoH : 12;
+        const fmt = (logoResult.data && logoResult.data.includes('image/png')) ? 'PNG' : (logoResult.format || 'JPEG');
+        doc.addImage(logoResult.data, fmt, margin, footerY - 4.4, fLogoW, fLogoH);
+        footTextX = margin + fLogoW + 2.5;
+      } catch (_) {}
+    }
+    doc.text("www.cnergy.co.in", footTextX, footerY);
 
     // Center: Page X of Y | Ref: proposalSerialNo
     doc.text(`Page ${i} of ${totalPages}  |  Ref: ${proposalSerialNo}`, pageWidth / 2, footerY, { align: "center" });

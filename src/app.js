@@ -128,6 +128,7 @@ const ids = [
   "loanDownPaymentPct",
   "hideFinancing",
   "hideBankDetails",
+  "hideDcLogo",
   "panelType",
   "panelMake",
   "panelRate",
@@ -6793,6 +6794,7 @@ function createNewProposal() {
   if ($("hideCost")) $("hideCost").checked = false;
   if ($("hideFinancing")) $("hideFinancing").checked = false;
   if ($("hideBankDetails")) $("hideBankDetails").checked = false;
+  if ($("hideDcLogo")) $("hideDcLogo").checked = false;
   if ($("solarInstalled")) $("solarInstalled").checked = false;
   if ($("includeIndividualSheets")) $("includeIndividualSheets").checked = false;
   syncCadPdfBtnVisual();
@@ -6938,7 +6940,7 @@ function attachEvents() {
   });
 
   // Report Display hide toggles
-  ["hidePayback", "hideAreaFit", "hideSubsidy", "hideCost", "hideFinancing", "hideBankDetails", "solarInstalled", "showCadDiagram", "includeIndividualSheets"].forEach(id => {
+  ["hidePayback", "hideAreaFit", "hideSubsidy", "hideCost", "hideFinancing", "hideBankDetails", "hideDcLogo", "solarInstalled", "showCadDiagram", "includeIndividualSheets"].forEach(id => {
     $(id)?.addEventListener("change", render);
   });
 
@@ -7158,6 +7160,7 @@ function attachEvents() {
     $("customerLoanFields")?.classList.remove("hidden");
     if ($("hideFinancing")) $("hideFinancing").checked = false;
   if ($("hideBankDetails")) $("hideBankDetails").checked = false;
+  if ($("hideDcLogo")) $("hideDcLogo").checked = false;
     render();
   };
   $("paneLoanEnableBtn")?.addEventListener("click", enableLoanPdf);
@@ -7878,6 +7881,7 @@ function attachEvents() {
         hideCost: $("hideCost")?.checked || false,
         hideFinancing: (activePayMode !== "loan") || ($("hideFinancing")?.checked || false) || ($("hideCost")?.checked || false),
         hideBankDetails: Boolean($("hideBankDetails")?.checked),
+        hideDcLogo: Boolean($("hideDcLogo")?.checked),
         solarInstalled: $("solarInstalled")?.checked || false,
         proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
         customerAddress: isBuilding ? (state.buildingConfig?.buildingAddress || "Pune, Maharashtra") : ($("customerAddress")?.value || "Pune, Maharashtra"),
@@ -7936,6 +7940,7 @@ function attachEvents() {
         hideCost: $("hideCost")?.checked || false,
         hideFinancing: (activePayMode !== "loan") || ($("hideFinancing")?.checked || false) || ($("hideCost")?.checked || false),
         hideBankDetails: Boolean($("hideBankDetails")?.checked),
+        hideDcLogo: Boolean($("hideDcLogo")?.checked),
         solarInstalled: $("solarInstalled")?.checked || false,
         proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
         customerAddress: isBuilding ? (state.buildingConfig?.buildingAddress || "Pune, Maharashtra") : ($("customerAddress")?.value || "Pune, Maharashtra"),
@@ -9113,6 +9118,7 @@ function buildProposalSnapshot() {
     hideCost: $("hideCost")?.checked || false,
     hideFinancing: $("hideFinancing")?.checked || false,
     hideBankDetails: $("hideBankDetails")?.checked || false,
+    hideDcLogo: $("hideDcLogo")?.checked || false,
     solarInstalled: $("solarInstalled")?.checked || false,
     proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
     customerAddress: $("customerAddress")?.value || "Pune, Maharashtra",

@@ -1647,7 +1647,27 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   hideBankEl.dispatchEvent(new window.Event("change", { bubbles: true }));
   assert.notEqual(bankCardEl.style.display, "none", "Unchecking Hide Bank Details must show #bankingDetailsCard again");
 
-  console.log("✓ Hide Bank Details Option verified successfully!");
+  // Verify Hide DC Energy Logo toggle & AC_stamp.png URL
+  const hideLogoEl = document.getElementById("hideDcLogo");
+  assert.ok(hideLogoEl, "#hideDcLogo checkbox must exist in Proposal Export options");
+  assert.equal(hideLogoEl.checked, false);
+  document.getElementById("openSampleViewBtn").click();
+  const withLogoHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(withLogoHtml.includes("DC_Energy.png"), "DC Energy logo must render in footer by default");
+  assert.ok(withLogoHtml.includes("AC_stamp.png"), "Aditya Cnergy stamp URL must render below Client Acceptance");
+  assert.ok(withLogoHtml.includes("DC_Stamp.png"), "Datlion Cnergy stamp must render below Client Acceptance");
+  if (modal) modal.style.display = "none";
+
+  hideLogoEl.checked = true;
+  hideLogoEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+  document.getElementById("openSampleViewBtn").click();
+  const noLogoHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(!noLogoHtml.includes("DC_Energy.png"), "DC Energy logo must be hidden when Hide DC Energy Logo is checked");
+  if (modal) modal.style.display = "none";
+  hideLogoEl.checked = false;
+  hideLogoEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+
+  console.log("✓ Hide Bank Details & Hide DC Energy Logo options verified successfully!");
 }
 
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");
