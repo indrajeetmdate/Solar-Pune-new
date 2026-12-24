@@ -599,32 +599,34 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
 
         <!-- Client Acceptance & Signature Block -->
         <div class="pdf-signature-block" style="margin-top: 4mm; padding: 3mm 4mm; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px;">
-          <div style="font-size: 7.5pt; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2mm;">Client Acceptance &amp; Approval</div>
-          <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 10mm; font-size: 7.5pt; color: #334155;">
-            <div style="flex: 1;">
-              <div style="border-bottom: 1px solid #64748b; height: 8mm; margin-bottom: 1.5mm;"></div>
-              <div><strong>Client / Society Signature</strong> (<span class="editable-field">${bldgName}</span>)</div>
+          <div style="font-size: 7.5pt; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 1.5mm;">Client Acceptance &amp; Approval</div>
+          <div style="display: flex; align-items: flex-end; gap: 6mm; font-size: 7.4pt; color: #334155;">
+            <div style="flex: 1; display: flex; align-items: flex-end; gap: 2mm;">
+              <span style="white-space: nowrap;"><strong>Client / Society Signature</strong> (<span class="editable-field">${bldgName}</span>):</span>
+              <span style="flex: 1; border-bottom: 1px solid #64748b; display: inline-block; height: 12mm;"></span>
             </div>
-            <div style="width: 45mm;">
-              <div style="border-bottom: 1px solid #64748b; height: 8mm; margin-bottom: 1.5mm;"></div>
-              <div><strong>Date:</strong> <span class="editable-field">____ / ____ / ________</span></div>
-            </div>
-          </div>
-          <div class="pdf-stamps-row" style="display: flex; gap: 14mm; align-items: flex-end; margin-top: 4mm; padding-top: 3mm; border-top: 1px dashed #cbd5e1;">
-            <div style="text-align: center;">
-              <div style="min-width: 34mm; height: 18mm; display: flex; align-items: center; justify-content: center;">
-                <img src="https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" alt="Aditya Cnergy Stamp" style="max-height: 18mm; max-width: 34mm; object-fit: contain;">
-                <div style="display: none; width: 34mm; height: 16mm; border: 1px dashed #94a3b8; border-radius: 3px; align-items: center; justify-content: center; font-size: 6pt; color: #64748b;">AC Stamp Pending</div>
-              </div>
-              <div style="font-size: 6.8pt; font-weight: 700; color: #334155; margin-top: 1mm;">For Aditya Cnergy</div>
-            </div>
-            <div style="text-align: center;">
-              <div style="min-width: 34mm; height: 18mm; display: flex; align-items: center; justify-content: center;">
-                <img src="src/assets/DC_Stamp.png" onerror="this.onerror=null; this.src='https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png';" alt="Datlion Cnergy Pvt. Ltd. Stamp" style="max-height: 18mm; max-width: 34mm; object-fit: contain;">
-              </div>
-              <div style="font-size: 6.8pt; font-weight: 700; color: #334155; margin-top: 1mm;">For Datlion Cnergy Pvt. Ltd.</div>
+            <div style="white-space: nowrap; padding-bottom: 0.5mm;">
+              <strong>Date:</strong> <span class="editable-field">____ / ____ / ________</span>
             </div>
           </div>
+          <div class="pdf-stamps-row" style="display: flex; justify-content: flex-end; gap: 5mm; align-items: flex-end; margin-top: 3mm; padding-top: 2.5mm; border-top: 1px dashed #cbd5e1;">
+            <div style="text-align: center;">
+              <div style="min-width: 26mm; height: 16mm; display: flex; align-items: center; justify-content: center;">
+                <img src="https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" alt="Aditya Cnergy Stamp" style="max-height: 16mm; max-width: 26mm; object-fit: contain;">
+                <div style="display: none; width: 26mm; height: 14mm; border: 1px dashed #94a3b8; border-radius: 3px; align-items: center; justify-content: center; font-size: 5.5pt; color: #64748b;">AC Stamp Pending</div>
+              </div>
+              <div style="font-size: 6.4pt; font-weight: 700; color: #334155; margin-top: 0.8mm;">For Aditya Cnergy</div>
+            </div>
+            <div style="text-align: center;">
+              <div style="min-width: 26mm; height: 16mm; display: flex; align-items: center; justify-content: center;">
+                <img src="src/assets/DC_Stamp.png" onerror="this.onerror=null; this.src='https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png';" alt="Datlion Cnergy Pvt. Ltd. Stamp" style="max-height: 16mm; max-width: 26mm; object-fit: contain;">
+              </div>
+              <div style="font-size: 6.4pt; font-weight: 700; color: #334155; margin-top: 0.8mm;">For Datlion Cnergy Pvt. Ltd.</div>
+            </div>
+          </div>
+        </div>
+        <div style="font-size: 6.6pt; font-style: italic; color: #64748b; margin-top: 1.5mm;">
+          * This is a system-generated proposal and does not require a physical signature.
         </div>
       </div>
       ${createPageFooter(tcContdPageNum, totalPagesCount)}
@@ -1568,32 +1570,34 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
 
         <!-- Client Acceptance & Signature Block (just below terms on second last page) -->
         <div class="pdf-signature-block" style="margin-top: 4mm; padding: 3mm 4mm; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px;">
-          <div style="font-size: 7.5pt; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2mm;">Client Acceptance &amp; Approval</div>
-          <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 10mm; font-size: 7.5pt; color: #334155;">
-            <div style="flex: 1;">
-              <div style="border-bottom: 1px solid #64748b; height: 8mm; margin-bottom: 1.5mm;"></div>
-              <div><strong>Client Signature</strong> (<span class="editable-field">${customerName}</span>)</div>
+          <div style="font-size: 7.5pt; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 1.5mm;">Client Acceptance &amp; Approval</div>
+          <div style="display: flex; align-items: flex-end; gap: 6mm; font-size: 7.4pt; color: #334155;">
+            <div style="flex: 1; display: flex; align-items: flex-end; gap: 2mm;">
+              <span style="white-space: nowrap;"><strong>Client Signature</strong> (<span class="editable-field">${customerName}</span>):</span>
+              <span style="flex: 1; border-bottom: 1px solid #64748b; display: inline-block; height: 12mm;"></span>
             </div>
-            <div style="width: 48mm;">
-              <div style="border-bottom: 1px solid #64748b; height: 8mm; margin-bottom: 1.5mm;"></div>
-              <div><strong>Date:</strong> <span class="editable-field">____ / ____ / ________</span></div>
-            </div>
-          </div>
-          <div class="pdf-stamps-row" style="display: flex; gap: 14mm; align-items: flex-end; margin-top: 4mm; padding-top: 3mm; border-top: 1px dashed #cbd5e1;">
-            <div style="text-align: center;">
-              <div style="min-width: 34mm; height: 18mm; display: flex; align-items: center; justify-content: center;">
-                <img src="https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" alt="Aditya Cnergy Stamp" style="max-height: 18mm; max-width: 34mm; object-fit: contain;">
-                <div style="display: none; width: 34mm; height: 16mm; border: 1px dashed #94a3b8; border-radius: 3px; align-items: center; justify-content: center; font-size: 6pt; color: #64748b;">AC Stamp Pending</div>
-              </div>
-              <div style="font-size: 6.8pt; font-weight: 700; color: #334155; margin-top: 1mm;">For Aditya Cnergy</div>
-            </div>
-            <div style="text-align: center;">
-              <div style="min-width: 34mm; height: 18mm; display: flex; align-items: center; justify-content: center;">
-                <img src="src/assets/DC_Stamp.png" onerror="this.onerror=null; this.src='https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png';" alt="Datlion Cnergy Pvt. Ltd. Stamp" style="max-height: 18mm; max-width: 34mm; object-fit: contain;">
-              </div>
-              <div style="font-size: 6.8pt; font-weight: 700; color: #334155; margin-top: 1mm;">For Datlion Cnergy Pvt. Ltd.</div>
+            <div style="white-space: nowrap; padding-bottom: 0.5mm;">
+              <strong>Date:</strong> <span class="editable-field">____ / ____ / ________</span>
             </div>
           </div>
+          <div class="pdf-stamps-row" style="display: flex; justify-content: flex-end; gap: 5mm; align-items: flex-end; margin-top: 3mm; padding-top: 2.5mm; border-top: 1px dashed #cbd5e1;">
+            <div style="text-align: center;">
+              <div style="min-width: 26mm; height: 16mm; display: flex; align-items: center; justify-content: center;">
+                <img src="https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" alt="Aditya Cnergy Stamp" style="max-height: 16mm; max-width: 26mm; object-fit: contain;">
+                <div style="display: none; width: 26mm; height: 14mm; border: 1px dashed #94a3b8; border-radius: 3px; align-items: center; justify-content: center; font-size: 5.5pt; color: #64748b;">AC Stamp Pending</div>
+              </div>
+              <div style="font-size: 6.4pt; font-weight: 700; color: #334155; margin-top: 0.8mm;">For Aditya Cnergy</div>
+            </div>
+            <div style="text-align: center;">
+              <div style="min-width: 26mm; height: 16mm; display: flex; align-items: center; justify-content: center;">
+                <img src="src/assets/DC_Stamp.png" onerror="this.onerror=null; this.src='https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png';" alt="Datlion Cnergy Pvt. Ltd. Stamp" style="max-height: 16mm; max-width: 26mm; object-fit: contain;">
+              </div>
+              <div style="font-size: 6.4pt; font-weight: 700; color: #334155; margin-top: 0.8mm;">For Datlion Cnergy Pvt. Ltd.</div>
+            </div>
+          </div>
+        </div>
+        <div style="font-size: 6.6pt; font-style: italic; color: #64748b; margin-top: 1.5mm;">
+          * This is a system-generated proposal and does not require a physical signature.
         </div>
       </div>
       ${createPageFooter(tcContdPageNum, totalPages)}

@@ -1144,9 +1144,9 @@ export async function generateBuildingProposalPDF({
 
   renderBuildingTermsGroup(getProposalTermsCategories(summary?.costBreakup, { hideBankDetails }));
 
-  // Client Acceptance & Signature Block with both AC & DC stamps below signs
-  ensureBuildingVerticalSpace(52, "Proposal Acceptance & Sign-Off");
-  const bldgSigBoxH = 48;
+  // Client Acceptance & Signature Block (single-line client signature + date, right-aligned stamps, system-generated note)
+  ensureBuildingVerticalSpace(56, "Proposal Acceptance & Sign-Off");
+  const bldgSigBoxH = 49;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.35);
@@ -1155,52 +1155,60 @@ export async function generateBuildingProposalPDF({
   doc.setFontSize(8);
   doc.setTextColor(15, 23, 42);
   doc.text("CLIENT ACCEPTANCE & APPROVAL", margin + 4, tyPos + 5.5);
+
+  // Generous single-line Client Signature + Date
   doc.setDrawColor(100, 116, 139);
   doc.setLineWidth(0.3);
-  doc.line(margin + 4, tyPos + 15.5, margin + 88, tyPos + 15.5);
-  doc.line(pageWidth - margin - 52, tyPos + 15.5, pageWidth - margin - 4, tyPos + 15.5);
+  doc.line(margin + 4, tyPos + 19, pageWidth - margin - 52, tyPos + 19);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(51, 65, 85);
-  doc.text(`Client / Society Signature (${buildingData.buildingName || customerName || "Authorized Signatory"})`, margin + 4, tyPos + 20);
-  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 52, tyPos + 20);
+  doc.text(`Client / Society Signature (${buildingData.buildingName || customerName || "Authorized Signatory"})`, margin + 4, tyPos + 23.2);
+  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 48, tyPos + 19);
 
-  // Authorized Stamps below signature line (Aditya Cnergy & Datlion Cnergy Pvt. Ltd.)
-  const bStampSize = 18;
-  const bStampY = tyPos + 23.5;
-  const bAcX = margin + 12;
-  const bDcX = margin + 62;
+  // Authorized Stamps shifted to the right with tight spacing (no issuer signature line)
+  const bStampSize = 16;
+  const bStampW = 28;
+  const bStampGap = 5;
+  const bStampY = tyPos + 26;
+  const bDcX = pageWidth - margin - 4 - bStampW;
+  const bAcX = bDcX - bStampGap - bStampW;
   if (acStampResult && acStampResult.data) {
     try {
-      const w = acStampResult.height ? (acStampResult.width / acStampResult.height) * bStampSize : bStampSize;
-      doc.addImage(acStampResult.data, 'PNG', bAcX, bStampY, w, bStampSize);
+      const w = acStampResult.height ? Math.min(bStampW, (acStampResult.width / acStampResult.height) * bStampSize) : bStampSize;
+      doc.addImage(acStampResult.data, 'PNG', bAcX + (bStampW - w) / 2, bStampY, w, bStampSize);
     } catch (_) {}
   } else {
     doc.setDrawColor(148, 163, 184);
     if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([1, 1], 0);
-    doc.roundedRect(bAcX, bStampY, 34, bStampSize, 1.5, 1.5, "S");
+    doc.roundedRect(bAcX, bStampY, bStampW, bStampSize, 1.5, 1.5, "S");
     if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([], 0);
-    doc.setFontSize(6);
+    doc.setFontSize(5.5);
     doc.setTextColor(100, 116, 139);
-    doc.text("AC Stamp Pending", bAcX + 17, bStampY + 9.5, { align: "center" });
+    doc.text("AC Stamp Pending", bAcX + bStampW / 2, bStampY + 8.5, { align: "center" });
   }
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(6.5);
+  doc.setFontSize(6.2);
   doc.setTextColor(51, 65, 85);
-  doc.text("For Aditya Cnergy", bAcX, bStampY + bStampSize + 3.5);
+  doc.text("For Aditya Cnergy", bAcX + bStampW / 2, bStampY + bStampSize + 3.5, { align: "center" });
 
   if (dcStampResult && dcStampResult.data) {
     try {
-      const w = dcStampResult.height ? (dcStampResult.width / dcStampResult.height) * bStampSize : bStampSize;
-      doc.addImage(dcStampResult.data, 'PNG', bDcX, bStampY, w, bStampSize);
+      const w = dcStampResult.height ? Math.min(bStampW, (dcStampResult.width / dcStampResult.height) * bStampSize) : bStampSize;
+      doc.addImage(dcStampResult.data, 'PNG', bDcX + (bStampW - w) / 2, bStampY, w, bStampSize);
     } catch (_) {}
   }
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(6.5);
+  doc.setFontSize(6.2);
   doc.setTextColor(51, 65, 85);
-  doc.text("For Datlion Cnergy Pvt. Ltd.", bDcX, bStampY + bStampSize + 3.5);
+  doc.text("For Datlion Cnergy Pvt. Ltd.", bDcX + bStampW / 2, bStampY + bStampSize + 3.5, { align: "center" });
 
-  tyPos += bldgSigBoxH + 4;
+  doc.setFont("helvetica", "italic");
+  doc.setFontSize(6.6);
+  doc.setTextColor(100, 116, 139);
+  doc.text("* This is a system-generated proposal and does not require a physical signature.", margin, tyPos + bldgSigBoxH + 3.8);
+
+  tyPos += bldgSigBoxH + 7;
 
   // ================= IF CHECKED: INDIVIDUAL RESIDENT PROPOSAL SHEETS =================
   if (includeIndividualSheets && flatLedger.length > 0) {
@@ -2985,10 +2993,10 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
   renderTermsGroup(getProposalTermsCategories(option?.costBreakup, { hideBankDetails }));
 
-  // Client Acceptance & Signature Block with both AC & DC stamps below signs
-  ensureVerticalSpace(54, "Proposal Acceptance & Sign-Off");
+  // Client Acceptance & Signature Block (single-line client signature + date, right-aligned stamps, system-generated note)
+  ensureVerticalSpace(58, "Proposal Acceptance & Sign-Off");
   const sigY = yPos + 2;
-  const sigBoxH = 50;
+  const sigBoxH = 51;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.35);
@@ -2997,52 +3005,60 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
   doc.text("CLIENT ACCEPTANCE & APPROVAL", margin + 4, sigY + 6);
+
+  // Generous single-line Client Signature + Date
   doc.setDrawColor(100, 116, 139);
   doc.setLineWidth(0.3);
-  doc.line(margin + 4, sigY + 16, margin + 90, sigY + 16);
-  doc.line(pageWidth - margin - 54, sigY + 16, pageWidth - margin - 4, sigY + 16);
+  doc.line(margin + 4, sigY + 20, pageWidth - margin - 54, sigY + 20);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(51, 65, 85);
-  doc.text(`Client Signature (${input.customerName || "Valued Customer"})`, margin + 4, sigY + 20.5);
-  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 54, sigY + 20.5);
+  doc.text(`Client Signature (${input.customerName || "Valued Customer"})`, margin + 4, sigY + 24.5);
+  doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 50, sigY + 20);
 
-  // Authorized Stamps below signature line (Aditya Cnergy & Datlion Cnergy Pvt. Ltd.)
-  const sStampSize = 19;
-  const sStampY = sigY + 24;
-  const sAcX = margin + 12;
-  const sDcX = margin + 66;
+  // Authorized Stamps shifted to the right with tight spacing (no issuer signature line)
+  const sStampSize = 16.5;
+  const sStampW = 29;
+  const sStampGap = 5;
+  const sStampY = sigY + 27.5;
+  const sDcX = pageWidth - margin - 4 - sStampW;
+  const sAcX = sDcX - sStampGap - sStampW;
   if (acStampResult && acStampResult.data) {
     try {
-      const w = acStampResult.height ? (acStampResult.width / acStampResult.height) * sStampSize : sStampSize;
-      doc.addImage(acStampResult.data, 'PNG', sAcX, sStampY, w, sStampSize);
+      const w = acStampResult.height ? Math.min(sStampW, (acStampResult.width / acStampResult.height) * sStampSize) : sStampSize;
+      doc.addImage(acStampResult.data, 'PNG', sAcX + (sStampW - w) / 2, sStampY, w, sStampSize);
     } catch (_) {}
   } else {
     doc.setDrawColor(148, 163, 184);
     if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([1, 1], 0);
-    doc.roundedRect(sAcX, sStampY, 36, sStampSize, 1.5, 1.5, "S");
+    doc.roundedRect(sAcX, sStampY, sStampW, sStampSize, 1.5, 1.5, "S");
     if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([], 0);
-    doc.setFontSize(6.2);
+    doc.setFontSize(5.8);
     doc.setTextColor(100, 116, 139);
-    doc.text("AC Stamp Pending", sAcX + 18, sStampY + 10, { align: "center" });
+    doc.text("AC Stamp Pending", sAcX + sStampW / 2, sStampY + 9, { align: "center" });
   }
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(6.8);
+  doc.setFontSize(6.4);
   doc.setTextColor(51, 65, 85);
-  doc.text("For Aditya Cnergy", sAcX, sStampY + sStampSize + 3.8);
+  doc.text("For Aditya Cnergy", sAcX + sStampW / 2, sStampY + sStampSize + 3.6, { align: "center" });
 
   if (dcStampResult && dcStampResult.data) {
     try {
-      const w = dcStampResult.height ? (dcStampResult.width / dcStampResult.height) * sStampSize : sStampSize;
-      doc.addImage(dcStampResult.data, 'PNG', sDcX, sStampY, w, sStampSize);
+      const w = dcStampResult.height ? Math.min(sStampW, (dcStampResult.width / dcStampResult.height) * sStampSize) : sStampSize;
+      doc.addImage(dcStampResult.data, 'PNG', sDcX + (sStampW - w) / 2, sStampY, w, sStampSize);
     } catch (_) {}
   }
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(6.8);
+  doc.setFontSize(6.4);
   doc.setTextColor(51, 65, 85);
-  doc.text("For Datlion Cnergy Pvt. Ltd.", sDcX, sStampY + sStampSize + 3.8);
+  doc.text("For Datlion Cnergy Pvt. Ltd.", sDcX + sStampW / 2, sStampY + sStampSize + 3.6, { align: "center" });
 
-  yPos = sigY + sigBoxH + 4;
+  doc.setFont("helvetica", "italic");
+  doc.setFontSize(6.8);
+  doc.setTextColor(100, 116, 139);
+  doc.text("* This is a system-generated proposal and does not require a physical signature.", margin, sigY + sigBoxH + 4);
+
+  yPos = sigY + sigBoxH + 7;
 
   // ================= SECTION: Solar System Types =================
   doc.addPage();
