@@ -1206,7 +1206,7 @@ export async function generateBuildingProposalPDF({
   doc.setFont("helvetica", "italic");
   doc.setFontSize(6.6);
   doc.setTextColor(100, 116, 139);
-  doc.text("* This is a system-generated proposal and does not require a physical signature.", margin, tyPos + bldgSigBoxH + 3.8);
+  doc.text("* This is a system-generated proposal.", margin, tyPos + bldgSigBoxH + 3.8);
 
   tyPos += bldgSigBoxH + 7;
 
@@ -3056,7 +3056,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFont("helvetica", "italic");
   doc.setFontSize(6.8);
   doc.setTextColor(100, 116, 139);
-  doc.text("* This is a system-generated proposal and does not require a physical signature.", margin, sigY + sigBoxH + 4);
+  doc.text("* This is a system-generated proposal.", margin, sigY + sigBoxH + 4);
 
   yPos = sigY + sigBoxH + 7;
 

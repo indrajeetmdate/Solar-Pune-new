@@ -626,7 +626,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           </div>
         </div>
         <div style="font-size: 6.6pt; font-style: italic; color: #64748b; margin-top: 1.5mm;">
-          * This is a system-generated proposal and does not require a physical signature.
+          * This is a system-generated proposal.
         </div>
       </div>
       ${createPageFooter(tcContdPageNum, totalPagesCount)}
@@ -1597,7 +1597,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           </div>
         </div>
         <div style="font-size: 6.6pt; font-style: italic; color: #64748b; margin-top: 1.5mm;">
-          * This is a system-generated proposal and does not require a physical signature.
+          * This is a system-generated proposal.
         </div>
       </div>
       ${createPageFooter(tcContdPageNum, totalPages)}
