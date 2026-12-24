@@ -1146,7 +1146,7 @@ export async function generateBuildingProposalPDF({
 
   // Client Acceptance & Signature Block (single-line client signature + date, right-aligned stamps, system-generated note)
   ensureBuildingVerticalSpace(56, "Proposal Acceptance & Sign-Off");
-  const bldgSigBoxH = 49;
+  const bldgSigBoxH = 26;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.35);
@@ -1166,12 +1166,12 @@ export async function generateBuildingProposalPDF({
   doc.text(`Client / Society Signature (${buildingData.buildingName || customerName || "Authorized Signatory"})`, margin + 4, tyPos + 23.2);
   doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 48, tyPos + 19);
 
-  // Authorized Stamps shifted to the right with tight spacing (no issuer signature line)
+  // Authorized Stamps outside the highlighted box, right-aligned
   const bStampSize = 16;
   const bStampW = 34;
   const bStampGap = 5;
-  const bStampY = tyPos + 26;
-  const bDcX = pageWidth - margin - 4 - bStampW;
+  const bStampY = tyPos + bldgSigBoxH + 3.5;
+  const bDcX = pageWidth - margin - bStampW;
   const bAcX = bDcX - bStampGap - bStampW;
   if (acStampResult && acStampResult.data) {
     try {
@@ -1206,9 +1206,9 @@ export async function generateBuildingProposalPDF({
   doc.setFont("helvetica", "italic");
   doc.setFontSize(6.6);
   doc.setTextColor(100, 116, 139);
-  doc.text("* This is a system-generated proposal.", margin, tyPos + bldgSigBoxH + 3.8);
+  doc.text("* This is a system-generated proposal.", margin, bStampY + bStampSize + 8);
 
-  tyPos += bldgSigBoxH + 7;
+  tyPos = bStampY + bStampSize + 11;
 
   // ================= IF CHECKED: INDIVIDUAL RESIDENT PROPOSAL SHEETS =================
   if (includeIndividualSheets && flatLedger.length > 0) {
@@ -2996,7 +2996,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   // Client Acceptance & Signature Block (single-line client signature + date, right-aligned stamps, system-generated note)
   ensureVerticalSpace(58, "Proposal Acceptance & Sign-Off");
   const sigY = yPos + 2;
-  const sigBoxH = 51;
+  const sigBoxH = 27;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.35);
@@ -3016,12 +3016,12 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.text(`Client Signature (${input.customerName || "Valued Customer"})`, margin + 4, sigY + 24.5);
   doc.text("Date:  ____ / ____ / ________", pageWidth - margin - 50, sigY + 20);
 
-  // Authorized Stamps shifted to the right with tight spacing (no issuer signature line)
+  // Authorized Stamps outside the highlighted box, right-aligned
   const sStampSize = 16.5;
   const sStampW = 35;
   const sStampGap = 5;
-  const sStampY = sigY + 27.5;
-  const sDcX = pageWidth - margin - 4 - sStampW;
+  const sStampY = sigY + sigBoxH + 3.5;
+  const sDcX = pageWidth - margin - sStampW;
   const sAcX = sDcX - sStampGap - sStampW;
   if (acStampResult && acStampResult.data) {
     try {
@@ -3056,9 +3056,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFont("helvetica", "italic");
   doc.setFontSize(6.8);
   doc.setTextColor(100, 116, 139);
-  doc.text("* This is a system-generated proposal.", margin, sigY + sigBoxH + 4);
+  doc.text("* This is a system-generated proposal.", margin, sStampY + sStampSize + 8);
 
-  yPos = sigY + sigBoxH + 7;
+  yPos = sStampY + sStampSize + 11;
 
   // ================= SECTION: Solar System Types =================
   doc.addPage();

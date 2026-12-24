@@ -3300,9 +3300,10 @@ tr:hover td {
 }
 
 .pdf-signature-block {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 18px;
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 14px;
   padding-top: 10px;
 }
 
