@@ -140,12 +140,11 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
               <div><strong>Datlion Cnergy Pvt. Ltd.:</strong> Subsidies, MNRE, DISCOM docs &amp; legal agreements.</div>
             </div>
             <p class="pdf-card-address">
-              Ground, Shed No. 1, Shashitara Pratishthan BJP Office,<br>
-              Late Narayanrao Kondiba Jagtap Path, Hingne Khurd, Pune - 411051
+              No. 45/1/2, Gharkul Lawns, D P Road, Karve Nagar, Pune
             </p>
             <div class="pdf-card-contact">
-              <div><strong>GSTIN:</strong> 27AALCD8550A1ZP (Datlion Cnergy Pvt. Ltd.)</div>
-              <div><strong>Email:</strong> datlioncnergy@gmail.com</div>
+              <div><strong>GSTIN:</strong> 27ABSFM7400P1ZJ</div>
+              <div><strong>Email:</strong> adityacnergy@gmail.com | aditya@cnergy.co.in</div>
               <div><strong>Phone:</strong> +91 8956340980 | www.cnergy.co.in</div>
             </div>
           </div>
@@ -997,11 +996,11 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
               <div><strong>Datlion Cnergy Pvt. Ltd.:</strong> Subsidies, MNRE, DISCOM docs &amp; legal agreements.</div>
             </div>
             <p class="pdf-card-address" style="font-size: 6.8pt; color: #475569; line-height: 1.32; margin-bottom: 1.2mm;">
-              Ground, Shed No. 1, Shashitara Pratishthan BJP Office, Late Narayanrao Kondiba Jagtap Path, Hingne Khurd, Pune, 411051
+              No. 45/1/2, Gharkul Lawns, D P Road, Karve Nagar, Pune
             </p>
             <div class="pdf-card-contact" style="font-size: 6.8pt; line-height: 1.32;">
-              <div style="font-weight: 700; color: #000000;">GSTIN: 27AALCD8550A1ZP (Datlion Cnergy Pvt. Ltd.)</div>
-              <div style="color: #64748b;">Email: datlioncnergy@gmail.com</div>
+              <div style="font-weight: 700; color: #000000;">GSTIN: 27ABSFM7400P1ZJ</div>
+              <div style="color: #64748b;">Email: adityacnergy@gmail.com | aditya@cnergy.co.in</div>
               <div style="color: #64748b;">Phone: +91 8956340980 | www.cnergy.co.in</div>
             </div>
           </div>

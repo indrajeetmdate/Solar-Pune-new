@@ -391,12 +391,12 @@ export const GROUP_ENTITIES = {
     name: "Aditya Cnergy",
     type: "Partnership Firm",
     role: "Execution, payments, banking & loans",
+    gstin: "27ABSFM7400P1ZJ",
   },
   datlion: {
     name: "Datlion Cnergy Pvt. Ltd.",
     type: "Private Limited Company",
     role: "Subsidies, MNRE, DISCOM docs & legal agreements",
-    gstin: "27AALCD8550A1ZP",
   },
   summaryLine:
     "Under Cnergy Group, Aditya Cnergy (partnership firm) handles execution, payments, banking & loans, while Datlion Cnergy Pvt. Ltd. handles subsidies, MNRE registrations, DISCOM docs & legal agreements. Together, both execute your solar order.",

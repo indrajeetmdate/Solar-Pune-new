@@ -514,18 +514,21 @@ export async function generateBuildingProposalPDF({
   doc.text(bRole2, margin + 4.5, bFromY);
   bFromY += bRole2.length * 2.8 + 1.6;
 
-  doc.setFontSize(6.9);
+  doc.setFontSize(6.8);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(71, 85, 105);
-  doc.text("Ground, Shed No. 1, Shashitara Pratishthan, Hingne Khurd,", margin + 4.5, bFromY);
-  bFromY += 3.2;
-  doc.text("Pune, Maharashtra - 411051", margin + 4.5, bFromY);
-  bFromY += 3.6;
-  doc.text("GSTIN: 27AALCD8550A1ZP (Datlion Cnergy Pvt. Ltd.)", margin + 4.5, bFromY);
-  bFromY += 3.2;
-  doc.text("datlioncnergy@gmail.com | +91 8956340980", margin + 4.5, bFromY);
-  bFromY += 3.2;
-  doc.text("www.cnergy.co.in", margin + 4.5, bFromY);
+  const bAddr = doc.splitTextToSize("No. 45/1/2, Gharkul Lawns, D P Road, Karve Nagar, Pune", colW - 9);
+  doc.text(bAddr, margin + 4.5, bFromY);
+  bFromY += bAddr.length * 3.0 + 0.8;
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(15, 23, 42);
+  doc.text("GSTIN: 27ABSFM7400P1ZJ", margin + 4.5, bFromY);
+  bFromY += 3.1;
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(71, 85, 105);
+  doc.text("adityacnergy@gmail.com | aditya@cnergy.co.in", margin + 4.5, bFromY);
+  bFromY += 3.0;
+  doc.text("Phone: +91 8956340980 | www.cnergy.co.in", margin + 4.5, bFromY);
 
   // TO CARD (Building / Society)
   const toX = margin + colW + 8;
@@ -1623,21 +1626,21 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFont("helvetica", "normal");
   doc.setFontSize(6.5);
   doc.setTextColor(COLORS.text);
-  const companyAddr = "Ground, Shed No. 1, Shashitara Pratishthan BJP Office, Late Narayanrao Kondiba Jagtap Path, Hingne Khurd, Pune, 411051";
+  const companyAddr = "No. 45/1/2, Gharkul Lawns, D P Road, Karve Nagar, Pune";
   const splitCompAddr = doc.splitTextToSize(companyAddr, cardWidth - 8);
   doc.text(splitCompAddr, leftCardX + 4, fromY);
   fromY += splitCompAddr.length * 2.6 + 1.0;
 
   doc.setFont("helvetica", "bold");
   doc.setTextColor(COLORS.black);
-  doc.text("GSTIN: 27AALCD8550A1ZP (Datlion Cnergy Pvt. Ltd.)", leftCardX + 4, fromY);
-  fromY += 2.8;
+  doc.text("GSTIN: 27ABSFM7400P1ZJ", leftCardX + 4, fromY);
+  fromY += 2.9;
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(COLORS.textLight);
-  doc.text("datlioncnergy@gmail.com | +91 8956340980", leftCardX + 4, fromY);
+  doc.text("adityacnergy@gmail.com | aditya@cnergy.co.in", leftCardX + 4, fromY);
   fromY += 2.7;
-  doc.text("www.cnergy.co.in", leftCardX + 4, fromY);
+  doc.text("Phone: +91 8956340980 | www.cnergy.co.in", leftCardX + 4, fromY);
 
   // Right Card: TO (Customer)
   doc.setFillColor(240, 253, 244);
