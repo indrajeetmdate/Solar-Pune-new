@@ -1873,8 +1873,9 @@ function selectPanelCategory(tier) {
   state.selectedPanelCategory = activeTier;
   if ($("selectedPanelCategory")) $("selectedPanelCategory").value = activeTier;
 
-  const pType = $("panelType")?.value || "dcr";
-  const isDcr = !pType.toLowerCase().includes("nondcr") && !pType.toLowerCase().includes("non_dcr") && (pType.toLowerCase().startsWith("dcr") || pType.toLowerCase().includes("_dcr"));
+  const isBuilding = state.proposalMode === "multi_building";
+  const pType = isBuilding ? "dcr" : ($("panelType")?.value || "dcr");
+  const isDcr = isBuilding || (!pType.toLowerCase().includes("nondcr") && !pType.toLowerCase().includes("non_dcr") && (pType.toLowerCase().startsWith("dcr") || pType.toLowerCase().includes("_dcr")));
   const cfgPricing = readConfig().pricing;
   const targetRate = getPanelTierRate(activeTier, isDcr, cfgPricing);
 
@@ -1891,7 +1892,7 @@ function selectPanelCategory(tier) {
     });
   }
 
-  if (state.proposalMode === "multi_building") {
+  if (isBuilding) {
     state.buildingConfig = { ...(state.buildingConfig || {}), panelRate: targetRate, selectedPanelCategory: activeTier };
     if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = targetRate;
     updateBuildingStudio({ forceSyncFromLeft: true });
@@ -5899,9 +5900,10 @@ function updateBuildingStudio(options = {}) {
   isUpdatingBuildingStudio = true;
   try {
     const config = readConfig();
+    const activeCat = normalizePanelCategory(state.selectedPanelCategory || $("selectedPanelCategory")?.value || "C");
     const leftPanelRate = $("panelRate") && $("panelRate").value !== ""
       ? Number($("panelRate").value)
-      : (config.pricing?.panelDcrRatePerWp || 25);
+      : getPanelTierRate(activeCat, true, config.pricing);
     const leftPanelWp = Number($("ratesPanelWp")?.value) || Number($("panelWp")?.value) || 550;
     const leftStructureType = $("structureType")?.value || "hotDip";
     const leftRoofArea = Number($("roofArea")?.value) || 2000;
@@ -6285,6 +6287,9 @@ function syncBuildingDataToWorkspace(buildingResult, options = {}) {
   if ($("panelWp") && activeEl !== $("panelWp")) $("panelWp").value = cfg.panelWp || 550;
   if ($("ratesPanelWp") && activeEl !== $("ratesPanelWp")) $("ratesPanelWp").value = cfg.panelWp || 550;
   if ($("panelRate") && activeEl !== $("panelRate") && cfg.panelRate) $("panelRate").value = cfg.panelRate;
+  if ($("selectedPanelCategory") && activeEl !== $("selectedPanelCategory")) {
+    $("selectedPanelCategory").value = normalizePanelCategory(cfg.selectedPanelCategory || state.selectedPanelCategory || "C");
+  }
   if ($("structureType") && activeEl !== $("structureType")) $("structureType").value = cfg.structureType || "hotDip";
   if ($("panelType") && activeEl !== $("panelType")) $("panelType").value = "dcr";
   if ($("isSpecialCategoryState") && activeEl !== $("isSpecialCategoryState")) $("isSpecialCategoryState").checked = Boolean(cfg.isSpecialCategoryState);
@@ -6314,6 +6319,10 @@ function syncBuildingDataToWorkspace(buildingResult, options = {}) {
     inverterCost: Number(f.inverterCost) || 0,
     panels: Number(f.panels) || 0,
     subsidy: Number(f.subsidy) || 0,
+    grossCost: Number(f.grossCost) || 0,
+    netCost: Number(f.netCost) || 0,
+    monthlySavings: Number(f.monthlySavings) || 0,
+    paybackYears: Number(f.paybackYears) || 0,
     color: f.color,
   }));
 
@@ -7191,10 +7200,9 @@ function attachEvents() {
   $("panelType")?.addEventListener("change", (e) => {
     const pType = e.target.value || "dcr";
     const isDcr = pType.startsWith("dcr") || pType === "mono_dcr" || pType === "topcon_dcr";
-    if ($("panelRate")) {
-      const targetRate = getPanelTierRate(state.selectedPanelCategory || "C", isDcr, readConfig().pricing);
-      $("panelRate").value = targetRate;
-    }
+    const targetRate = getPanelTierRate(state.selectedPanelCategory || "C", isDcr, readConfig().pricing);
+    if ($("panelRate")) $("panelRate").value = targetRate;
+    if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = targetRate;
     render();
   });
   const invSelectEl = $("inverterModelOverride");
@@ -7233,12 +7241,14 @@ function attachEvents() {
   });
   $("panelRate")?.addEventListener("input", (e) => {
     const val = e.target.value;
-    const pType = $("panelType")?.value || "dcr";
-    const isDcr = pType.startsWith("dcr") || pType === "mono_dcr" || pType === "topcon_dcr";
+    const isBuilding = state.proposalMode === "multi_building";
+    const pType = isBuilding ? "dcr" : ($("panelType")?.value || "dcr");
+    const isDcr = isBuilding || pType.startsWith("dcr") || pType === "mono_dcr" || pType === "topcon_dcr";
     if (val !== "" && Number.isFinite(parseFloat(val))) {
       const targetRateId = getTierInputIds(state.selectedPanelCategory || "C", isDcr);
       if ($(targetRateId)) $(targetRateId).value = val;
     }
+    if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = val;
     render();
   });
   [
@@ -7250,11 +7260,13 @@ function attachEvents() {
     { id: "panelNonDcrRate", tier: "C", isDcr: false },
   ].forEach(({ id, tier, isDcr: fieldIsDcr }) => {
     $(id)?.addEventListener("input", (e) => {
-      const pType = $("panelType")?.value || "dcr";
-      const curIsDcr = pType.startsWith("dcr") || pType === "mono_dcr" || pType === "topcon_dcr";
+      const isBuilding = state.proposalMode === "multi_building";
+      const pType = isBuilding ? "dcr" : ($("panelType")?.value || "dcr");
+      const curIsDcr = isBuilding || pType.startsWith("dcr") || pType === "mono_dcr" || pType === "topcon_dcr";
       const curTier = normalizePanelCategory(state.selectedPanelCategory || "C");
-      if (curTier === tier && curIsDcr === fieldIsDcr && $("panelRate") && e.target.value !== "") {
-        $("panelRate").value = e.target.value;
+      if (curTier === tier && curIsDcr === fieldIsDcr && e.target.value !== "") {
+        if ($("panelRate")) $("panelRate").value = e.target.value;
+        if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = e.target.value;
       }
       render();
     });
@@ -8279,10 +8291,13 @@ function attachEvents() {
         target.value = el.value;
       }
       if (id === "buildingPanelRateInput") {
-        if ($("panelDcrRate") && $("panelType")?.value === "dcr") {
-          $("panelDcrRate").value = el.value;
-        } else if ($("panelNonDcrRate") && $("panelType")?.value === "nonDcr") {
-          $("panelNonDcrRate").value = el.value;
+        const isDcr = true;
+        const activeTier = normalizePanelCategory(state.selectedPanelCategory || "C");
+        const targetRateId = activeTier === "A"
+          ? (isDcr ? "tierADcrRate" : "tierANonDcrRate")
+          : (activeTier === "B" ? (isDcr ? "tierBDcrRate" : "tierBNonDcrRate") : (isDcr ? "panelDcrRate" : "panelNonDcrRate"));
+        if ($(targetRateId) && el.value !== "") {
+          $(targetRateId).value = el.value;
         }
       } else if (id === "buildingPanelWpInput") {
         if ($("ratesPanelWp")) $("ratesPanelWp").value = el.value;
@@ -8320,42 +8335,6 @@ function attachEvents() {
   $("panelWp")?.addEventListener("input", (e) => {
     if ($("ratesPanelWp")) $("ratesPanelWp").value = e.target.value;
     if ($("buildingPanelWpInput")) $("buildingPanelWpInput").value = e.target.value;
-    render();
-  });
-
-  $("panelDcrRate")?.addEventListener("input", (e) => {
-    if ($("panelType")?.value === "dcr") {
-      if ($("panelRate")) $("panelRate").value = e.target.value;
-      if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = e.target.value;
-    }
-    render();
-  });
-  $("panelNonDcrRate")?.addEventListener("input", (e) => {
-    if ($("panelType")?.value === "nonDcr") {
-      if ($("panelRate")) $("panelRate").value = e.target.value;
-      if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = e.target.value;
-    }
-    render();
-  });
-
-  $("panelRate")?.addEventListener("input", (e) => {
-    const val = e.target.value;
-    if ($("panelType")?.value === "dcr") {
-      if ($("panelDcrRate")) $("panelDcrRate").value = val;
-    } else {
-      if ($("panelNonDcrRate")) $("panelNonDcrRate").value = val;
-    }
-    if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = val;
-    render();
-  });
-
-  $("panelType")?.addEventListener("change", (e) => {
-    const type = e.target.value;
-    if (type === "dcr" && $("panelDcrRate")) {
-      if ($("panelRate")) $("panelRate").value = $("panelDcrRate").value;
-    } else if (type === "nonDcr" && $("panelNonDcrRate")) {
-      if ($("panelRate")) $("panelRate").value = $("panelNonDcrRate").value;
-    }
     render();
   });
 
@@ -8888,12 +8867,16 @@ function applyBreakupConfig(estimate, input, config = readConfig()) {
           (state.breakupConfigContingency && state.breakupConfigContingency[sysType] !== undefined) ||
           (state.breakupConfigMarginPct && state.breakupConfigMarginPct[sysType] !== undefined);
         
+        const isSelectedSysType = (state.selectedSystemIndex !== null && estimate.options[state.selectedSystemIndex] === option) ||
+          (state.selectedSystemIndex === null && option === estimate.recommended);
         if (hasManualOverrides) {
           option.totalPreSubsidy = Math.round(taxableAmount + gst);
           option.subsidy = bSum.totalSubsidy;
           option.netCost = Math.max(option.totalPreSubsidy - option.subsidy, 0);
-          bSum.totalBuildingGrossCost = option.totalPreSubsidy;
-          bSum.totalNetCost = option.netCost;
+          if (isSelectedSysType && option.systemType === "ongrid") {
+            bSum.totalBuildingGrossCost = option.totalPreSubsidy;
+            bSum.totalNetCost = option.netCost;
+          }
         } else {
           option.totalPreSubsidy = bSum.totalBuildingGrossCost;
           option.subsidy = bSum.totalSubsidy;
@@ -8941,7 +8924,11 @@ function applyBreakupConfig(estimate, input, config = readConfig()) {
             selectedTier: activeCat,
             pricing: config?.pricing || DEFAULT_CONFIG.pricing,
           });
-          bSum.panelTierOptions = option.panelTierOptions;
+          const isSelectedSysType = (state.selectedSystemIndex !== null && estimate.options[state.selectedSystemIndex] === option) ||
+            (state.selectedSystemIndex === null && option === estimate.recommended);
+          if (isSelectedSysType && option.systemType === "ongrid") {
+            bSum.panelTierOptions = option.panelTierOptions;
+          }
         }
       }
     } else {
@@ -10268,9 +10255,14 @@ window.loadProposalState = function(data) {
       if (sData.buildingFlats && Array.isArray(sData.buildingFlats) && sData.buildingFlats.length > 0) {
         state.buildingFlats = sData.buildingFlats;
       }
-      const savedCat = sData.state?.selectedPanelCategory || sData.input?.selectedPanelCategory || sData.formValues?.selectedPanelCategory;
+      const savedCat = sData.state?.selectedPanelCategory || sData.buildingConfig?.selectedPanelCategory || sData.input?.selectedPanelCategory || sData.formValues?.selectedPanelCategory;
       state.selectedPanelCategory = normalizePanelCategory(savedCat || "C");
       if ($("selectedPanelCategory")) $("selectedPanelCategory").value = state.selectedPanelCategory;
+      if (sData.buildingConfig) {
+        const restoredRate = sData.buildingConfig.panelRate || getPanelTierRate(state.selectedPanelCategory, true, readConfig().pricing);
+        if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = restoredRate;
+        if ($("panelRate")) $("panelRate").value = restoredRate;
+      }
       if (sData.proposalMode) {
         setProposalMode(sData.proposalMode);
       }

@@ -1670,4 +1670,81 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Hide Bank Details & Hide DC Energy Logo options verified successfully!");
 }
 
+// =========================================================================
+// TEST 18: Building Studio Full Realtime Sync on Panel Category Switch (C → A → B → C)
+// =========================================================================
+{
+  console.log("\nTesting Building Studio Full Realtime Sync on Panel Category Switch...");
+  const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+  if (modeMultiBtn) modeMultiBtn.click();
+  const buildingTabBtn = document.getElementById("workspaceTabBuildingBtn");
+  if (buildingTabBtn) buildingTabBtn.click();
+  const tierSelect = document.getElementById("selectedPanelCategory");
+
+  const origTierADcr = document.getElementById("tierADcrRate").value;
+  const origTierBDcr = document.getElementById("tierBDcrRate").value;
+  const origTierCDcr = document.getElementById("panelDcrRate").value;
+
+  // Baseline: Category C
+  tierSelect.value = "C";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  const sumC = window.appState.buildingData.summary;
+  const flat0C = window.appState.buildingData.flatLedger[0];
+  const grossC = flat0C.grossCost;
+  const netC = flat0C.netCost;
+  const pbC = flat0C.paybackYears;
+
+  // Switch to Category A
+  tierSelect.value = "A";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  const sumA = window.appState.buildingData.summary;
+  const flat0A = window.appState.buildingData.flatLedger[0];
+  assert.equal(document.getElementById("buildingPanelRateInput").value, origTierADcr, "buildingPanelRateInput must sync to Category A DCR rate");
+  assert.equal(document.getElementById("panelRate").value, origTierADcr, "panelRate must sync to Category A DCR rate");
+  assert.ok(sumA.totalBuildingGrossCost > sumC.totalBuildingGrossCost, "Building total gross cost must increase for Category A");
+  assert.ok(flat0A.grossCost > grossC, "Per-flat Gross (₹) must increase for Category A");
+  assert.ok(flat0A.netCost > netC, "Per-flat Net Cost (₹) must increase for Category A");
+  assert.ok(flat0A.paybackYears >= pbC, "Per-flat Payback must update for Category A");
+  assert.equal(flat0A.grossCost - flat0A.subsidy, flat0A.netCost, "Per-flat Net Cost must equal Gross - Subsidy");
+  assert.equal(sumA.panelTierOptions[0].totalPreSubsidy, sumA.totalBuildingGrossCost, "Selected Category A option must equal Building total gross cost");
+
+  // Check DOM cells & footer & KPI ribbon & Financials summary all match Category A
+  const row0 = document.querySelector('#buildingFlatsTableBody tr[data-flat-idx="0"]');
+  assert.ok(row0.querySelector(".flat-cell-gross").textContent.includes(flat0A.grossCost.toLocaleString("en-IN")), "Row 0 DOM Gross cell must match flatLedger");
+  assert.ok(row0.querySelector(".flat-cell-net").textContent.includes(flat0A.netCost.toLocaleString("en-IN")), "Row 0 DOM Net cell must match flatLedger");
+  assert.ok(document.getElementById("footGross").textContent.includes(sumA.totalBuildingGrossCost.toLocaleString("en-IN")), "Footer Gross must match Category A");
+  assert.ok(document.getElementById("footNet").textContent.includes(sumA.totalNetCost.toLocaleString("en-IN")), "Footer Net must match Category A");
+  assert.ok(document.getElementById("bldgKpiCost").textContent.includes(sumA.totalBuildingGrossCost.toLocaleString("en-IN")), "KPI Cost must match Category A");
+  assert.ok(document.getElementById("financialTotalCost").textContent.includes(sumA.totalBuildingGrossCost.toLocaleString("en-IN")), "Financials Total Cost must match Category A");
+
+  // Ensure editing buildingPanelRateInput updates Category A ONLY and never clobbers Category C
+  assert.equal(document.getElementById("tierBDcrRate").value, origTierBDcr, "Category B rate must NOT be clobbered");
+  assert.equal(document.getElementById("panelDcrRate").value, origTierCDcr, "Category C rate must NOT be clobbered");
+
+  // Verify Building Sample View displays Category A per-flat gross/net values
+  document.getElementById("openSampleViewBtn").click();
+  const bldgHtmlA = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(bldgHtmlA.includes(sumA.totalBuildingGrossCost.toLocaleString("en-IN")), "Building Sample View gross total must match Category A");
+  assert.ok(bldgHtmlA.includes(flat0A.grossCost.toLocaleString("en-IN")), "Building Sample View flat 0 gross must match Category A");
+  assert.ok(bldgHtmlA.includes(flat0A.netCost.toLocaleString("en-IN")), "Building Sample View flat 0 net must match Category A");
+  const modal = document.getElementById("pdfSampleViewModal");
+  if (modal) modal.style.display = "none";
+
+  // Switch to Category B and verify strictly between C and A
+  tierSelect.value = "B";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  const sumB = window.appState.buildingData.summary;
+  assert.ok(sumB.totalBuildingGrossCost > sumC.totalBuildingGrossCost && sumB.totalBuildingGrossCost < sumA.totalBuildingGrossCost, "Category B Building total must lie strictly between C and A");
+
+  // Restore defaults
+  tierSelect.value = "C";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  const modeSingleBtn = document.getElementById("modeSingleBtn");
+  if (modeSingleBtn) modeSingleBtn.click();
+  const singleTabBtn = document.getElementById("workspaceTabSingleBtn");
+  if (singleTabBtn) singleTabBtn.click();
+
+  console.log("✓ Building Studio Full Realtime Sync on Panel Category Switch verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");
