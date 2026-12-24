@@ -1472,11 +1472,12 @@
                   </div>
                 </div>
               </div>
-              <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; border-radius: 8px; padding: 10px 12px;">
+              <div id="bankingDetailsCard" style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; border-radius: 8px; padding: 10px 12px;">
                 <div style="font-size: 12px; font-weight: 700; color: #1e40af; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.03em;">Banking Details for Payment</div>
                 <div style="font-size: 12px; color: #0f172a; line-height: 1.55;">
+                  <div><span style="color: #475569;">A/c Name:</span> <strong>ADITYA CNERGY</strong></div>
                   <div><span style="color: #475569;">Bank:</span> <strong>HDFC</strong></div>
-                  <div><span style="color: #475569;">A/c:</span> <strong style="font-family: monospace; font-size: 12.5px;">50200113008961</strong></div>
+                  <div><span style="color: #475569;">A/c:</span> <strong style="font-family: monospace; font-size: 12.5px;">50200128113112</strong></div>
                   <div><span style="color: #475569;">IFSC:</span> <strong style="font-family: monospace; font-size: 12.5px;">HDFC0001115</strong></div>
                 </div>
               </div>
@@ -1677,15 +1678,19 @@
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 14px;">
               <!-- FROM CARD -->
               <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px;">
-                <div style="font-size: 11px; font-weight: 700; color: #0284c7; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Issued By (From)</div>
-                <div style="font-size: 13.5px; font-weight: 700; color: #0f172a; margin-bottom: 4px;">DATLION CNERGY PRIVATE LIMITED</div>
+                <div style="font-size: 11px; font-weight: 700; color: #0284c7; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Issued By (Cnergy Group)</div>
+                <div style="font-size: 13.5px; font-weight: 700; color: #0f172a; margin-bottom: 4px;">CNERGY GROUP</div>
+                <div style="font-size: 11px; color: #334155; line-height: 1.45; margin-bottom: 6px; background: #eff6ff; border-left: 3px solid #2563eb; padding: 5px 8px; border-radius: 4px;">
+                  <div><strong>Aditya Cnergy</strong> (Partnership Firm): Execution, payments, banking &amp; loans.</div>
+                  <div><strong>Datlion Cnergy Pvt. Ltd.:</strong> Subsidies, MNRE, DISCOM docs &amp; legal agreements.</div>
+                </div>
                 <div style="font-size: 11.5px; color: #475569; line-height: 1.4; margin-bottom: 6px;">
                   Ground, Shed No. 1, Shashitara Pratishthan BJP Office,<br>
                   Late Narayanrao Kondiba Jagtap Path, Shashitara Pratishthan Jansampark Karyalay,<br>
                   Hingne Khurd, Pune, Maharashtra - 411051
                 </div>
                 <div style="font-size: 11.5px; color: #334155; line-height: 1.5;">
-                  <div><strong>GSTIN:</strong> 27AALCD8550A1ZP</div>
+                  <div><strong>GSTIN:</strong> 27AALCD8550A1ZP (Datlion Cnergy Pvt. Ltd.)</div>
                   <div><strong>Email:</strong> datlioncnergy@gmail.com</div>
                   <div><strong>Phone:</strong> +91 8956340980</div>
                 </div>
@@ -1735,6 +1740,9 @@
                 </label>
                 <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
                   <input type="checkbox" id="hideFinancing"> Hide Loan Options
+                </label>
+                <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                  <input type="checkbox" id="hideBankDetails"> Hide Bank Details
                 </label>
                 <label style="display: flex; align-items: center; gap: 6px; cursor: pointer;">
                   <input type="checkbox" id="solarInstalled"> Solar Already Installed

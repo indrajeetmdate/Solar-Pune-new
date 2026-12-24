@@ -542,7 +542,10 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   assert.ok(allTexts.some(t => String(t).includes("Operation, Maintenance & Pass-Through Warranty")), "Term 4: Operation & Maintenance must be rendered");
 
   // Verify Corporate From & To cards, Ref Serial No, Scope of Work & Possible Savings table
-  assert.ok(allTexts.some(t => String(t).includes("DATLION CNERGY PRIVATE LIMITED")), "DATLION CNERGY PRIVATE LIMITED must be rendered in From card");
+  assert.ok(allTexts.some(t => String(t).includes("CNERGY GROUP")), "CNERGY GROUP must be rendered in From card");
+  assert.ok(allTexts.some(t => String(t).includes("Aditya Cnergy") && String(t).includes("Execution, payments, banking & loans")), "Aditya Cnergy role must be rendered in From card");
+  assert.ok(allTexts.some(t => String(t).includes("Datlion Cnergy Pvt. Ltd.") && String(t).includes("Subsidies, MNRE")), "Datlion Cnergy Pvt. Ltd. role must be rendered in From card");
+  assert.ok(!allTexts.some(t => /subsidiary|sister concern/i.test(String(t))), "Proposal PDF must NOT contain 'subsidiary' or 'sister concern'");
   assert.ok(allTexts.some(t => String(t).includes("GSTIN: 27AALCD8550A1ZP")), "Company GSTIN must be rendered");
   assert.ok(allTexts.some(t => String(t).includes("PROPOSAL REF: DC/2026-27/PROP-1140")), "Proposal reference serial number must be rendered");
   assert.equal(lastPdfInstance.savedFilename, "DC-2026-27-PROP-1140.pdf", "PDF must be saved as sanitized serial number filename");
@@ -587,14 +590,14 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   // Verify updated cost breakdown text labels
   const costTable = mockCalls.find(c => c.body && c.body.some(row => row[0] && row[0].includes("Total System Cost")));
   assert.ok(costTable, "Cost breakdown table must be generated in PDF");
-  assert.ok(costTable.body.some(row => row[0].includes("Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.)")), "Total System Cost label must match");
+  assert.ok(costTable.body.some(row => row[0].includes("Total System Cost (Inc. GST) (as payable to Aditya Cnergy)")), "Total System Cost label must match");
   assert.ok(costTable.body.some(row => row[0].includes("Expected Subsidy (PM Surya Ghar Direct bank transfer to Customers bank account)")), "Expected Subsidy label must match");
   assert.ok(costTable.body.some(row => row[0].includes("Net Payable Cost to customer")), "Net Payable Cost to customer label must match");
   assert.ok(allTexts.some(t => String(t).includes("PAYMENT SCHEDULE")), "PDF must render highlighted PAYMENT SCHEDULE next to Total System Cost");
   assert.ok(allTexts.some(t => String(t).includes("Phase 1: 30% Advance")), "PDF must render Phase 1: 30% Advance");
   assert.ok(allTexts.some(t => String(t).includes("Phase 2: 60% After Installation")), "PDF must render Phase 2: 60% After Installation");
   assert.ok(allTexts.some(t => String(t).includes("Phase 3: 10% After Commissioning")), "PDF must render Phase 3: 10% After Commissioning");
-  assert.ok(allTexts.some(t => String(t).includes("HDFC") && String(t).includes("50200113008961") && String(t).includes("HDFC0001115")), "PDF must include HDFC banking details");
+  assert.ok(allTexts.some(t => String(t).includes("ADITYA CNERGY") && String(t).includes("HDFC") && String(t).includes("50200128113112") && String(t).includes("HDFC0001115")), "PDF must include Aditya Cnergy HDFC banking details");
 
   // Verify Bank Partner Loan Proposal heading with disclaimer
   assert.ok(allTexts.some(t => String(t).includes("Bank Partner Loan Proposal") && String(t).includes("For illustrative purposes only actual cost depends on actual loan rates")), "Bank Partner Loan Proposal disclaimer title must be rendered");
@@ -960,8 +963,9 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
 
 // Payment Schedule (30% / 60% / 10%) & Banking Details (HDFC) Tests
 {
+  assert.equal(PAYMENT_BANK_DETAILS.accountHolder, "ADITYA CNERGY");
   assert.equal(PAYMENT_BANK_DETAILS.bankName, "HDFC");
-  assert.equal(PAYMENT_BANK_DETAILS.accountNumber, "50200113008961");
+  assert.equal(PAYMENT_BANK_DETAILS.accountNumber, "50200128113112");
   assert.equal(PAYMENT_BANK_DETAILS.ifscCode, "HDFC0001115");
 
   const sched1 = calculatePaymentSchedule(211979);

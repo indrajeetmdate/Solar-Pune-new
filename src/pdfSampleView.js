@@ -1,4 +1,4 @@
-import { getPanelSpecificationText, PAYMENT_BANK_DETAILS, calculatePaymentSchedule } from "./config.js";
+import { getPanelSpecificationText, GROUP_ENTITIES, PAYMENT_BANK_DETAILS, calculatePaymentSchedule } from "./config.js";
 import { getScopeOfWorkItems, getProposalWarrantyMaterialRows } from "./reportGenerator.js";
 
 let currentEstimates = null;
@@ -82,8 +82,8 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
       <div style="display: flex; align-items: center; gap: 8px;">
         <img src="https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png" onerror="this.onerror=null; this.src='logo.png';" alt="DC Energy" style="height: 32px; width: auto; object-fit: contain;">
         <div>
-          <div class="pdf-company-title">DATLION CNERGY</div>
-          <div class="pdf-company-sub">SOLAR EPC &amp; CLEAN ENERGY SOLUTIONS</div>
+          <div class="pdf-company-title">CNERGY GROUP</div>
+          <div class="pdf-company-sub">ADITYA CNERGY &amp; DATLION CNERGY PVT. LTD.</div>
         </div>
       </div>
       <div class="pdf-header-right">
@@ -98,8 +98,8 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
       <div class="pdf-footer-left">www.cnergy.co.in</div>
       <div class="pdf-footer-center">Page ${pageNum} of ${totalPages} &nbsp;|&nbsp; Ref: ${proposalSerialNo}</div>
       <div class="pdf-footer-right">
-        <div style="font-weight: 700; color: #1e293b;">DATLION CNERGY PRIVATE LIMITED</div>
-        <div style="font-size: 7pt; color: #64748b;">GSTIN: 27AALCD8550A1ZP | Pune</div>
+        <div style="font-weight: 700; color: #1e293b;">CNERGY GROUP</div>
+        <div style="font-size: 6.5pt; color: #64748b;">Aditya Cnergy &amp; Datlion Cnergy Pvt. Ltd. | Pune</div>
       </div>
     </div>
   `;
@@ -108,6 +108,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
   const showCadDiagram = hideFlags.showCadDiagram !== undefined 
     ? Boolean(hideFlags.showCadDiagram) 
     : (typeof document !== "undefined" ? document.getElementById("showCadDiagram")?.checked !== false : true);
+  const hideBankDetails = Boolean(hideFlags.hideBankDetails);
 
   const FLATS_PER_LEDGER_PAGE = 32;
   const ledgerPagesCount = Math.max(1, Math.ceil(flatLedger.length / FLATS_PER_LEDGER_PAGE));
@@ -132,14 +133,18 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
 
         <div class="pdf-grid-2" style="margin-bottom: 3mm;">
           <div class="pdf-card pdf-card-from" style="padding: 2.5mm 3.5mm;">
-            <div class="pdf-card-badge blue">Issued By (Solar EPC)</div>
-            <div class="pdf-card-name">DATLION CNERGY PRIVATE LIMITED</div>
+            <div class="pdf-card-badge blue">Issued By (Cnergy Group)</div>
+            <div class="pdf-card-name">CNERGY GROUP</div>
+            <div style="font-size: 6.4pt; color: #1e3a8a; background: #eff6ff; border-left: 2px solid #2563eb; padding: 1mm 2mm; margin: 1mm 0 1.3mm; line-height: 1.35;">
+              <div><strong>Aditya Cnergy</strong> (Partnership Firm): Execution, payments, banking &amp; loans.</div>
+              <div><strong>Datlion Cnergy Pvt. Ltd.:</strong> Subsidies, MNRE, DISCOM docs &amp; legal agreements.</div>
+            </div>
             <p class="pdf-card-address">
               Ground, Shed No. 1, Shashitara Pratishthan BJP Office,<br>
               Late Narayanrao Kondiba Jagtap Path, Hingne Khurd, Pune - 411051
             </p>
             <div class="pdf-card-contact">
-              <div><strong>GSTIN:</strong> 27AALCD8550A1ZP</div>
+              <div><strong>GSTIN:</strong> 27AALCD8550A1ZP (Datlion Cnergy Pvt. Ltd.)</div>
               <div><strong>Email:</strong> datlioncnergy@gmail.com</div>
               <div><strong>Phone:</strong> +91 8956340980 | www.cnergy.co.in</div>
             </div>
@@ -222,21 +227,23 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
         ${(() => {
           const bldgSched = calculatePaymentSchedule(summary.totalBuildingGrossCost);
           return `
-        <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 3mm; margin-bottom: 3mm;">
+        <div style="display: grid; grid-template-columns: ${hideBankDetails ? "1fr" : "1.4fr 1fr"}; gap: 3mm; margin-bottom: 3mm;">
           <div style="background: #fffbeb; border: 1px solid #fde68a; border-left: 3px solid #f59e0b; border-radius: 1.5mm; padding: 2mm 3mm;">
             <div style="font-size: 7.4pt; font-weight: 800; color: #92400e; margin-bottom: 1.2mm; text-transform: uppercase;">Payment Schedule (Total Project Value)</div>
             <table style="width: 100%; border-collapse: collapse; font-size: 7pt; color: #0f172a;">
               ${bldgSched.map(p => `<tr><td style="padding: 0.4mm 0;"><strong>${p.phase}:</strong> ${p.pct}% ${p.description}</td><td style="padding: 0.4mm 0; text-align: right; font-weight: 700;">${formatCurrency(p.amount)}</td></tr>`).join("")}
             </table>
           </div>
+          ${!hideBankDetails ? `
           <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 3px solid #2563eb; border-radius: 1.5mm; padding: 2mm 3mm;">
             <div style="font-size: 7.4pt; font-weight: 800; color: #1e40af; margin-bottom: 1.2mm; text-transform: uppercase;">Banking Details for Payment</div>
             <div style="font-size: 7.2pt; color: #0f172a; line-height: 1.45;">
+              <div><span style="color: #475569;">A/c Name:</span> <strong>${PAYMENT_BANK_DETAILS.accountHolder}</strong></div>
               <div><span style="color: #475569;">Bank:</span> <strong>${PAYMENT_BANK_DETAILS.bankName}</strong></div>
               <div><span style="color: #475569;">A/c:</span> <strong style="font-family: monospace;">${PAYMENT_BANK_DETAILS.accountNumber}</strong></div>
               <div><span style="color: #475569;">IFSC:</span> <strong style="font-family: monospace;">${PAYMENT_BANK_DETAILS.ifscCode}</strong></div>
             </div>
-          </div>
+          </div>` : ""}
         </div>`;
         })()}
 
@@ -501,8 +508,8 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
         <div style="font-size: 8.5pt; font-weight: 700; color: #000000; margin-bottom: 1mm;">
           Terms and Conditions for Manufacturer's Warranty, System Design, Installation &amp; Commercials
         </div>
-        <div style="font-size: 7.2pt; color: #64748b; margin-bottom: 2mm;">
-          The following terms and conditions govern this society solar EPC proposal and form the collaborative agreement between Datlion Cnergy Pvt. Ltd. and the Client / Housing Society.
+        <div style="font-size: 7.2pt; color: #475569; margin-bottom: 2mm;">
+          ${GROUP_ENTITIES.summaryLine}
         </div>
 
         <!-- Section A -->
@@ -521,7 +528,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35;">
           <div><strong>1. Roof Structural Soundness &amp; Load Capacity:</strong> Mounting structures are engineered for wind speeds up to 150 km/h. The client confirms the roof slab or support structure possesses adequate structural load-bearing capacity for the solar installation.</div>
-          <div style="margin-top: 1mm;"><strong>2. Fastener Sealing &amp; Roof Water Ingress:</strong> Datlion Cnergy employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.</div>
+          <div style="margin-top: 1mm;"><strong>2. Fastener Sealing &amp; Roof Water Ingress:</strong> Aditya Cnergy (Cnergy Group) employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.</div>
           <div style="margin-top: 1mm;"><strong>3. Rooftop Access &amp; Routine Module Washing:</strong> The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains manufacturer's warranties.</div>
           <div style="margin-top: 1mm;"><strong>4. Indicative Blueprint &amp; Site Adaptations:</strong> The CAD layout is an indicative engineering blueprint. Minor string routing or walkway adjustments may be made during physical installation to best accommodate site conduits without reducing contracted DC capacity.</div>
         </div>
@@ -544,7 +551,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           C. Commercial, Pricing &amp; Milestone Payment Terms
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
-          <div><strong>1. Quotation Validity &amp; Milestone Progress:</strong> Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. Bank Details: ${PAYMENT_BANK_DETAILS.bankName}, A/c ${PAYMENT_BANK_DETAILS.accountNumber}, IFSC ${PAYMENT_BANK_DETAILS.ifscCode}.</div>
+          <div><strong>1. Quotation Validity &amp; Milestone Progress:</strong> Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. All payments are handled by Aditya Cnergy (Cnergy Group).${hideBankDetails ? "" : ` Bank Details: ${PAYMENT_BANK_DETAILS.accountHolder}, ${PAYMENT_BANK_DETAILS.bankName}, A/c ${PAYMENT_BANK_DETAILS.accountNumber}, IFSC ${PAYMENT_BANK_DETAILS.ifscCode}.`}</div>
           <div style="margin-top: 1mm;">${summary.costBreakup?.includeCabling ? `<strong>2. Cabling, Wiring &amp; Civil Works:</strong> Specified AC (${summary.costBreakup.acCableLengthM || 0}m, 2 Core 4 sq mm) and DC (${summary.costBreakup.dcCableLengthM || 0}m, 4 sq mm Red &amp; Black) solar cabling is included in this proposal. Any additional cabling length beyond the included allowance will be billed at actual measured site length.` : `<strong>2. Cabling, Wiring &amp; Civil Works at Actuals:</strong> Standard bill of materials (BOM) allowances are included. Cabling and wiring charges will be at actual measured length of DC and AC cabling required on site, ensuring client pays transparently for exact site requirements.`}</div>
           <div style="margin-top: 1mm;"><strong>3. Statutory Taxes &amp; On-Site Material Custody:</strong> Pricing reflects prevailing GST rates (effective composite 8.9%). Delivered materials stored safely at site transition to client custody, with ownership title transferring upon final milestone settlement.</div>
         </div>
@@ -554,7 +561,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           D. MSEDCL Net Metering, Grid Interconnection &amp; PM Surya Ghar Subsidy Terms (MNRE 07.06.2024)
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
-          <div><strong>1. Central Financial Assistance (CFA) Eligibility &amp; DBT:</strong> Central subsidy under PM Surya Ghar: Muft Bijli Yojana applies strictly to Capex mode (consumer self-funded or bank loan financed) and is credited directly to the client's bank account via DBT. RESCO/utility aggregation models and off-grid setups are strictly excluded (₹0 CFA). Sizing strictly follows pro-rata slabs (0 to 2 kWp: ₹30,000/kWp / >2 to 3 kWp: ₹18,000/kWp / >3 kWp: ₹0 additional; max CFA cap of ₹78,000 per consumer). Maharashtra falls under General/Standard Category States (eligible DISCOMs: MSEDCL, BEST, Adani Electricity, Tata Power). Datlion Cnergy assists with National Portal documentation; EPC payments remain independent of DBT disbursement.</div>
+          <div><strong>1. Central Financial Assistance (CFA) Eligibility &amp; DBT:</strong> Central subsidy under PM Surya Ghar: Muft Bijli Yojana applies strictly to Capex mode (consumer self-funded or bank loan financed) and is credited directly to the client's bank account via DBT. RESCO/utility aggregation models and off-grid setups are strictly excluded (₹0 CFA). Sizing strictly follows pro-rata slabs (0 to 2 kWp: ₹30,000/kWp / >2 to 3 kWp: ₹18,000/kWp / >3 kWp: ₹0 additional; max CFA cap of ₹78,000 per consumer). Maharashtra falls under General/Standard Category States (eligible DISCOMs: MSEDCL, BEST, Adani Electricity, Tata Power). Datlion Cnergy Pvt. Ltd. (Cnergy Group) handles subsidies, MNRE registrations, DISCOM documentation &amp; legal agreements; payments to Aditya Cnergy remain independent of DBT disbursement.</div>
           <div style="margin-top: 1mm;"><strong>2. Mandatory Equipment &amp; Mounting Compliance:</strong> CFA requires 100% Domestic Content Requirement (DCR) ALMM-listed solar cells/modules and BIS-compliant inverters. Systems must be mounted on rooftops, terraces, balconies, BIPV, or elevated structures with ≥ 8 ft ground clearance. Ground-mounted systems are strictly ineligible for CFA.</div>
           <div style="margin-top: 1mm;"><strong>3. Grid Feasibility &amp; Housing Society Sizing:</strong> Systems ≤ 10 kW enjoy deemed grid feasibility approval per MNRE guidelines. For Group Housing Societies / multi-meter buildings (Category B/C), total CFA capacity is capped at min(3 kWp × Total Houses, 500 kWp), and common utility power is prohibited from supplying individual residential flats.</div>
         </div>
@@ -565,7 +572,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
           <div><strong>1. Illustrative EMI Projections &amp; Underwriting:</strong> All bank EMI figures, interest rates (e.g. 9.5% p.a.), and payback timelines are illustrative estimates. Final loan sanction, interest rates, and loan tenure are determined by the partner lending bank (SBI, Canara Bank, Union Bank, etc.) under PM Surya Ghar nationalized schemes.</div>
-          <div style="margin-top: 1mm;"><strong>2. EPC Facilitation Role &amp; Independent Milestones:</strong> Datlion Cnergy acts as a technology and documentation facilitator to help clients secure competitive green solar loans. Project milestone payments proceed in coordination with bank disbursement schedules.</div>
+          <div style="margin-top: 1mm;"><strong>2. EPC Facilitation Role &amp; Independent Milestones:</strong> Aditya Cnergy (Cnergy Group) handles order banking and loan coordination, while Datlion Cnergy Pvt. Ltd. handles required registrations and legal documentation. Project milestone payments proceed in coordination with bank disbursement schedules.</div>
         </div>
 
         <!-- Section F -->
@@ -573,8 +580,8 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           F. Terms and Conditions for Manufacturer's Warranty &amp; OEM Pass-Through
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
-          <div><strong>1. Original Equipment Manufacturer (OEM) Pass-Through:</strong> Solar panels (12-year manufacturer's product / 30-year manufacturer's performance warranty), inverters (10-year manufacturer's warranty), and switchgear/components carry direct manufacturer's warranties. Datlion Cnergy acts solely as your local single-point facilitator for manufacturer's warranty claims and RMA processing.</div>
-          <div style="margin-top: 1mm;"><strong>2. Operation, Maintenance &amp; Pass-Through Warranty:</strong> All product warranties for components not made by Datlion Cnergy are original equipment manufacturer (OEM) pass-through manufacturer's warranties. Standard manufacturer's warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel.</div>
+          <div><strong>1. Original Equipment Manufacturer (OEM) Pass-Through:</strong> Solar panels (12-year manufacturer's product / 30-year manufacturer's performance warranty), inverters (10-year manufacturer's warranty), and switchgear/components carry direct manufacturer's warranties. Cnergy Group acts solely as your single-point facilitator for manufacturer's warranty claims and RMA processing.</div>
+          <div style="margin-top: 1mm;"><strong>2. Operation, Maintenance &amp; Pass-Through Warranty:</strong> All product warranties for components not made by Cnergy Group are original equipment manufacturer (OEM) pass-through manufacturer's warranties. Standard manufacturer's warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel.</div>
           <div style="margin-top: 1mm;"><strong>3. Natural Calamity &amp; Force Majeure Protections:</strong> Manufacturer's warranties cover equipment manufacturing and performance defects. Damages caused by Natural Calamity events (cyclones exceeding design rating, hailstorms, flooding, earthquakes) or Force Majeure disruptions (civil unrest, grid-level anomalies) are covered under comprehensive plant insurance rather than manufacturer's equipment warranties.</div>
           <div style="margin-top: 1mm;"><strong>4. Change in Government Policies &amp; Regulatory Framework:</strong> Savings and payback models are based on current MERC net metering regulations and MSEDCL tariffs. Any future Change in Government Policies, tariff revisions, or DISCOM grid-banking rules are external regulatory updates.</div>
         </div>
@@ -584,7 +591,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           G. Proposal-Wide General EPC Terms &amp; Conditions
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35;">
-          <div><strong>1. Limitation of EPC Liability (Capped at 5%):</strong> To the extent permitted by law, the total cumulative aggregate liability of Datlion Cnergy Pvt. Ltd. for any claim or dispute arising under this proposal shall be subject to a Limitation of EPC Liability (Capped at 5%) of the total contract value actually received, excluding indirect or consequential downtime losses.</div>
+          <div><strong>1. Limitation of EPC Liability (Capped at 5%):</strong> To the extent permitted by law, the total cumulative aggregate liability of Cnergy Group (Aditya Cnergy &amp; Datlion Cnergy Pvt. Ltd.) for any claim or dispute arising under this proposal shall be subject to a Limitation of EPC Liability (Capped at 5%) of the total contract value actually received, excluding indirect or consequential downtime losses.</div>
           <div style="margin-top: 1mm;"><strong>2. Mutual Good Faith &amp; Exclusive Jurisdiction:</strong> Both parties agree to resolve any operational questions through mutual consultation and good-faith cooperation. Unresolved legal disputes shall be subject to the exclusive jurisdiction of the competent courts in Pune, Maharashtra, India.</div>
         </div>
 
@@ -849,6 +856,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
   const hideAreaFit = Boolean(hideFlags.hideAreaFit);
   const hideSubsidy = Boolean(hideFlags.hideSubsidy);
   const hideCost = Boolean(hideFlags.hideCost);
+  const hideBankDetails = Boolean(hideFlags.hideBankDetails);
   const solarInstalled = Boolean(hideFlags.solarInstalled);
   const effectiveIsLoan = isLoan && !hideCost;
 
@@ -941,8 +949,8 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
       <div style="display: flex; align-items: center; gap: 8px;">
         <img src="https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png" onerror="this.onerror=null; this.src='logo.png';" alt="DC Energy" style="height: 32px; width: auto; object-fit: contain;">
         <div>
-          <div class="pdf-company-title">DATLION CNERGY</div>
-          <div class="pdf-company-sub">SOLAR EPC &amp; CLEAN ENERGY SOLUTIONS</div>
+          <div class="pdf-company-title">CNERGY GROUP</div>
+          <div class="pdf-company-sub">ADITYA CNERGY &amp; DATLION CNERGY PVT. LTD.</div>
         </div>
       </div>
       <div class="pdf-header-right">
@@ -958,8 +966,8 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
       <div class="pdf-footer-left">www.cnergy.co.in</div>
       <div class="pdf-footer-center">Page ${pageNum} of ${total} &nbsp;|&nbsp; Ref: ${proposalSerialNo}</div>
       <div class="pdf-footer-right">
-        <div style="font-weight: 700; color: #1e293b;">DATLION CNERGY PRIVATE LIMITED</div>
-        <div style="font-size: 7pt; color: #64748b;">GSTIN: 27AALCD8550A1ZP | Pune</div>
+        <div style="font-weight: 700; color: #1e293b;">CNERGY GROUP</div>
+        <div style="font-size: 6.5pt; color: #64748b;">Aditya Cnergy &amp; Datlion Cnergy Pvt. Ltd. | Pune</div>
       </div>
     </div>
   `;
@@ -981,14 +989,18 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         </div>
 
         <div class="pdf-grid-2" style="margin-bottom: 3.5mm;">
-          <div class="pdf-card pdf-card-from" style="padding: 3mm 4mm;">
-            <div class="pdf-card-badge green" style="color: #63923e; font-size: 7.5pt; font-weight: 700;">PROPOSAL FROM (SOLAR EPC):</div>
-            <div class="pdf-card-name" style="font-size: 9pt; font-weight: 700; color: #000000; margin-bottom: 1.2mm;">DATLION CNERGY PRIVATE LIMITED</div>
-            <p class="pdf-card-address" style="font-size: 7.2pt; color: #475569; line-height: 1.35; margin-bottom: 1.5mm;">
+          <div class="pdf-card pdf-card-from" style="padding: 2.5mm 3.5mm;">
+            <div class="pdf-card-badge green" style="color: #63923e; font-size: 7.2pt; font-weight: 700;">PROPOSAL FROM (CNERGY GROUP):</div>
+            <div class="pdf-card-name" style="font-size: 9pt; font-weight: 700; color: #000000; margin-bottom: 1mm;">CNERGY GROUP</div>
+            <div style="font-size: 6.3pt; color: #1e3a8a; background: #eff6ff; border-left: 2px solid #2563eb; padding: 0.9mm 1.8mm; margin-bottom: 1.2mm; line-height: 1.32;">
+              <div><strong>Aditya Cnergy</strong> (Partnership Firm): Execution, payments, banking &amp; loans.</div>
+              <div><strong>Datlion Cnergy Pvt. Ltd.:</strong> Subsidies, MNRE, DISCOM docs &amp; legal agreements.</div>
+            </div>
+            <p class="pdf-card-address" style="font-size: 6.8pt; color: #475569; line-height: 1.32; margin-bottom: 1.2mm;">
               Ground, Shed No. 1, Shashitara Pratishthan BJP Office, Late Narayanrao Kondiba Jagtap Path, Hingne Khurd, Pune, 411051
             </p>
-            <div class="pdf-card-contact" style="font-size: 7.2pt; line-height: 1.35;">
-              <div style="font-weight: 700; color: #000000;">GSTIN: 27AALCD8550A1ZP</div>
+            <div class="pdf-card-contact" style="font-size: 6.8pt; line-height: 1.32;">
+              <div style="font-weight: 700; color: #000000;">GSTIN: 27AALCD8550A1ZP (Datlion Cnergy Pvt. Ltd.)</div>
               <div style="color: #64748b;">Email: datlioncnergy@gmail.com</div>
               <div style="color: #64748b;">Phone: +91 8956340980 | www.cnergy.co.in</div>
             </div>
@@ -1154,7 +1166,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           <table class="pdf-plain-table" style="width: 100%; margin-bottom: 0; font-size: 7.4pt; border-collapse: collapse;">
             <tbody>
               <tr>
-                <td style="padding: 0.9mm 0;"><strong>Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.)${(() => {
+                <td style="padding: 0.9mm 0;"><strong>Total System Cost (Inc. GST) (as payable to Aditya Cnergy)${(() => {
                   const sel = Array.isArray(option.panelTierOptions)
                     ? option.panelTierOptions.find((t) => (t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)))
                     : null;
@@ -1189,13 +1201,14 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           </div>`;
           })()}
         </div>
+        ${!hideBankDetails ? `
         <!-- Banking Details Bar -->
-        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 3px solid #2563eb; border-radius: 1.2mm; padding: 1.4mm 2.8mm; margin-bottom: 1.8mm; font-size: 7.2pt; color: #1e40af; font-weight: 700;">
-          Banking Details for Payment &nbsp;|&nbsp; Bank: <span style="color: #0f172a;">${PAYMENT_BANK_DETAILS.bankName}</span> &nbsp;|&nbsp; A/c: <span style="color: #0f172a; font-family: monospace;">${PAYMENT_BANK_DETAILS.accountNumber}</span> &nbsp;|&nbsp; IFSC: <span style="color: #0f172a; font-family: monospace;">${PAYMENT_BANK_DETAILS.ifscCode}</span>
-        </div>
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 3px solid #2563eb; border-radius: 1.2mm; padding: 1.4mm 2.8mm; margin-bottom: 1.8mm; font-size: 6.9pt; color: #1e40af; font-weight: 700;">
+          Banking Details &nbsp;|&nbsp; A/c Name: <span style="color: #0f172a;">${PAYMENT_BANK_DETAILS.accountHolder}</span> &nbsp;|&nbsp; Bank: <span style="color: #0f172a;">${PAYMENT_BANK_DETAILS.bankName}</span> &nbsp;|&nbsp; A/c: <span style="color: #0f172a; font-family: monospace;">${PAYMENT_BANK_DETAILS.accountNumber}</span> &nbsp;|&nbsp; IFSC: <span style="color: #0f172a; font-family: monospace;">${PAYMENT_BANK_DETAILS.ifscCode}</span>
+        </div>` : ""}
         <div style="font-size: 6.8pt; font-style: italic; color: #64748b; line-height: 1.35; margin-bottom: 2.5mm;">
           <div>* GST: 70% goods @ 5% + 30% services @ 18% = 8.9% effective rate.</div>
-          <div>* Quotation validity: 15 days. Full contract value is payable to Datlion Cnergy Pvt. Ltd. regardless of central subsidy disbursement.</div>
+          <div>* Quotation validity: 15 days. Full contract value is payable to Aditya Cnergy (Cnergy Group) regardless of central subsidy disbursement.</div>
         </div>
         ${Array.isArray(option.panelTierOptions) && option.panelTierOptions.length > 0 ? `
         <div style="margin-bottom: 2.5mm;">
@@ -1396,7 +1409,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
             <div>- <strong>No Prepayment Penalty:</strong> Option to prepay or foreclose at any time to eliminate interest and accelerate free power.</div>
           </div>
           <div style="font-size: 7.5pt; font-style: italic; color: #64748b; line-height: 1.4;">
-            * Note: Loan approval, interest rates, and final terms are governed exclusively by the lending bank. Financing delays or rejections do not alter payment milestone obligations to Datlion Cnergy Pvt. Ltd.
+            * Note: Loan approval, interest rates, and final terms are governed exclusively by the lending bank. Financing delays or rejections do not alter payment milestone obligations to Aditya Cnergy (Cnergy Group).
           </div>
         </div>
         ${createPageFooter(loanPage2Num, totalPages)}
@@ -1446,8 +1459,8 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         <div style="font-size: 8.5pt; font-weight: 700; color: #000000; margin-bottom: 1mm;">
           Terms and Conditions for Manufacturer's Warranty, System Design, Installation &amp; Commercials
         </div>
-        <div style="font-size: 7.2pt; color: #64748b; margin-bottom: 2mm;">
-          The following terms and conditions govern this EPC proposal and form the collaborative agreement between Datlion Cnergy Pvt. Ltd. and the Client.
+        <div style="font-size: 7.2pt; color: #475569; margin-bottom: 2mm;">
+          ${GROUP_ENTITIES.summaryLine}
         </div>
 
         <!-- Section A -->
@@ -1466,7 +1479,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35;">
           <div><strong>1. Roof Structural Soundness &amp; Load Capacity:</strong> Mounting structures are engineered for wind speeds up to 150 km/h. The client confirms the roof slab or support structure possesses adequate structural load-bearing capacity for the solar installation.</div>
-          <div style="margin-top: 1mm;"><strong>2. Fastener Sealing &amp; Roof Water Ingress:</strong> Datlion Cnergy employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.</div>
+          <div style="margin-top: 1mm;"><strong>2. Fastener Sealing &amp; Roof Water Ingress:</strong> Aditya Cnergy (Cnergy Group) employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.</div>
           <div style="margin-top: 1mm;"><strong>3. Rooftop Access &amp; Routine Module Washing:</strong> The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains manufacturer's warranties.</div>
           <div style="margin-top: 1mm;"><strong>4. Indicative Blueprint &amp; Site Adaptations:</strong> The CAD layout is an indicative engineering blueprint. Minor string routing or walkway adjustments may be made during physical installation to best accommodate site conduits without reducing contracted DC capacity.</div>
         </div>
@@ -1489,7 +1502,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           C. Commercial, Pricing &amp; Milestone Payment Terms
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
-          <div><strong>1. Quotation Validity &amp; Milestone Progress:</strong> Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. Bank Details: ${PAYMENT_BANK_DETAILS.bankName}, A/c ${PAYMENT_BANK_DETAILS.accountNumber}, IFSC ${PAYMENT_BANK_DETAILS.ifscCode}.</div>
+          <div><strong>1. Quotation Validity &amp; Milestone Progress:</strong> Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. All payments are handled by Aditya Cnergy (Cnergy Group).${hideBankDetails ? "" : ` Bank Details: ${PAYMENT_BANK_DETAILS.accountHolder}, ${PAYMENT_BANK_DETAILS.bankName}, A/c ${PAYMENT_BANK_DETAILS.accountNumber}, IFSC ${PAYMENT_BANK_DETAILS.ifscCode}.`}</div>
           <div style="margin-top: 1mm;">${(option.costBreakup?.includeCabling || input?.includeCabling) ? `<strong>2. Cabling, Wiring &amp; Civil Works:</strong> Specified AC (${option.costBreakup?.acCableLengthM ?? (Number(input?.acCableLengthM) || 0)}m, 2 Core 4 sq mm) and DC (${option.costBreakup?.dcCableLengthM ?? (Number(input?.dcCableLengthM) || 0)}m, 4 sq mm Red &amp; Black) solar cabling is included in this proposal. Any additional cabling length beyond the included allowance will be billed at actual measured site length.` : `<strong>2. Cabling, Wiring &amp; Civil Works at Actuals:</strong> Standard bill of materials (BOM) allowances are included. Cabling and wiring charges will be at actual measured length of DC and AC cabling required on site, ensuring client pays transparently for exact site requirements.`}</div>
           <div style="margin-top: 1mm;"><strong>3. Statutory Taxes &amp; On-Site Material Custody:</strong> Pricing reflects prevailing GST rates (effective composite 8.9%). Delivered materials stored safely at site transition to client custody, with ownership title transferring upon final milestone settlement.</div>
         </div>
@@ -1499,7 +1512,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           D. MSEDCL Net Metering, Grid Interconnection &amp; PM Surya Ghar Subsidy Terms (MNRE 07.06.2024)
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
-          <div><strong>1. Central Financial Assistance (CFA) Eligibility &amp; DBT:</strong> Central subsidy under PM Surya Ghar: Muft Bijli Yojana applies strictly to Capex mode (consumer self-funded or bank loan financed) and is credited directly to the client's bank account via DBT. RESCO/utility aggregation models and off-grid setups are strictly excluded (₹0 CFA). Sizing strictly follows pro-rata slabs (0 to 2 kWp: ₹30,000/kWp / >2 to 3 kWp: ₹18,000/kWp / >3 kWp: ₹0 additional; max CFA cap of ₹78,000 per consumer). Maharashtra falls under General/Standard Category States (eligible DISCOMs: MSEDCL, BEST, Adani Electricity, Tata Power). Datlion Cnergy assists with National Portal documentation; EPC payments remain independent of DBT disbursement.</div>
+          <div><strong>1. Central Financial Assistance (CFA) Eligibility &amp; DBT:</strong> Central subsidy under PM Surya Ghar: Muft Bijli Yojana applies strictly to Capex mode (consumer self-funded or bank loan financed) and is credited directly to the client's bank account via DBT. RESCO/utility aggregation models and off-grid setups are strictly excluded (₹0 CFA). Sizing strictly follows pro-rata slabs (0 to 2 kWp: ₹30,000/kWp / >2 to 3 kWp: ₹18,000/kWp / >3 kWp: ₹0 additional; max CFA cap of ₹78,000 per consumer). Maharashtra falls under General/Standard Category States (eligible DISCOMs: MSEDCL, BEST, Adani Electricity, Tata Power). Datlion Cnergy Pvt. Ltd. (Cnergy Group) handles subsidies, MNRE registrations, DISCOM documentation &amp; legal agreements; payments to Aditya Cnergy remain independent of DBT disbursement.</div>
           <div style="margin-top: 1mm;"><strong>2. Mandatory Equipment &amp; Mounting Compliance:</strong> CFA requires 100% Domestic Content Requirement (DCR) ALMM-listed solar cells/modules and BIS-compliant inverters. Systems must be mounted on rooftops, terraces, balconies, BIPV, or elevated structures with ≥ 8 ft ground clearance. Ground-mounted systems are strictly ineligible for CFA.</div>
           <div style="margin-top: 1mm;"><strong>3. Grid Feasibility &amp; Housing Society Sizing:</strong> Systems ≤ 10 kW enjoy deemed grid feasibility approval per MNRE guidelines. For Group Housing Societies / multi-meter buildings (Category B/C), total CFA capacity is capped at min(3 kWp × Total Houses, 500 kWp), and common utility power is prohibited from supplying individual residential flats.</div>
         </div>
@@ -1510,7 +1523,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
           <div><strong>1. Illustrative EMI Projections &amp; Underwriting:</strong> All bank EMI figures, interest rates (e.g. 9.5% p.a.), and payback timelines are illustrative estimates. Final loan sanction, interest rates, and loan tenure are determined by the partner lending bank (SBI, Canara Bank, Union Bank, etc.) under PM Surya Ghar nationalized schemes.</div>
-          <div style="margin-top: 1mm;"><strong>2. EPC Facilitation Role &amp; Independent Milestones:</strong> Datlion Cnergy acts as a technology and documentation facilitator to help clients secure competitive green solar loans. Project milestone payments proceed in coordination with bank disbursement schedules.</div>
+          <div style="margin-top: 1mm;"><strong>2. EPC Facilitation Role &amp; Independent Milestones:</strong> Aditya Cnergy (Cnergy Group) handles order banking and loan coordination, while Datlion Cnergy Pvt. Ltd. handles required registrations and legal documentation. Project milestone payments proceed in coordination with bank disbursement schedules.</div>
         </div>
 
         <!-- Section F -->
@@ -1518,8 +1531,8 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           F. Terms and Conditions for Manufacturer's Warranty &amp; OEM Pass-Through
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
-          <div><strong>1. Original Equipment Manufacturer (OEM) Pass-Through:</strong> Solar panels (12-year manufacturer's product / 30-year manufacturer's performance warranty), inverters (10-year manufacturer's warranty), and switchgear/components carry direct manufacturer's warranties. Datlion Cnergy acts solely as your local single-point facilitator for manufacturer's warranty claims and RMA processing.</div>
-          <div style="margin-top: 1mm;"><strong>2. Operation, Maintenance &amp; Pass-Through Warranty:</strong> All product warranties for components not made by Datlion Cnergy are original equipment manufacturer (OEM) pass-through manufacturer's warranties. Standard manufacturer's warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel.</div>
+          <div><strong>1. Original Equipment Manufacturer (OEM) Pass-Through:</strong> Solar panels (12-year manufacturer's product / 30-year manufacturer's performance warranty), inverters (10-year manufacturer's warranty), and switchgear/components carry direct manufacturer's warranties. Cnergy Group acts solely as your single-point facilitator for manufacturer's warranty claims and RMA processing.</div>
+          <div style="margin-top: 1mm;"><strong>2. Operation, Maintenance &amp; Pass-Through Warranty:</strong> All product warranties for components not made by Cnergy Group are original equipment manufacturer (OEM) pass-through manufacturer's warranties. Standard manufacturer's warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel.</div>
           <div style="margin-top: 1mm;"><strong>3. Natural Calamity &amp; Force Majeure Protections:</strong> Manufacturer's warranties cover equipment manufacturing and performance defects. Damages caused by Natural Calamity events (cyclones exceeding design rating, hailstorms, flooding, earthquakes) or Force Majeure disruptions (civil unrest, grid-level anomalies) are covered under comprehensive plant insurance rather than manufacturer's equipment warranties.</div>
           <div style="margin-top: 1mm;"><strong>4. Change in Government Policies &amp; Regulatory Framework:</strong> Savings and payback models are based on current MERC net metering regulations and MSEDCL tariffs. Any future Change in Government Policies, tariff revisions, or DISCOM grid-banking rules are external regulatory updates.</div>
         </div>
@@ -1529,7 +1542,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           G. Proposal-Wide General EPC Terms &amp; Conditions
         </div>
         <div style="font-size: 6.8pt; color: #334155; line-height: 1.35;">
-          <div><strong>1. Limitation of EPC Liability (Capped at 5%):</strong> To the extent permitted by law, the total cumulative aggregate liability of Datlion Cnergy Pvt. Ltd. for any claim or dispute arising under this proposal shall be subject to a Limitation of EPC Liability (Capped at 5%) of the total contract value actually received, excluding indirect or consequential downtime losses.</div>
+          <div><strong>1. Limitation of EPC Liability (Capped at 5%):</strong> To the extent permitted by law, the total cumulative aggregate liability of Cnergy Group (Aditya Cnergy &amp; Datlion Cnergy Pvt. Ltd.) for any claim or dispute arising under this proposal shall be subject to a Limitation of EPC Liability (Capped at 5%) of the total contract value actually received, excluding indirect or consequential downtime losses.</div>
           <div style="margin-top: 1mm;"><strong>2. Mutual Good Faith &amp; Exclusive Jurisdiction:</strong> Both parties agree to resolve any operational questions through mutual consultation and good-faith cooperation. Unresolved legal disputes shall be subject to the exclusive jurisdiction of the competent courts in Pune, Maharashtra, India.</div>
         </div>
 
@@ -1593,6 +1606,7 @@ export function buildSamplePdfPages(estimates, selectedOption, hideFlags = {}) {
     if (resolvedFlags.hideSubsidy === undefined) resolvedFlags.hideSubsidy = Boolean(document.getElementById("hideSubsidy")?.checked);
     if (resolvedFlags.hideCost === undefined) resolvedFlags.hideCost = Boolean(document.getElementById("hideCost")?.checked);
     if (resolvedFlags.hideFinancing === undefined) resolvedFlags.hideFinancing = Boolean(document.getElementById("hideFinancing")?.checked);
+    if (resolvedFlags.hideBankDetails === undefined) resolvedFlags.hideBankDetails = Boolean(document.getElementById("hideBankDetails")?.checked);
     if (resolvedFlags.solarInstalled === undefined) resolvedFlags.solarInstalled = Boolean(document.getElementById("solarInstalled")?.checked);
   }
 
@@ -1865,6 +1879,7 @@ export function initPdfSampleView() {
           hideSubsidy: Boolean(document.getElementById("hideSubsidy")?.checked),
           hideCost,
           hideFinancing: paymentMode !== "loan" || hideCost || Boolean(document.getElementById("hideFinancing")?.checked),
+          hideBankDetails: Boolean(document.getElementById("hideBankDetails")?.checked),
           solarInstalled: Boolean(document.getElementById("solarAlreadyInstalled")?.checked),
           customerAddress: (document.getElementById("customerAddress")?.value || "").trim(),
           proposalSerialNo: document.getElementById("proposalSerialNo")?.value || "DC/2026-27/PROP-1140",

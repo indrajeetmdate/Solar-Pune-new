@@ -127,6 +127,7 @@ const ids = [
   "internalLoanTenureMonths",
   "loanDownPaymentPct",
   "hideFinancing",
+  "hideBankDetails",
   "panelType",
   "panelMake",
   "panelRate",
@@ -2038,11 +2039,14 @@ function render() {
   const finNet = $("financialNetCost");
   if (finNet) finNet.textContent = money(isBuildingMode && bSummary ? bSummary.totalNetCost : option.netCost);
 
-  // Update Payment Schedule amounts (30% / 60% / 10%) based on Total System Cost
+  // Update Payment Schedule amounts (30% / 60% / 10%) based on Total System Cost & bank details visibility
   const paySchedule = calculatePaymentSchedule(activeTotalCost);
   if ($("paymentPhase1Amt")) $("paymentPhase1Amt").textContent = money(paySchedule[0].amount);
   if ($("paymentPhase2Amt")) $("paymentPhase2Amt").textContent = money(paySchedule[1].amount);
   if ($("paymentPhase3Amt")) $("paymentPhase3Amt").textContent = money(paySchedule[2].amount);
+  const hideBank = Boolean($("hideBankDetails")?.checked);
+  if ($("bankingDetailsCard")) $("bankingDetailsCard").style.display = hideBank ? "none" : "";
+  if ($("paymentScheduleAndBankCard")) $("paymentScheduleAndBankCard").style.gridTemplateColumns = hideBank ? "1fr" : "1.45fr 1fr";
 
   // Check cost per watt limit (> 60 Rs/W)
   const dcWp = option.dcCapacityKw * 1000;
@@ -6788,6 +6792,7 @@ function createNewProposal() {
   if ($("hideSubsidy")) $("hideSubsidy").checked = false;
   if ($("hideCost")) $("hideCost").checked = false;
   if ($("hideFinancing")) $("hideFinancing").checked = false;
+  if ($("hideBankDetails")) $("hideBankDetails").checked = false;
   if ($("solarInstalled")) $("solarInstalled").checked = false;
   if ($("includeIndividualSheets")) $("includeIndividualSheets").checked = false;
   syncCadPdfBtnVisual();
@@ -6933,7 +6938,7 @@ function attachEvents() {
   });
 
   // Report Display hide toggles
-  ["hidePayback", "hideAreaFit", "hideSubsidy", "hideCost", "hideFinancing", "solarInstalled", "showCadDiagram", "includeIndividualSheets"].forEach(id => {
+  ["hidePayback", "hideAreaFit", "hideSubsidy", "hideCost", "hideFinancing", "hideBankDetails", "solarInstalled", "showCadDiagram", "includeIndividualSheets"].forEach(id => {
     $(id)?.addEventListener("change", render);
   });
 
@@ -7152,6 +7157,7 @@ function attachEvents() {
     if ($("internalPaymentMode")) $("internalPaymentMode").value = "loan";
     $("customerLoanFields")?.classList.remove("hidden");
     if ($("hideFinancing")) $("hideFinancing").checked = false;
+  if ($("hideBankDetails")) $("hideBankDetails").checked = false;
     render();
   };
   $("paneLoanEnableBtn")?.addEventListener("click", enableLoanPdf);
@@ -7871,6 +7877,7 @@ function attachEvents() {
         hideSubsidy: $("hideSubsidy")?.checked || false,
         hideCost: $("hideCost")?.checked || false,
         hideFinancing: (activePayMode !== "loan") || ($("hideFinancing")?.checked || false) || ($("hideCost")?.checked || false),
+        hideBankDetails: Boolean($("hideBankDetails")?.checked),
         solarInstalled: $("solarInstalled")?.checked || false,
         proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
         customerAddress: isBuilding ? (state.buildingConfig?.buildingAddress || "Pune, Maharashtra") : ($("customerAddress")?.value || "Pune, Maharashtra"),
@@ -7928,6 +7935,7 @@ function attachEvents() {
         hideSubsidy: $("hideSubsidy")?.checked || false,
         hideCost: $("hideCost")?.checked || false,
         hideFinancing: (activePayMode !== "loan") || ($("hideFinancing")?.checked || false) || ($("hideCost")?.checked || false),
+        hideBankDetails: Boolean($("hideBankDetails")?.checked),
         solarInstalled: $("solarInstalled")?.checked || false,
         proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
         customerAddress: isBuilding ? (state.buildingConfig?.buildingAddress || "Pune, Maharashtra") : ($("customerAddress")?.value || "Pune, Maharashtra"),
@@ -9104,6 +9112,7 @@ function buildProposalSnapshot() {
     hideSubsidy: $("hideSubsidy")?.checked || false,
     hideCost: $("hideCost")?.checked || false,
     hideFinancing: $("hideFinancing")?.checked || false,
+    hideBankDetails: $("hideBankDetails")?.checked || false,
     solarInstalled: $("solarInstalled")?.checked || false,
     proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
     customerAddress: $("customerAddress")?.value || "Pune, Maharashtra",

@@ -1474,15 +1474,17 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   document.getElementById("openSampleViewBtn").click();
   const modalBodyA = document.getElementById("pdfSampleViewPages").innerHTML;
   assert.ok(modalBodyA.includes("Category A (Selected)"), "PDF Sample View must mark Category A as (Selected)");
-  assert.ok(modalBodyA.includes("Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.) [Category A]"), "PDF Sample View Total System Cost line must reflect selected Category A");
+  assert.ok(modalBodyA.includes("Total System Cost (Inc. GST) (as payable to Aditya Cnergy) [Category A]"), "PDF Sample View Total System Cost line must reflect selected Category A");
   assert.ok(!modalBodyA.includes("Category C (Selected)"), "Category C must not be marked Selected in PDF when A is chosen");
   assert.ok(!modalBodyA.includes("25.5/Wp") && !modalBodyA.includes("23/Wp") && !modalBodyA.includes("22/Wp"), "Proposal PDF must NOT expose per-Wp rates");
   assert.ok(modalBodyA.includes("Payment Schedule") && modalBodyA.includes("30% Advance") && modalBodyA.includes("60% After Installation") && modalBodyA.includes("10% After Commissioning"), "PDF Sample View must show 3-phase Payment Schedule next to Total System Cost");
-  assert.ok(modalBodyA.includes("HDFC") && modalBodyA.includes("50200113008961") && modalBodyA.includes("HDFC0001115"), "PDF Sample View must include HDFC banking details");
+  assert.ok(modalBodyA.includes("ADITYA CNERGY") && modalBodyA.includes("HDFC") && modalBodyA.includes("50200128113112") && modalBodyA.includes("HDFC0001115"), "PDF Sample View must include Aditya Cnergy HDFC banking details");
+  assert.ok(modalBodyA.includes("CNERGY GROUP") && modalBodyA.includes("Aditya Cnergy") && modalBodyA.includes("Datlion Cnergy Pvt. Ltd."), "PDF Sample View must show Cnergy Group with both entities");
+  assert.ok(!/subsidiary|sister concern/i.test(modalBodyA), "PDF Sample View must NOT contain 'subsidiary' or 'sister concern'");
 
   // Verify Financials & Savings UI Payment Schedule & Banking Details card updates live with category
   const bankCard = document.getElementById("paymentScheduleAndBankCard");
-  assert.ok(bankCard && bankCard.textContent.includes("HDFC") && bankCard.textContent.includes("50200113008961") && bankCard.textContent.includes("HDFC0001115"), "Financials UI must display HDFC bank details");
+  assert.ok(bankCard && bankCard.textContent.includes("ADITYA CNERGY") && bankCard.textContent.includes("HDFC") && bankCard.textContent.includes("50200128113112") && bankCard.textContent.includes("HDFC0001115"), "Financials UI must display Aditya Cnergy HDFC bank details");
   const p1A = document.getElementById("paymentPhase1Amt").textContent.trim();
   const p2A = document.getElementById("paymentPhase2Amt").textContent.trim();
   const p3A = document.getElementById("paymentPhase3Amt").textContent.trim();
@@ -1602,6 +1604,50 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   if (singleTabBtn) singleTabBtn.click();
 
   console.log("✓ Building Mode Category A Sync & 3-Column Table verified successfully!");
+}
+
+// =========================================================================
+// TEST 17: Hide Bank Details Option (UI + Single & Building Sample Views)
+// =========================================================================
+{
+  console.log("\nTesting Hide Bank Details Option...");
+  const hideBankEl = document.getElementById("hideBankDetails");
+  const bankCardEl = document.getElementById("bankingDetailsCard");
+  assert.ok(hideBankEl, "#hideBankDetails checkbox must exist in Proposal Export options");
+  assert.ok(bankCardEl, "#bankingDetailsCard must exist in Financials & Savings");
+  assert.equal(hideBankEl.checked, false, "Hide Bank Details must default to unchecked");
+
+  // Enable Hide Bank Details
+  hideBankEl.checked = true;
+  hideBankEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(bankCardEl.style.display, "none", "Checking Hide Bank Details must hide #bankingDetailsCard in UI");
+
+  // Single-customer Sample View must hide bank details bar & Terms C.1 bank details while keeping Payment Schedule
+  document.getElementById("openSampleViewBtn").click();
+  const singleHiddenHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(singleHiddenHtml.includes("Payment Schedule"), "Payment Schedule must remain visible when Hide Bank Details is checked");
+  assert.ok(!singleHiddenHtml.includes("50200128113112") && !singleHiddenHtml.includes("HDFC0001115"), "Single Sample View must omit HDFC account & IFSC when Hide Bank Details is checked");
+  const modal = document.getElementById("pdfSampleViewModal");
+  if (modal) modal.style.display = "none";
+
+  // Building Sample View must also hide bank details box & Terms C.1 bank details
+  const buildingTabBtn = document.getElementById("workspaceTabBuildingBtn");
+  if (buildingTabBtn) buildingTabBtn.click();
+  window.updateBuildingStudio({ forceSyncFromLeft: true });
+  document.getElementById("openSampleViewBtn").click();
+  const bldgHiddenHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(bldgHiddenHtml.includes("Payment Schedule"), "Building Payment Schedule must remain visible when Hide Bank Details is checked");
+  assert.ok(!bldgHiddenHtml.includes("50200128113112") && !bldgHiddenHtml.includes("HDFC0001115"), "Building Sample View must omit HDFC account & IFSC when Hide Bank Details is checked");
+  if (modal) modal.style.display = "none";
+
+  // Disable Hide Bank Details and confirm restored
+  const singleTabBtn = document.getElementById("workspaceTabSingleBtn");
+  if (singleTabBtn) singleTabBtn.click();
+  hideBankEl.checked = false;
+  hideBankEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.notEqual(bankCardEl.style.display, "none", "Unchecking Hide Bank Details must show #bankingDetailsCard again");
+
+  console.log("✓ Hide Bank Details Option verified successfully!");
 }
 
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

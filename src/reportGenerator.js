@@ -1,4 +1,4 @@
-import { getPanelSpecificationText, PAYMENT_BANK_DETAILS, calculatePaymentSchedule } from "./config.js";
+import { getPanelSpecificationText, GROUP_ENTITIES, PAYMENT_BANK_DETAILS, calculatePaymentSchedule } from "./config.js";
 
 // Helper to load image and get base64 data
 const loadImage = (url, maxDim = 400) => {
@@ -243,7 +243,7 @@ export const PROPOSAL_TERMS_CATEGORIES = [
       },
       {
         title: "2. Fastener Sealing & Roof Water Ingress:",
-        desc: "Datlion Cnergy employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility."
+        desc: "Aditya Cnergy (Cnergy Group) employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility."
       },
       {
         title: "3. Rooftop Access & Routine Module Washing:",
@@ -260,7 +260,7 @@ export const PROPOSAL_TERMS_CATEGORIES = [
     terms: [
       {
         title: "1. Quotation Validity & Milestone Progress:",
-        desc: "Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. Bank Details: HDFC Bank, A/c 50200113008961, IFSC HDFC0001115."
+        desc: `Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. All payments are handled by Aditya Cnergy (Cnergy Group). Bank Details: ${PAYMENT_BANK_DETAILS.accountHolder}, ${PAYMENT_BANK_DETAILS.bankName} Bank, A/c ${PAYMENT_BANK_DETAILS.accountNumber}, IFSC ${PAYMENT_BANK_DETAILS.ifscCode}.`
       },
       {
         title: "2. Cabling, Wiring & Civil Works at Actuals:",
@@ -277,7 +277,7 @@ export const PROPOSAL_TERMS_CATEGORIES = [
     terms: [
       {
         title: "1. PM Surya Ghar Central Subsidy (Direct Benefit Transfer) & CFA Eligibility:",
-        desc: "Central subsidy under PM Surya Ghar applies strictly to Capex mode (self-funded or loan financed) and is credited directly to the consumer's bank account via National Portal DBT. RESCO and off-grid configurations are strictly excluded (Rs 0 CFA). Sizing follows pro-rata slabs (0 to 2 kWp: Rs 30,000/kWp / >2 to 3 kWp: Rs 18,000/kWp / >3 kWp: Rs 0 additional; max CFA cap of Rs 78,000 per consumer). Maharashtra falls under General/Standard Category States (eligible DISCOMs: MSEDCL, BEST, Adani Electricity, Tata Power). EPC payments remain independent of DBT processing."
+        desc: "Central subsidy under PM Surya Ghar applies strictly to Capex mode (self-funded or loan financed) and is credited directly to the consumer's bank account via National Portal DBT. RESCO and off-grid configurations are strictly excluded (Rs 0 CFA). Sizing follows pro-rata slabs (0 to 2 kWp: Rs 30,000/kWp / >2 to 3 kWp: Rs 18,000/kWp / >3 kWp: Rs 0 additional; max CFA cap of Rs 78,000 per consumer). Maharashtra falls under General/Standard Category States (eligible DISCOMs: MSEDCL, BEST, Adani Electricity, Tata Power). Datlion Cnergy Pvt. Ltd. (Cnergy Group) handles subsidies, MNRE registrations, DISCOM documentation & legal agreements; payments to Aditya Cnergy remain independent of DBT processing."
       },
       {
         title: "2. Mandatory Equipment & Mounting Compliance:",
@@ -298,7 +298,7 @@ export const PROPOSAL_TERMS_CATEGORIES = [
       },
       {
         title: "2. EPC Facilitation Role & Independent Milestones:",
-        desc: "Datlion Cnergy acts as a technology and documentation facilitator to help clients secure competitive green solar loans. Project milestone payments proceed in coordination with bank disbursement schedules."
+        desc: "Aditya Cnergy (Cnergy Group) handles order banking and loan coordination, while Datlion Cnergy Pvt. Ltd. handles required registrations and legal documentation. Project milestone payments proceed in coordination with bank disbursement schedules."
       }
     ]
   },
@@ -307,11 +307,11 @@ export const PROPOSAL_TERMS_CATEGORIES = [
     terms: [
       {
         title: "1. Original Equipment Manufacturer (OEM) Pass-Through:",
-        desc: "Solar panels (12-year manufacturer's product / 30-year manufacturer's performance warranty), inverters (8-10 year manufacturer's warranty), and switchgear/components carry direct manufacturer's warranties. Datlion Cnergy acts solely as your local single-point facilitator for manufacturer's warranty claims and RMA processing."
+        desc: "Solar panels (12-year manufacturer's product / 30-year manufacturer's performance warranty), inverters (8-10 year manufacturer's warranty), and switchgear/components carry direct manufacturer's warranties. Cnergy Group acts solely as your single-point facilitator for manufacturer's warranty claims and RMA processing."
       },
       {
         title: "2. Operation, Maintenance & Pass-Through Warranty:",
-        desc: "All product warranties for components not made by Datlion Cnergy are original equipment manufacturer (OEM) pass-through manufacturer's warranties. Standard manufacturer's warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel."
+        desc: "All product warranties for components not made by Cnergy Group are original equipment manufacturer (OEM) pass-through manufacturer's warranties. Standard manufacturer's warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel."
       },
       {
         title: "3. Natural Calamity & Force Majeure Protections:",
@@ -328,7 +328,7 @@ export const PROPOSAL_TERMS_CATEGORIES = [
     terms: [
       {
         title: "1. Limitation of EPC Liability (Capped at 5%):",
-        desc: "To the extent permitted by law, the total cumulative aggregate liability of Datlion Cnergy Pvt. Ltd. for any claim or dispute arising under this proposal shall be subject to a Limitation of EPC Liability (Capped at 5%) of the total contract value actually received, excluding indirect or consequential downtime losses."
+        desc: "To the extent permitted by law, the total cumulative aggregate liability of Cnergy Group (Aditya Cnergy & Datlion Cnergy Pvt. Ltd.) for any claim or dispute arising under this proposal shall be subject to a Limitation of EPC Liability (Capped at 5%) of the total contract value actually received, excluding indirect or consequential downtime losses."
       },
       {
         title: "2. Mutual Good Faith & Exclusive Jurisdiction:",
@@ -338,21 +338,29 @@ export const PROPOSAL_TERMS_CATEGORIES = [
   }
 ];
 
-export function getProposalTermsCategories(costBreakup = {}) {
+export function getProposalTermsCategories(costBreakup = {}, { hideBankDetails = false } = {}) {
   const hasCabling = Boolean(costBreakup && costBreakup.includeCabling);
-  if (!hasCabling) return PROPOSAL_TERMS_CATEGORIES;
-  const acLen = Number(costBreakup.acCableLengthM) || 0;
-  const dcLen = Number(costBreakup.dcCableLengthM) || 0;
+  const acLen = Number(costBreakup?.acCableLengthM) || 0;
+  const dcLen = Number(costBreakup?.dcCableLengthM) || 0;
+  if (!hasCabling && !hideBankDetails) return PROPOSAL_TERMS_CATEGORIES;
   return PROPOSAL_TERMS_CATEGORIES.map((cat) => {
     if (!cat.categoryTitle.startsWith("C.")) return cat;
     return {
       ...cat,
       terms: cat.terms.map((t) => {
-        if (!t.title.startsWith("2.")) return t;
-        return {
-          title: "2. Cabling, Wiring & Civil Works:",
-          desc: `Specified AC (${acLen}m, 2 Core 4 sq mm) and DC (${dcLen}m, 4 sq mm Red & Black) solar cabling is included in this proposal. Any additional cabling length beyond the included allowance will be billed at actual measured site length.`
-        };
+        if (hideBankDetails && t.title.startsWith("1.")) {
+          return {
+            title: t.title,
+            desc: "Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. All payments are handled by Aditya Cnergy (Cnergy Group)."
+          };
+        }
+        if (hasCabling && t.title.startsWith("2.")) {
+          return {
+            title: "2. Cabling, Wiring & Civil Works:",
+            desc: `Specified AC (${acLen}m, 2 Core 4 sq mm) and DC (${dcLen}m, 4 sq mm Red & Black) solar cabling is included in this proposal. Any additional cabling length beyond the included allowance will be billed at actual measured site length.`
+          };
+        }
+        return t;
       })
     };
   });
@@ -408,6 +416,7 @@ export async function generateBuildingProposalPDF({
   const summary = buildingData.summary || {};
   const flatLedger = buildingData.flatLedger || [];
   const includeIndividualSheets = hideFlags.includeIndividualSheets || false;
+  const hideBankDetails = Boolean(hideFlags.hideBankDetails);
   const showCadDiagram = hideFlags.showCadDiagram !== undefined 
     ? Boolean(hideFlags.showCadDiagram) 
     : (hideFlags.hideCadDiagram !== undefined ? !hideFlags.hideCadDiagram : true);
@@ -441,12 +450,12 @@ export async function generateBuildingProposalPDF({
     doc.setFontSize(10.5);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(COLORS.primary);
-    doc.text("DATLION CNERGY", textStartX, 11);
+    doc.text("CNERGY GROUP", textStartX, 11);
 
-    doc.setFontSize(8);
+    doc.setFontSize(7.2);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(COLORS.textLight);
-    doc.text("COMMERCIAL & TECHNICAL SOLAR PROPOSAL", textStartX, 15.5);
+    doc.text("ADITYA CNERGY & DATLION CNERGY PVT. LTD.", textStartX, 15.5);
 
     doc.setFontSize(8.5);
     doc.setFont("helvetica", "bold");
@@ -474,7 +483,7 @@ export async function generateBuildingProposalPDF({
 
   // Corporate From & To Side-by-Side Cards
   const colW = (pageWidth - margin * 2 - 8) / 2;
-  const cardH = 44;
+  const cardH = 48;
 
   // FROM CARD
   doc.setFillColor(248, 250, 252);
@@ -482,23 +491,41 @@ export async function generateBuildingProposalPDF({
   doc.setDrawColor(226, 232, 240);
   doc.roundedRect(margin, yPos, colW, cardH, 2, 2, "S");
 
-  doc.setFontSize(7.5);
+  let bFromY = yPos + 5.5;
+  doc.setFontSize(7.2);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(2, 132, 199);
-  doc.text("ISSUED BY (SOLAR EPC)", margin + 5, yPos + 6);
+  doc.text("ISSUED BY (CNERGY GROUP)", margin + 4.5, bFromY);
+  bFromY += 4.6;
 
   doc.setFontSize(9.5);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(15, 23, 42);
-  doc.text("DATLION CNERGY PRIVATE LIMITED", margin + 5, yPos + 12);
+  doc.text("CNERGY GROUP", margin + 4.5, bFromY);
+  bFromY += 3.8;
 
-  doc.setFontSize(7.5);
+  doc.setFontSize(6.5);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(30, 64, 175);
+  const bRole1 = doc.splitTextToSize("Aditya Cnergy (Partnership Firm): Execution, payments, banking & loans.", colW - 9);
+  doc.text(bRole1, margin + 4.5, bFromY);
+  bFromY += bRole1.length * 2.8 + 0.6;
+  const bRole2 = doc.splitTextToSize("Datlion Cnergy Pvt. Ltd.: Subsidies, MNRE, DISCOM docs & legal agreements.", colW - 9);
+  doc.text(bRole2, margin + 4.5, bFromY);
+  bFromY += bRole2.length * 2.8 + 1.6;
+
+  doc.setFontSize(6.9);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(71, 85, 105);
-  doc.text("Ground, Shed No. 1, Shashitara Pratishthan, Hingne Khurd,", margin + 5, yPos + 17);
-  doc.text("Pune, Maharashtra - 411051", margin + 5, yPos + 21);
-  doc.text("GSTIN: 27AALCD8550A1ZP | datlioncnergy@gmail.com", margin + 5, yPos + 26);
-  doc.text("Phone: +91 8956340980 | www.cnergy.co.in", margin + 5, yPos + 30);
+  doc.text("Ground, Shed No. 1, Shashitara Pratishthan, Hingne Khurd,", margin + 4.5, bFromY);
+  bFromY += 3.2;
+  doc.text("Pune, Maharashtra - 411051", margin + 4.5, bFromY);
+  bFromY += 3.6;
+  doc.text("GSTIN: 27AALCD8550A1ZP (Datlion Cnergy Pvt. Ltd.)", margin + 4.5, bFromY);
+  bFromY += 3.2;
+  doc.text("datlioncnergy@gmail.com | +91 8956340980", margin + 4.5, bFromY);
+  bFromY += 3.2;
+  doc.text("www.cnergy.co.in", margin + 4.5, bFromY);
 
   // TO CARD (Building / Society)
   const toX = margin + colW + 8;
@@ -636,9 +663,9 @@ export async function generateBuildingProposalPDF({
     const bldgSchedule = calculatePaymentSchedule(summary.totalBuildingGrossCost);
     const boxGap = 4;
     const contentW = pageWidth - margin * 2;
-    const leftW = contentW * 0.58;
+    const leftW = hideBankDetails ? contentW : contentW * 0.58;
     const rightW = contentW - leftW - boxGap;
-    const boxH = 21;
+    const boxH = hideBankDetails ? 21 : 25;
 
     // Left: Highlighted Payment Schedule
     doc.setFillColor(255, 251, 235);
@@ -661,31 +688,37 @@ export async function generateBuildingProposalPDF({
       sy += 4.3;
     });
 
-    // Right: Banking Details for Payment
-    const rx = margin + leftW + boxGap;
-    doc.setFillColor(239, 246, 255);
-    doc.setDrawColor(191, 219, 254);
-    doc.roundedRect(rx, yPos, rightW, boxH, 1.5, 1.5, "FD");
-    doc.setFillColor(37, 99, 235);
-    doc.roundedRect(rx, yPos, 2.2, boxH, 0.8, 0.8, "F");
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.8);
-    doc.setTextColor(30, 64, 175);
-    doc.text("BANKING DETAILS FOR PAYMENT", rx + 4.5, yPos + 4.8);
-    doc.setFontSize(7.3);
-    doc.setTextColor(COLORS.black);
-    doc.setFont("helvetica", "normal");
-    doc.text(`Bank: `, rx + 4.5, yPos + 9.5);
-    doc.setFont("helvetica", "bold");
-    doc.text(PAYMENT_BANK_DETAILS.bankName, rx + 14, yPos + 9.5);
-    doc.setFont("helvetica", "normal");
-    doc.text(`A/c: `, rx + 4.5, yPos + 13.8);
-    doc.setFont("helvetica", "bold");
-    doc.text(PAYMENT_BANK_DETAILS.accountNumber, rx + 14, yPos + 13.8);
-    doc.setFont("helvetica", "normal");
-    doc.text(`IFSC: `, rx + 4.5, yPos + 18.1);
-    doc.setFont("helvetica", "bold");
-    doc.text(PAYMENT_BANK_DETAILS.ifscCode, rx + 14, yPos + 18.1);
+    if (!hideBankDetails) {
+      // Right: Banking Details for Payment
+      const rx = margin + leftW + boxGap;
+      doc.setFillColor(239, 246, 255);
+      doc.setDrawColor(191, 219, 254);
+      doc.roundedRect(rx, yPos, rightW, boxH, 1.5, 1.5, "FD");
+      doc.setFillColor(37, 99, 235);
+      doc.roundedRect(rx, yPos, 2.2, boxH, 0.8, 0.8, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.8);
+      doc.setTextColor(30, 64, 175);
+      doc.text("BANKING DETAILS FOR PAYMENT", rx + 4.5, yPos + 4.5);
+      doc.setFontSize(7.0);
+      doc.setTextColor(COLORS.black);
+      doc.setFont("helvetica", "normal");
+      doc.text("A/c Name: ", rx + 4.5, yPos + 9.0);
+      doc.setFont("helvetica", "bold");
+      doc.text(PAYMENT_BANK_DETAILS.accountHolder, rx + 18.5, yPos + 9.0);
+      doc.setFont("helvetica", "normal");
+      doc.text("Bank: ", rx + 4.5, yPos + 13.2);
+      doc.setFont("helvetica", "bold");
+      doc.text(PAYMENT_BANK_DETAILS.bankName, rx + 18.5, yPos + 13.2);
+      doc.setFont("helvetica", "normal");
+      doc.text("A/c: ", rx + 4.5, yPos + 17.4);
+      doc.setFont("helvetica", "bold");
+      doc.text(PAYMENT_BANK_DETAILS.accountNumber, rx + 18.5, yPos + 17.4);
+      doc.setFont("helvetica", "normal");
+      doc.text("IFSC: ", rx + 4.5, yPos + 21.6);
+      doc.setFont("helvetica", "bold");
+      doc.text(PAYMENT_BANK_DETAILS.ifscCode, rx + 18.5, yPos + 21.6);
+    }
 
     yPos += boxH + 5;
   }
@@ -1052,7 +1085,7 @@ export async function generateBuildingProposalPDF({
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(COLORS.textLight);
-  const termsIntro = "The following terms and conditions govern this society solar EPC proposal and form the collaborative agreement between Datlion Cnergy Pvt. Ltd. and the Client / Housing Society.";
+  const termsIntro = GROUP_ENTITIES.summaryLine;
   const splitTermsIntro = doc.splitTextToSize(termsIntro, pageWidth - margin * 2);
   doc.text(splitTermsIntro, margin, tyPos);
   tyPos += splitTermsIntro.length * 3.2 + 3;
@@ -1113,7 +1146,7 @@ export async function generateBuildingProposalPDF({
     });
   };
 
-  renderBuildingTermsGroup(getProposalTermsCategories(summary?.costBreakup));
+  renderBuildingTermsGroup(getProposalTermsCategories(summary?.costBreakup, { hideBankDetails }));
 
   // Client Acceptance & Signature Block at end of Building Proposal
   ensureBuildingVerticalSpace(30, "Proposal Acceptance & Sign-Off");
@@ -1367,8 +1400,8 @@ export async function generateBuildingProposalPDF({
     doc.text("www.cnergy.co.in", margin, footerY);
     doc.text(`Page ${i} of ${totalPages}  |  Ref: ${proposalSerialNo}`, pageWidth / 2, footerY, { align: "center" });
     doc.setFontSize(7.5);
-    doc.text("DATLION CNERGY PRIVATE LIMITED", pageWidth - margin, footerY - 4, { align: "right" });
-    doc.text("GSTIN: 27AALCD8550A1ZP | Pune", pageWidth - margin, footerY, { align: "right" });
+    doc.text("CNERGY GROUP", pageWidth - margin, footerY - 4, { align: "right" });
+    doc.text("Aditya Cnergy & Datlion Cnergy Pvt. Ltd. | Pune", pageWidth - margin, footerY, { align: "right" });
   }
 
   const cleanSerial = String(proposalSerialNo || "")
@@ -1430,7 +1463,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   // Use the explicitly selected option (passed from UI), falling back to recommended
   const option = selectedOption || estimates.recommended;
 
-  const { hidePayback, hideAreaFit, hideSubsidy, hideCost, hideFinancing, solarInstalled } = hideFlags;
+  const { hidePayback, hideAreaFit, hideSubsidy, hideCost, hideFinancing, hideBankDetails, solarInstalled } = hideFlags;
   const proposalSerialNo = hideFlags.proposalSerialNo || 
                            option.proposalSerialNo || 
                            (typeof document !== "undefined" && document.getElementById("proposalSerialNo")?.value) || 
@@ -1504,12 +1537,12 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setTextColor(30, 41, 59); // Slate-800 (#1e293b)
     doc.setFont("helvetica", "bold");
     doc.setFontSize(13);
-    doc.text("DATLION CNERGY", textStartX, 11.5);
+    doc.text("CNERGY GROUP", textStartX, 11.5);
 
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(6.8);
+    doc.setFontSize(6.5);
     doc.setTextColor(COLORS.primary);
-    doc.text("SOLAR EPC & CLEAN ENERGY SOLUTIONS", textStartX, 15.5);
+    doc.text("ADITYA CNERGY & DATLION CNERGY PVT. LTD.", textStartX, 15.5);
 
     // Top Right: Section Title & Proposal Reference
     doc.setFont("helvetica", "bold");
@@ -1552,13 +1585,13 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
   const isMultiMeter = input.meters && Array.isArray(input.meters) && input.meters.length > 1;
 
-  // --- Side-by-Side Corporate Cards: FROM (DC Energy) and TO (Customer) ---
+  // --- Side-by-Side Corporate Cards: FROM (Cnergy Group) and TO (Customer) ---
   const cardWidth = (pageWidth - margin * 2 - 6) / 2;
-  const cardHeight = 44;
+  const cardHeight = 48;
   const leftCardX = margin;
   const rightCardX = margin + cardWidth + 6;
 
-  // Left Card: FROM (DC Energy)
+  // Left Card: FROM (Cnergy Group)
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.3);
@@ -1566,35 +1599,45 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
   let fromY = yPos + 4.5;
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.2);
   doc.setTextColor(COLORS.primary);
-  doc.text("PROPOSAL FROM (SOLAR EPC):", leftCardX + 4, fromY);
-  fromY += 4;
+  doc.text("PROPOSAL FROM (CNERGY GROUP):", leftCardX + 4, fromY);
+  fromY += 4.2;
 
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
+  doc.setFontSize(9.2);
   doc.setTextColor(COLORS.black);
-  doc.text("DATLION CNERGY PRIVATE LIMITED", leftCardX + 4, fromY);
-  fromY += 3.8;
+  doc.text("CNERGY GROUP", leftCardX + 4, fromY);
+  fromY += 3.4;
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(7);
+  doc.setFontSize(6.3);
+  doc.setTextColor(30, 64, 175);
+  const sRole1 = doc.splitTextToSize("Aditya Cnergy (Partnership Firm): Execution, payments, banking & loans.", cardWidth - 8);
+  doc.text(sRole1, leftCardX + 4, fromY);
+  fromY += sRole1.length * 2.6 + 0.6;
+  const sRole2 = doc.splitTextToSize("Datlion Cnergy Pvt. Ltd.: Subsidies, MNRE, DISCOM docs & legal agreements.", cardWidth - 8);
+  doc.text(sRole2, leftCardX + 4, fromY);
+  fromY += sRole2.length * 2.6 + 1.3;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6.5);
   doc.setTextColor(COLORS.text);
   const companyAddr = "Ground, Shed No. 1, Shashitara Pratishthan BJP Office, Late Narayanrao Kondiba Jagtap Path, Hingne Khurd, Pune, 411051";
   const splitCompAddr = doc.splitTextToSize(companyAddr, cardWidth - 8);
   doc.text(splitCompAddr, leftCardX + 4, fromY);
-  fromY += splitCompAddr.length * 3 + 1.5;
+  fromY += splitCompAddr.length * 2.6 + 1.0;
 
   doc.setFont("helvetica", "bold");
   doc.setTextColor(COLORS.black);
-  doc.text("GSTIN: 27AALCD8550A1ZP", leftCardX + 4, fromY);
-  fromY += 3.2;
+  doc.text("GSTIN: 27AALCD8550A1ZP (Datlion Cnergy Pvt. Ltd.)", leftCardX + 4, fromY);
+  fromY += 2.8;
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(COLORS.textLight);
-  doc.text("Email: datlioncnergy@gmail.com", leftCardX + 4, fromY);
-  fromY += 3;
-  doc.text("Phone: +91 8956340980 | www.cnergy.co.in", leftCardX + 4, fromY);
+  doc.text("datlioncnergy@gmail.com | +91 8956340980", leftCardX + 4, fromY);
+  fromY += 2.7;
+  doc.text("www.cnergy.co.in", leftCardX + 4, fromY);
 
   // Right Card: TO (Customer)
   doc.setFillColor(240, 253, 244);
@@ -2133,8 +2176,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       ? option.panelTierOptions.find((t) => (t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)))
       : null;
     const totalCostLabel = selectedTierObj
-      ? `Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.) [${selectedTierObj.label}]`
-      : "Total System Cost (Inc. GST) (as payable to Datlion Cnergy Pvt. Ltd.)";
+      ? `Total System Cost (Inc. GST) (as payable to Aditya Cnergy) [${selectedTierObj.label}]`
+      : "Total System Cost (Inc. GST) (as payable to Aditya Cnergy)";
     costData.push([totalCostLabel, formatCurrency(option.totalPreSubsidy)]);
     if (hasCablingPdf) {
       costData.push([`  Includes AC (${acLenPdf}m 2C 4 sq mm) & DC (${dcLenPdf}m 4 sq mm Red+Black) Solar Cabling`, "Included"]);
@@ -2211,23 +2254,25 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
     yPos = Math.max(costEndY, costStartY + schedH) + 3;
 
-    // Banking Details strip directly below Total System Cost & Payment Schedule
-    const bankBarH = 7.6;
-    doc.setFillColor(239, 246, 255); // #eff6ff
-    doc.setDrawColor(191, 219, 254); // #bfdbfe
-    doc.setLineWidth(0.3);
-    doc.roundedRect(margin, yPos, pageWidth - margin * 2, bankBarH, 1.2, 1.2, "FD");
-    doc.setFillColor(37, 99, 235);
-    doc.roundedRect(margin, yPos, 2.2, bankBarH, 0.8, 0.8, "F");
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.3);
-    doc.setTextColor(30, 64, 175);
-    doc.text(
-      `Banking Details for Payment  |  Bank: ${PAYMENT_BANK_DETAILS.bankName}  |  A/c: ${PAYMENT_BANK_DETAILS.accountNumber}  |  IFSC: ${PAYMENT_BANK_DETAILS.ifscCode}`,
-      margin + 4.5,
-      yPos + 4.9
-    );
-    yPos += bankBarH + 3.5;
+    if (!hideBankDetails) {
+      // Banking Details strip directly below Total System Cost & Payment Schedule
+      const bankBarH = 7.6;
+      doc.setFillColor(239, 246, 255); // #eff6ff
+      doc.setDrawColor(191, 219, 254); // #bfdbfe
+      doc.setLineWidth(0.3);
+      doc.roundedRect(margin, yPos, pageWidth - margin * 2, bankBarH, 1.2, 1.2, "FD");
+      doc.setFillColor(37, 99, 235);
+      doc.roundedRect(margin, yPos, 2.2, bankBarH, 0.8, 0.8, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(6.9);
+      doc.setTextColor(30, 64, 175);
+      doc.text(
+        `Banking Details  |  A/c Name: ${PAYMENT_BANK_DETAILS.accountHolder}  |  Bank: ${PAYMENT_BANK_DETAILS.bankName}  |  A/c: ${PAYMENT_BANK_DETAILS.accountNumber}  |  IFSC: ${PAYMENT_BANK_DETAILS.ifscCode}`,
+        margin + 4.5,
+        yPos + 4.9
+      );
+      yPos += bankBarH + 3.5;
+    }
 
     // Additional costs note
     doc.setFontSize(7.5);
@@ -2235,7 +2280,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setTextColor(COLORS.textLight);
     doc.text("* GST: 70% goods @ 5% + 30% services @ 18% = 8.9% effective rate.", margin, yPos);
     yPos += 3.8;
-    const validityNote = "* Quotation validity: 15 days. Full contract value is payable to Datlion Cnergy Pvt. Ltd. regardless of central subsidy disbursement.";
+    const validityNote = "* Quotation validity: 15 days. Full contract value is payable to Aditya Cnergy (Cnergy Group) regardless of central subsidy disbursement.";
     const splitValidityNote = doc.splitTextToSize(validityNote, pageWidth - margin * 2 - 14);
     splitValidityNote.forEach((line) => {
       doc.text(line, margin, yPos);
@@ -2759,7 +2804,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setFont("helvetica", "italic");
     doc.setFontSize(7.5);
     doc.setTextColor(COLORS.textLight);
-    const loanNote = "* Note: Loan approval, interest rates, and final terms are governed exclusively by the lending bank. Financing delays or rejections do not alter payment milestone obligations to Datlion Cnergy Pvt. Ltd.";
+    const loanNote = "* Note: Loan approval, interest rates, and final terms are governed exclusively by the lending bank. Financing delays or rejections do not alter payment milestone obligations to Aditya Cnergy (Cnergy Group).";
     const splitLoanNote = doc.splitTextToSize(loanNote, pageWidth - margin * 2 - 14);
     splitLoanNote.forEach((line) => {
       doc.text(line, margin + 2, yPos);
@@ -2839,7 +2884,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.8);
   doc.setTextColor(COLORS.textLight);
-  const termsIntro = "The following terms and conditions govern this EPC proposal and form the collaborative agreement between Datlion Cnergy Pvt. Ltd. and the Client.";
+  const termsIntro = GROUP_ENTITIES.summaryLine;
   const splitTermsIntro = doc.splitTextToSize(termsIntro, pageWidth - margin * 2);
   doc.text(splitTermsIntro, margin, yPos);
   yPos += splitTermsIntro.length * 3.6 + 3;
@@ -2902,7 +2947,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     });
   };
 
-  renderTermsGroup(getProposalTermsCategories(option?.costBreakup));
+  renderTermsGroup(getProposalTermsCategories(option?.costBreakup, { hideBankDetails }));
 
   // Client Acceptance & Signature Block just below the terms on the second last page
   ensureVerticalSpace(32, "Proposal Acceptance & Sign-Off");
@@ -3004,8 +3049,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
     // Right: Company Name & Location
     doc.setFontSize(7.5);
-    doc.text("DATLION CNERGY PRIVATE LIMITED", pageWidth - margin, footerY - 4, { align: "right" });
-    doc.text("GSTIN: 27AALCD8550A1ZP | Pune", pageWidth - margin, footerY, { align: "right" });
+    doc.text("CNERGY GROUP", pageWidth - margin, footerY - 4, { align: "right" });
+    doc.text("Aditya Cnergy & Datlion Cnergy Pvt. Ltd. | Pune", pageWidth - margin, footerY, { align: "right" });
   }
 
   // Dynamic PDF naming based on proposal serial number (slashes sanitized to dashes)
