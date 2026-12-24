@@ -548,7 +548,7 @@ assert.ok(commercialEstimate.options[1].savingsBreakdown.todPeakAvoided > 0, "Hy
   assert.ok(!allTexts.some(t => /subsidiary|sister concern/i.test(String(t))), "Proposal PDF must NOT contain 'subsidiary' or 'sister concern'");
   assert.ok(allTexts.some(t => String(t).includes("GSTIN: 27ABSFM7400P1ZJ")), "Company GSTIN must be rendered");
   assert.ok(allTexts.some(t => String(t).includes("Gharkul Lawns") && String(t).includes("Karve Nagar")), "Updated company address must be rendered");
-  assert.ok(allTexts.some(t => String(t).includes("adityacnergy@gmail.com") && String(t).includes("aditya@cnergy.co.in")), "Updated company emails must be rendered");
+  assert.ok(allTexts.some(t => String(t).includes("adityacnergy.p@gmail.com") && String(t).includes("datlioncnergy@gmail.com")), "Updated company emails must be rendered");
   assert.ok(allTexts.some(t => String(t).includes("PROPOSAL REF: DC/2026-27/PROP-1140")), "Proposal reference serial number must be rendered");
   assert.equal(lastPdfInstance.savedFilename, "DC-2026-27-PROP-1140.pdf", "PDF must be saved as sanitized serial number filename");
   assert.ok(allTexts.some(t => String(t).includes("Scope of Work (Turnkey EPC Delivery)")), "Scope of Work card heading must be rendered");

@@ -519,7 +519,7 @@ export async function generateBuildingProposalPDF({
   bFromY += 3.1;
   doc.setFont("helvetica", "normal");
   doc.setTextColor(71, 85, 105);
-  doc.text("adityacnergy@gmail.com | aditya@cnergy.co.in", margin + 4.5, bFromY);
+  doc.text("adityacnergy.p@gmail.com | datlioncnergy@gmail.com", margin + 4.5, bFromY);
   bFromY += 3.0;
   doc.text("Phone: +91 8956340980 | www.cnergy.co.in", margin + 4.5, bFromY);
 
@@ -1679,7 +1679,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(COLORS.textLight);
-  doc.text("adityacnergy@gmail.com | aditya@cnergy.co.in", leftCardX + 4, fromY);
+  doc.text("adityacnergy.p@gmail.com | datlioncnergy@gmail.com", leftCardX + 4, fromY);
   fromY += 2.7;
   doc.text("Phone: +91 8956340980 | www.cnergy.co.in", leftCardX + 4, fromY);
 
