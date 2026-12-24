@@ -1319,6 +1319,7 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   panelMakeInput.dispatchEvent(new window.Event("change", { bubbles: true }));
   document.getElementById("panelWp").value = "550";
   document.getElementById("ratesPanelWp").value = "550";
+  document.getElementById("tierCWp").value = "550";
   document.getElementById("panelRate").value = "22";
   document.getElementById("panelDcrRate").value = "22";
   document.getElementById("panelDcrRate").dispatchEvent(new window.Event("input", { bubbles: true }));
@@ -1745,6 +1746,122 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   if (singleTabBtn) singleTabBtn.click();
 
   console.log("✓ Building Studio Full Realtime Sync on Panel Category Switch verified successfully!");
+}
+
+// =========================================================================
+// TEST 19: Hide Other Panel Categories Toggle & Per-Category Panel Wp Calculations
+// =========================================================================
+{
+  console.log("\nTesting Hide Other Panel Categories & Per-Category Panel Wp Calculations...");
+  const hideOtherEl = document.getElementById("hideOtherPanelCategories");
+  assert.ok(hideOtherEl, "#hideOtherPanelCategories checkbox must exist in Proposal Export options");
+  assert.equal(hideOtherEl.checked, false, "#hideOtherPanelCategories must default to false");
+
+  const tierAWpEl = document.getElementById("tierAWp");
+  const tierBWpEl = document.getElementById("tierBWp");
+  const tierCWpEl = document.getElementById("tierCWp");
+  assert.ok(tierAWpEl && tierBWpEl && tierCWpEl, "#tierAWp, #tierBWp, #tierCWp inputs must exist");
+  assert.equal(tierAWpEl.value, "550");
+  assert.equal(tierBWpEl.value, "550");
+  assert.equal(tierCWpEl.value, "550");
+
+  // Configure distinct panel wattages per category in single-customer mode
+  const modeSingleBtn = document.getElementById("modeSingleBtn");
+  if (modeSingleBtn) modeSingleBtn.click();
+  tierAWpEl.value = "630";
+  tierAWpEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+  tierBWpEl.value = "600";
+  tierBWpEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+  tierCWpEl.value = "550";
+  tierCWpEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+  assert.equal(tierAWpEl.value, "630", "Editing B/C Wp must not clobber A Wp");
+  assert.equal(tierBWpEl.value, "600", "Editing A/C Wp must not clobber B Wp");
+
+  const tierSelect = document.getElementById("selectedPanelCategory");
+  tierSelect.value = "C";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(document.getElementById("panelWp").value, "550", "Category C must use 550 Wp");
+  const singleTierOptsFromC = window.appState.estimates.recommended.panelTierOptions;
+  assert.equal(singleTierOptsFromC[0].panelWp, 630, "Category A option must store 630 Wp");
+  assert.equal(singleTierOptsFromC[1].panelWp, 600, "Category B option must store 600 Wp");
+  assert.equal(singleTierOptsFromC[2].panelWp, 550, "Category C option must store 550 Wp");
+  assert.ok(singleTierOptsFromC[0].totalPreSubsidy > 0 && singleTierOptsFromC[1].totalPreSubsidy > 0);
+
+  // Switch to Category A -> active panelWp & ratesPanelWp become 630
+  tierSelect.value = "A";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(document.getElementById("panelWp").value, "630", "Switching to Category A must update #panelWp to 630");
+  assert.equal(document.getElementById("ratesPanelWp").value, "630", "Switching to Category A must update #ratesPanelWp to 630");
+  const singleOptA = window.appState.estimates.recommended;
+  assert.equal(singleOptA.panelTierOptions[0].isSelected, true);
+  assert.equal(singleOptA.panelTierOptions[0].panelWp, 630);
+  assert.equal(singleOptA.panelTierOptions[0].totalPreSubsidy, singleOptA.totalPreSubsidy, "Selected Category A total must match option total");
+
+  // Single Sample View: Hide Other Panel Categories ON -> only Category A visible in table & warranty
+  hideOtherEl.checked = true;
+  hideOtherEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+  document.getElementById("openSampleViewBtn").click();
+  const singleHiddenCatsHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(singleHiddenCatsHtml.includes("Selected Panel Brand Category:"), "Heading must switch to Selected Panel Brand Category when others hidden");
+  const singleCatStart = singleHiddenCatsHtml.indexOf("Selected Panel Brand Category:");
+  const singleCatSnippet = singleHiddenCatsHtml.slice(singleCatStart, singleHiddenCatsHtml.indexOf("</table>", singleCatStart) + 8);
+  assert.ok(singleCatSnippet.includes("Category A (Selected)") && singleCatSnippet.includes("630 Wp"), "Selected Category A with 630 Wp must remain visible");
+  assert.ok(!singleCatSnippet.includes("Category B") && !singleCatSnippet.includes("Category C"), "Category B & C must be hidden from table when Hide Other Panel Categories is checked");
+  assert.ok(singleHiddenCatsHtml.includes("Cat A: Adani / Waaree / Premier / Usha"), "Warranty row must keep selected Cat A brands");
+  assert.ok(!singleHiddenCatsHtml.includes("Cat B: UTL / Gautam") && !singleHiddenCatsHtml.includes("Cat C: Sova"), "Warranty row must hide Cat B & Cat C brands");
+  const modal = document.getElementById("pdfSampleViewModal");
+  if (modal) modal.style.display = "none";
+
+  // Building Mode: verify per-category Wp exact match across table & actual category switch
+  const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+  if (modeMultiBtn) modeMultiBtn.click();
+  tierSelect.value = "C";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(document.getElementById("buildingPanelWpInput").value, "550", "Building Wp must be 550 for Category C");
+  const bSumFromC = window.appState.buildingData.summary;
+  const predictedATotal = bSumFromC.panelTierOptions[0].totalPreSubsidy;
+  const predictedAPanels = bSumFromC.panelTierOptions[0].panels;
+  const predictedBTotal = bSumFromC.panelTierOptions[1].totalPreSubsidy;
+
+  // Switch to Category A in Building Mode -> must match predicted A total & panel count EXACTLY!
+  tierSelect.value = "A";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(document.getElementById("buildingPanelWpInput").value, "630", "Building Wp must update to 630 for Category A");
+  const bSumA = window.appState.buildingData.summary;
+  assert.equal(bSumA.totalBuildingGrossCost, predictedATotal, "Building Category A gross cost must match Wp-adjusted table value exactly");
+  assert.equal(bSumA.totalBuildingPanels, predictedAPanels, "Building Category A panel count must match Wp-adjusted table value exactly");
+
+  // Building Sample View: Hide Other Panel Categories ON -> only Category A visible in table & warranty
+  document.getElementById("openSampleViewBtn").click();
+  const bldgHiddenCatsHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(bldgHiddenCatsHtml.includes("Selected Panel Brand Category"), "Building heading must switch to Selected Panel Brand Category when others hidden");
+  const bldgCatStart = bldgHiddenCatsHtml.indexOf("Selected Panel Brand Category");
+  const bldgCatSnippet = bldgHiddenCatsHtml.slice(bldgCatStart, bldgHiddenCatsHtml.indexOf("</table>", bldgCatStart) + 8);
+  assert.ok(bldgCatSnippet.includes("Category A (Selected)") && bldgCatSnippet.includes("630 Wp"), "Building Sample View must show Category A (630 Wp)");
+  assert.ok(!bldgCatSnippet.includes("Category B") && !bldgCatSnippet.includes("Category C"), "Building Sample View must hide Category B & C when checked");
+  assert.ok(!bldgHiddenCatsHtml.includes("Cat B: UTL / Gautam") && !bldgHiddenCatsHtml.includes("Cat C: Sova"), "Building Warranty row must hide Cat B & Cat C brands");
+  if (modal) modal.style.display = "none";
+
+  // Switch to Category B -> must match predicted B total EXACTLY!
+  tierSelect.value = "B";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(document.getElementById("buildingPanelWpInput").value, "600", "Building Wp must update to 600 for Category B");
+  assert.equal(window.appState.buildingData.summary.totalBuildingGrossCost, predictedBTotal, "Building Category B gross cost must match Wp-adjusted table value exactly");
+
+  // Restore defaults
+  hideOtherEl.checked = false;
+  hideOtherEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+  tierAWpEl.value = "550";
+  tierBWpEl.value = "550";
+  tierCWpEl.value = "550";
+  tierAWpEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+  tierBWpEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+  tierCWpEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+  tierSelect.value = "C";
+  tierSelect.dispatchEvent(new window.Event("change", { bubbles: true }));
+  if (modeSingleBtn) modeSingleBtn.click();
+
+  console.log("✓ Hide Other Panel Categories & Per-Category Panel Wp Calculations verified successfully!");
 }
 
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

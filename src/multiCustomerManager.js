@@ -230,6 +230,7 @@ export function calculateBuildingLedger({
   dcCableLengthM = 0,
   flats = [],
   config = DEFAULT_CONFIG,
+  _skipTierOptions = false,
 } = {}) {
   const coloredFlats = assignFlatColors(flats);
 
@@ -660,17 +661,64 @@ export function calculateBuildingLedger({
       totalBuildingGrossCost,
     },
     selectedPanelCategory: activePanelCategory,
-    panelTierOptions: calculatePanelTierOptions({
-      dcCapacityWp: totalDcWatts,
-      otherPreTax: preTaxSubtotal - panelCost,
-      subsidy: effectiveTotalSubsidies,
-      contingencyRate: pricing.contingencyRate || 0,
-      marginRate: marginRatePct,
-      effectiveGstRate: 8.9,
-      isDcr,
-      selectedTier: activePanelCategory,
-      pricing,
-    }),
+    panelTierOptions: _skipTierOptions
+      ? []
+      : (() => {
+          const baseOpts = calculatePanelTierOptions({
+            dcCapacityWp: totalDcWatts,
+            otherPreTax: preTaxSubtotal - panelCost,
+            fixedOtherPreTax: inverterCost + safetyAndEarthingCostTotal + cablingCost + transportCost,
+            perWpOtherRate: structureRate + wiringRate + installationRate + consultancyRate,
+            activePanelWp: panelWp,
+            fallbackPanelWp: panelWp,
+            subsidy: effectiveTotalSubsidies,
+            contingencyRate: pricing.contingencyRate || 0,
+            marginRate: marginRatePct,
+            effectiveGstRate: 8.9,
+            isDcr,
+            selectedTier: activePanelCategory,
+            pricing,
+          });
+          return baseOpts.map((opt) => {
+            if (opt.isSelected || Math.abs((opt.panelWp || panelWp) - panelWp) <= 0.01) {
+              return {
+                ...opt,
+                panelWp: opt.isSelected ? panelWp : (opt.panelWp || panelWp),
+                panels: opt.isSelected ? totalBuildingPanels : opt.panels,
+                dcCapacityKw: opt.isSelected ? totalBuildingCapacityKw : opt.dcCapacityKw,
+              };
+            }
+            const tierRate = getPanelTierRate(opt.tier, isDcr, pricing);
+            const tierLedger = calculateBuildingLedger({
+              buildingName,
+              buildingAddress,
+              roofAreaSqft,
+              panelMake,
+              panelType,
+              panelRate: tierRate,
+              selectedPanelCategory: opt.tier,
+              panelWp: opt.panelWp,
+              structureType,
+              mountingType,
+              isSpecialCategoryState: isSpecial,
+              loanInterestRate,
+              loanDownPaymentPct,
+              includeCabling: isCablingIncluded,
+              acCableLengthM: effAcCableLen,
+              dcCableLengthM: effDcCableLen,
+              flats,
+              config,
+              _skipTierOptions: true,
+            });
+            return {
+              ...opt,
+              panels: tierLedger.summary.totalBuildingPanels,
+              dcCapacityKw: tierLedger.summary.totalBuildingCapacityKw,
+              totalPreSubsidy: tierLedger.summary.totalBuildingGrossCost,
+              netCost: tierLedger.summary.totalNetCost,
+            };
+          });
+        })(),
   };
 
   const summary = {

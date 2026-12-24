@@ -30,9 +30,22 @@ export function getPanelTierRate(tier = "C", isDcr = true, pricing = DEFAULT_CON
         : (pricing?.tierCNonDcrRatePerWp !== undefined && !isNaN(pricing.tierCNonDcrRatePerWp) ? Number(pricing.tierCNonDcrRatePerWp) : cat.defaultNonDcrRate));
 }
 
+export function getPanelTierWp(tier = "C", pricing = DEFAULT_CONFIG.pricing, fallbackWp = 550) {
+  const activeTier = normalizePanelCategory(tier);
+  const cat = PANEL_COST_CATEGORIES.find((c) => c.tier === activeTier) || PANEL_COST_CATEGORIES[2];
+  const fb = Number.isFinite(Number(fallbackWp)) && Number(fallbackWp) > 0 ? Number(fallbackWp) : (cat.defaultWp || 550);
+  const key = activeTier === "A" ? "tierAWp" : (activeTier === "B" ? "tierBWp" : "tierCWp");
+  const raw = pricing?.[key];
+  const parsed = raw !== undefined && raw !== null && raw !== "" ? Number(raw) : NaN;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fb;
+}
+
 export function calculatePanelTierOptions({
   dcCapacityWp = 0,
   otherPreTax = 0,
+  fixedOtherPreTax = null,
+  perWpOtherRate = null,
+  activePanelWp = null,
   subsidy = 0,
   contingencyRate = 0,
   contingencyOverride = null,
@@ -42,13 +55,34 @@ export function calculatePanelTierOptions({
   isDcr = true,
   selectedTier = "C",
   pricing = DEFAULT_CONFIG.pricing,
+  fallbackPanelWp = 550,
 } = {}) {
   const activeTier = normalizePanelCategory(selectedTier);
+  const resolvedActiveWp = Number.isFinite(Number(activePanelWp)) && Number(activePanelWp) > 0
+    ? Number(activePanelWp)
+    : getPanelTierWp(activeTier, pricing, fallbackPanelWp);
+  const hasPerWpSplit = fixedOtherPreTax !== null && fixedOtherPreTax !== undefined &&
+    perWpOtherRate !== null && perWpOtherRate !== undefined &&
+    Number.isFinite(Number(fixedOtherPreTax)) && Number.isFinite(Number(perWpOtherRate));
 
   return PANEL_COST_CATEGORIES.map((cat) => {
     const tierRate = getPanelTierRate(cat.tier, isDcr, pricing);
-    const panelsCost = dcCapacityWp * tierRate;
-    const preTax = otherPreTax + panelsCost;
+    const tierWp = getPanelTierWp(cat.tier, pricing, fallbackPanelWp);
+    const isSel = cat.tier === activeTier;
+    let tierDcWp = dcCapacityWp;
+    let tierPanels = tierWp > 0 && dcCapacityWp > 0 ? Math.max(1, Math.round(dcCapacityWp / tierWp)) : 0;
+    let tierOtherPreTax = otherPreTax;
+    if (!isSel && dcCapacityWp > 0 && tierWp > 0 && Math.abs(tierWp - resolvedActiveWp) > 0.01) {
+      tierPanels = Math.max(1, Math.round(dcCapacityWp / tierWp));
+      tierDcWp = tierPanels * tierWp;
+      if (hasPerWpSplit) {
+        tierOtherPreTax = Number(fixedOtherPreTax) + (tierDcWp * Number(perWpOtherRate));
+      } else if (dcCapacityWp > 0) {
+        tierOtherPreTax = otherPreTax * (tierDcWp / dcCapacityWp);
+      }
+    }
+    const panelsCost = tierDcWp * tierRate;
+    const preTax = tierOtherPreTax + panelsCost;
     const contingency = (contingencyOverride !== null && contingencyOverride !== undefined && !isNaN(contingencyOverride))
       ? Number(contingencyOverride)
       : preTax * ((Number(contingencyRate) || 0) / 100);
@@ -64,8 +98,11 @@ export function calculatePanelTierOptions({
       tier: cat.tier,
       label: cat.label,
       brands: cat.brands,
+      panelWp: tierWp,
+      panels: tierPanels,
+      dcCapacityKw: Math.round((tierDcWp / 1000) * 100) / 100,
       isDefault: cat.tier === "C",
-      isSelected: cat.tier === activeTier,
+      isSelected: isSel,
       totalPreSubsidy,
       netCost,
     };
@@ -1221,6 +1258,10 @@ export function calculateSystemOption(systemType, panelType, input, config = DEF
     panelTierOptions: calculatePanelTierOptions({
       dcCapacityWp,
       otherPreTax: preTaxSubtotal - panelCost,
+      fixedOtherPreTax: inverterCost + backupInverterCost + batteryCost + safetyAndEarthingCost + cablingCost + transportCost,
+      perWpOtherRate: structureRate + wiringRate + (pricing.installationRatePerW !== undefined ? pricing.installationRatePerW : 2.5) + (pricing.consultancyRatePerW !== undefined ? pricing.consultancyRatePerW : 1),
+      activePanelWp: config.performance?.panelWp || 550,
+      fallbackPanelWp: config.performance?.panelWp || 550,
       subsidy,
       contingencyRate: pricing.contingencyRate || 0,
       marginRate,

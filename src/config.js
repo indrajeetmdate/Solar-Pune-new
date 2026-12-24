@@ -175,6 +175,7 @@ export const PANEL_COST_CATEGORIES = [
     brands: "Adani / Waaree / Premier / Usha",
     defaultDcrRate: 25.5,
     defaultNonDcrRate: 15,
+    defaultWp: 550,
   },
   {
     tier: "B",
@@ -182,6 +183,7 @@ export const PANEL_COST_CATEGORIES = [
     brands: "UTL / Gautam",
     defaultDcrRate: 23,
     defaultNonDcrRate: 14,
+    defaultWp: 550,
   },
   {
     tier: "C",
@@ -189,6 +191,7 @@ export const PANEL_COST_CATEGORIES = [
     brands: "Sova",
     defaultDcrRate: 22,
     defaultNonDcrRate: 13.5,
+    defaultWp: 550,
   },
 ];
 
@@ -263,6 +266,9 @@ export const DEFAULT_CONFIG = {
     tierBNonDcrRatePerWp: 14,   // Category B Non-DCR
     tierCDcrRatePerWp: 22,      // Category C DCR (Sova)
     tierCNonDcrRatePerWp: 13.5, // Category C Non-DCR
+    tierAWp: 550,               // Category A panel wattage (Wp)
+    tierBWp: 550,               // Category B panel wattage (Wp)
+    tierCWp: 550,               // Category C panel wattage (Wp)
     inverterPriceTier: "price1", // 'price1' (Standard / List Price) or 'price2' (Cash / Discounted Price)
     batteryRatePerWh: 17.5,
     structureRates: {

@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG, TARIFF_PROFILES, PANEL_LABELS, STRUCTURE_LABELS, SYSTEM_LABELS, getPanelSpecificationText, INVERTER_PRICE_CATALOG, findPanelMakePreset, calculatePaymentSchedule } from "./config.js";
-import { calculateEstimate, calculateSolarFinancing, getPanelConfigurations, calculateSingleMeterSubsidy, distributeCapacityAcrossMeters, calculateLifetimeSavings, findInverterForCapacity, calculatePanelTierOptions, getPanelTierRate, normalizePanelCategory } from "./calculator.js";
+import { calculateEstimate, calculateSolarFinancing, getPanelConfigurations, calculateSingleMeterSubsidy, distributeCapacityAcrossMeters, calculateLifetimeSavings, findInverterForCapacity, calculatePanelTierOptions, getPanelTierRate, getPanelTierWp, normalizePanelCategory } from "./calculator.js";
 import { buildLoanScheduleSummary } from "./loanEngine.js";
 import { parseMsebBillFile, parseMultipleMsebBillFiles } from "./billParser.js";
 import { isSupportedBillFile } from "./ocrExtractor.js";
@@ -439,6 +439,9 @@ function readConfig() {
       panelNonDcrRatePerWp: $("panelNonDcrRate") && $("panelNonDcrRate").value !== "" ? numberValue("panelNonDcrRate") : DEFAULT_CONFIG.pricing.panelNonDcrRatePerWp,
       tierCDcrRatePerWp: $("panelDcrRate") && $("panelDcrRate").value !== "" ? numberValue("panelDcrRate") : DEFAULT_CONFIG.pricing.tierCDcrRatePerWp,
       tierCNonDcrRatePerWp: $("panelNonDcrRate") && $("panelNonDcrRate").value !== "" ? numberValue("panelNonDcrRate") : DEFAULT_CONFIG.pricing.tierCNonDcrRatePerWp,
+      tierAWp: $("tierAWp") && $("tierAWp").value !== "" && numberValue("tierAWp") > 0 ? numberValue("tierAWp") : DEFAULT_CONFIG.pricing.tierAWp,
+      tierBWp: $("tierBWp") && $("tierBWp").value !== "" && numberValue("tierBWp") > 0 ? numberValue("tierBWp") : DEFAULT_CONFIG.pricing.tierBWp,
+      tierCWp: $("tierCWp") && $("tierCWp").value !== "" && numberValue("tierCWp") > 0 ? numberValue("tierCWp") : DEFAULT_CONFIG.pricing.tierCWp,
       batteryRatePerWh: $("batteryRate") && $("batteryRate").value !== "" ? numberValue("batteryRate") : DEFAULT_CONFIG.pricing.batteryRatePerWh,
       structureRates: {
         hotDip: $("hotDipStructureRate") && $("hotDipStructureRate").value !== "" ? numberValue("hotDipStructureRate") : DEFAULT_CONFIG.pricing.structureRates.hotDip,
@@ -735,7 +738,7 @@ function renderBreakup(option, input, customerView, config) {
               <strong style="font-size: 12px; color: #0f172a; display: inline-flex; align-items: center; gap: 4px;"><span style="color: ${radioColor}; font-size: 13px; line-height: 1;">${radioIcon}</span>${escapeHtml(t.label)}</strong>
               ${badgeHtml}
             </div>
-            <div style="font-size: 11px; color: #475569; margin-bottom: 5px;">${escapeHtml(t.brands)}</div>
+            <div style="font-size: 11px; color: #475569; margin-bottom: 5px;">${escapeHtml(t.brands)}${t.panelWp ? ` <span style="color: #64748b; font-weight: 600;">(${t.panelWp} Wp)</span>` : ""}</div>
             <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">Total: ${money(t.totalPreSubsidy)}</div>
             ${showSub ? `<div style="font-size: 11px; font-weight: 600; color: #0284c7;">Net Payable: ${money(t.netCost)}</div>` : ""}
           </div>`;
@@ -1878,8 +1881,12 @@ function selectPanelCategory(tier) {
   const isDcr = isBuilding || (!pType.toLowerCase().includes("nondcr") && !pType.toLowerCase().includes("non_dcr") && (pType.toLowerCase().startsWith("dcr") || pType.toLowerCase().includes("_dcr")));
   const cfgPricing = readConfig().pricing;
   const targetRate = getPanelTierRate(activeTier, isDcr, cfgPricing);
+  const fallbackWp = Number($("ratesPanelWp")?.value) || Number($("panelWp")?.value) || 550;
+  const targetWp = getPanelTierWp(activeTier, cfgPricing, fallbackWp);
 
   if ($("panelRate")) $("panelRate").value = targetRate;
+  if ($("panelWp")) $("panelWp").value = targetWp;
+  if ($("ratesPanelWp")) $("ratesPanelWp").value = targetWp;
 
   // Clear any manual override on the 'panels' cost line item so category switch always updates final cost
   if (state.breakupConfig && typeof state.breakupConfig === "object") {
@@ -1893,8 +1900,9 @@ function selectPanelCategory(tier) {
   }
 
   if (isBuilding) {
-    state.buildingConfig = { ...(state.buildingConfig || {}), panelRate: targetRate, selectedPanelCategory: activeTier };
+    state.buildingConfig = { ...(state.buildingConfig || {}), panelRate: targetRate, panelWp: targetWp, selectedPanelCategory: activeTier };
     if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = targetRate;
+    if ($("buildingPanelWpInput")) $("buildingPanelWpInput").value = targetWp;
     updateBuildingStudio({ forceSyncFromLeft: true });
   } else {
     render();
@@ -5904,7 +5912,7 @@ function updateBuildingStudio(options = {}) {
     const leftPanelRate = $("panelRate") && $("panelRate").value !== ""
       ? Number($("panelRate").value)
       : getPanelTierRate(activeCat, true, config.pricing);
-    const leftPanelWp = Number($("ratesPanelWp")?.value) || Number($("panelWp")?.value) || 550;
+    const leftPanelWp = Number($("ratesPanelWp")?.value) || Number($("panelWp")?.value) || getPanelTierWp(activeCat, config.pricing, 550);
     const leftStructureType = $("structureType")?.value || "hotDip";
     const leftRoofArea = Number($("roofArea")?.value) || 2000;
     const leftLoanInterest = Number($("loanInterestRate")?.value) || 7.0;
@@ -6804,6 +6812,7 @@ function createNewProposal() {
   if ($("hideFinancing")) $("hideFinancing").checked = false;
   if ($("hideBankDetails")) $("hideBankDetails").checked = false;
   if ($("hideDcLogo")) $("hideDcLogo").checked = false;
+  if ($("hideOtherPanelCategories")) $("hideOtherPanelCategories").checked = false;
   if ($("solarInstalled")) $("solarInstalled").checked = false;
   if ($("includeIndividualSheets")) $("includeIndividualSheets").checked = false;
   syncCadPdfBtnVisual();
@@ -6949,7 +6958,7 @@ function attachEvents() {
   });
 
   // Report Display hide toggles
-  ["hidePayback", "hideAreaFit", "hideSubsidy", "hideCost", "hideFinancing", "hideBankDetails", "hideDcLogo", "solarInstalled", "showCadDiagram", "includeIndividualSheets"].forEach(id => {
+  ["hidePayback", "hideAreaFit", "hideSubsidy", "hideCost", "hideFinancing", "hideBankDetails", "hideDcLogo", "hideOtherPanelCategories", "solarInstalled", "showCadDiagram", "includeIndividualSheets"].forEach(id => {
     $(id)?.addEventListener("change", render);
   });
 
@@ -7168,8 +7177,6 @@ function attachEvents() {
     if ($("internalPaymentMode")) $("internalPaymentMode").value = "loan";
     $("customerLoanFields")?.classList.remove("hidden");
     if ($("hideFinancing")) $("hideFinancing").checked = false;
-  if ($("hideBankDetails")) $("hideBankDetails").checked = false;
-  if ($("hideDcLogo")) $("hideDcLogo").checked = false;
     render();
   };
   $("paneLoanEnableBtn")?.addEventListener("click", enableLoanPdf);
@@ -7230,6 +7237,9 @@ function attachEvents() {
     }
     if ($("panelWp")) $("panelWp").value = preset.defaultWp;
     if ($("ratesPanelWp")) $("ratesPanelWp").value = preset.defaultWp;
+    const curTierForWp = normalizePanelCategory(state.selectedPanelCategory || "C");
+    const activeWpInputId = curTierForWp === "A" ? "tierAWp" : (curTierForWp === "B" ? "tierBWp" : "tierCWp");
+    if ($(activeWpInputId)) $(activeWpInputId).value = preset.defaultWp;
   };
   $("panelMake")?.addEventListener("input", (e) => {
     applyPanelMakeDefaults(e.target.value);
@@ -7271,7 +7281,48 @@ function attachEvents() {
       render();
     });
   });
-  $("panelWp")?.addEventListener("input", () => render());
+  const getTierWpInputId = (tier) => {
+    const t = normalizePanelCategory(tier);
+    if (t === "A") return "tierAWp";
+    if (t === "B") return "tierBWp";
+    return "tierCWp";
+  };
+  [
+    { id: "tierAWp", tier: "A" },
+    { id: "tierBWp", tier: "B" },
+    { id: "tierCWp", tier: "C" },
+  ].forEach(({ id, tier }) => {
+    $(id)?.addEventListener("input", (e) => {
+      const val = e.target.value;
+      const num = parseFloat(val);
+      const curTier = normalizePanelCategory(state.selectedPanelCategory || "C");
+      if (curTier === tier && Number.isFinite(num) && num > 0) {
+        if ($("panelWp")) $("panelWp").value = val;
+        if ($("ratesPanelWp")) $("ratesPanelWp").value = val;
+        if ($("buildingPanelWpInput")) $("buildingPanelWpInput").value = val;
+      }
+      if (state.proposalMode === "multi_building") {
+        updateBuildingStudio({ forceSyncFromLeft: curTier === tier });
+      } else {
+        render();
+      }
+    });
+  });
+  $("panelWp")?.addEventListener("input", (e) => {
+    const val = e.target.value;
+    const num = parseFloat(val);
+    if (Number.isFinite(num) && num > 0) {
+      const wpId = getTierWpInputId(state.selectedPanelCategory || "C");
+      if ($(wpId)) $(wpId).value = val;
+      if ($("ratesPanelWp")) $("ratesPanelWp").value = val;
+      if ($("buildingPanelWpInput")) $("buildingPanelWpInput").value = val;
+    }
+    if (state.proposalMode === "multi_building") {
+      updateBuildingStudio({ forceSyncFromLeft: true });
+    } else {
+      render();
+    }
+  });
 
   // Current Bill Breakdown listeners with auto-sync to total monthly bill
   const onBillBreakdownInput = () => {
@@ -7894,6 +7945,7 @@ function attachEvents() {
         hideFinancing: (activePayMode !== "loan") || ($("hideFinancing")?.checked || false) || ($("hideCost")?.checked || false),
         hideBankDetails: Boolean($("hideBankDetails")?.checked),
         hideDcLogo: Boolean($("hideDcLogo")?.checked),
+        hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
         solarInstalled: $("solarInstalled")?.checked || false,
         proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
         customerAddress: isBuilding ? (state.buildingConfig?.buildingAddress || "Pune, Maharashtra") : ($("customerAddress")?.value || "Pune, Maharashtra"),
@@ -7953,6 +8005,7 @@ function attachEvents() {
         hideFinancing: (activePayMode !== "loan") || ($("hideFinancing")?.checked || false) || ($("hideCost")?.checked || false),
         hideBankDetails: Boolean($("hideBankDetails")?.checked),
         hideDcLogo: Boolean($("hideDcLogo")?.checked),
+        hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
         solarInstalled: $("solarInstalled")?.checked || false,
         proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
         customerAddress: isBuilding ? (state.buildingConfig?.buildingAddress || "Pune, Maharashtra") : ($("customerAddress")?.value || "Pune, Maharashtra"),
@@ -8301,6 +8354,12 @@ function attachEvents() {
         }
       } else if (id === "buildingPanelWpInput") {
         if ($("ratesPanelWp")) $("ratesPanelWp").value = el.value;
+        const activeTierWpId = normalizePanelCategory(state.selectedPanelCategory || "C") === "A"
+          ? "tierAWp"
+          : (normalizePanelCategory(state.selectedPanelCategory || "C") === "B" ? "tierBWp" : "tierCWp");
+        if ($(activeTierWpId) && el.value !== "" && Number(el.value) > 0) {
+          $(activeTierWpId).value = el.value;
+        }
       }
       if (state.proposalMode === "multi_building") {
         updateBuildingStudio();
@@ -8324,18 +8383,26 @@ function attachEvents() {
   $("ratesPanelWp")?.addEventListener("input", (e) => {
     if ($("panelWp")) $("panelWp").value = e.target.value;
     if ($("buildingPanelWpInput")) $("buildingPanelWpInput").value = e.target.value;
+    const curTier = normalizePanelCategory(state.selectedPanelCategory || "C");
+    const activeWpId = curTier === "A" ? "tierAWp" : (curTier === "B" ? "tierBWp" : "tierCWp");
+    if ($(activeWpId) && e.target.value !== "" && Number(e.target.value) > 0) {
+      $(activeWpId).value = e.target.value;
+    }
     render();
   });
   $("ratesPanelWp")?.addEventListener("change", (e) => {
     if ($("panelWp")) $("panelWp").value = e.target.value;
     if ($("buildingPanelWpInput")) $("buildingPanelWpInput").value = e.target.value;
-    render();
-  });
-
-  $("panelWp")?.addEventListener("input", (e) => {
-    if ($("ratesPanelWp")) $("ratesPanelWp").value = e.target.value;
-    if ($("buildingPanelWpInput")) $("buildingPanelWpInput").value = e.target.value;
-    render();
+    const curTier = normalizePanelCategory(state.selectedPanelCategory || "C");
+    const activeWpId = curTier === "A" ? "tierAWp" : (curTier === "B" ? "tierBWp" : "tierCWp");
+    if ($(activeWpId) && e.target.value !== "" && Number(e.target.value) > 0) {
+      $(activeWpId).value = e.target.value;
+    }
+    if (state.proposalMode === "multi_building") {
+      updateBuildingStudio({ forceSyncFromLeft: true });
+    } else {
+      render();
+    }
   });
 
   // Num Flats synchronization across left panel, multi-meter, and building studio
@@ -8911,9 +8978,12 @@ function applyBreakupConfig(estimate, input, config = readConfig()) {
         const pTypeStr = String(bSum.panelType || input.panelType || "dcr").toLowerCase();
         const isDcrFlag = !pTypeStr.includes("nondcr") && !pTypeStr.includes("non_dcr") && (pTypeStr.startsWith("dcr") || pTypeStr.includes("_dcr"));
         if (effDcWp > 0) {
+          const activePerfWp = Number(config?.performance?.panelWp) || Number(bSum.panelWp) || 550;
           option.panelTierOptions = calculatePanelTierOptions({
             dcCapacityWp: effDcWp,
             otherPreTax,
+            activePanelWp: activePerfWp,
+            fallbackPanelWp: activePerfWp,
             subsidy: option.subsidy || 0,
             contingencyRate: input.contingencyRate || (config?.pricing?.contingencyRate || 0),
             contingencyOverride: configContingency,
@@ -8939,19 +9009,32 @@ function applyBreakupConfig(estimate, input, config = readConfig()) {
       const pTypeStr = String(option.panelType || input.panelType || "dcr").toLowerCase();
       const isDcrFlag = !pTypeStr.includes("nondcr") && !pTypeStr.includes("non_dcr") && (pTypeStr.startsWith("dcr") || pTypeStr.includes("_dcr"));
       if (effDcWp > 0) {
+        const activePerfWp = Number(config?.performance?.panelWp) || Number(input?.panelWp) || 550;
+        const pricingCfg = config?.pricing || DEFAULT_CONFIG.pricing;
+        const sRate = pricingCfg.structureRates?.[input.structureType] !== undefined ? Number(pricingCfg.structureRates[input.structureType]) : 5.3;
+        const wRate = Number(pricingCfg.wiringRatePerW) || 0;
+        const iRate = pricingCfg.installationRatePerW !== undefined ? Number(pricingCfg.installationRatePerW) : 2.5;
+        const cRate = pricingCfg.consultancyRatePerW !== undefined ? Number(pricingCfg.consultancyRatePerW) : 1;
+        const varSum = finalItems.reduce((acc, it) => (["structure", "wiring", "installation", "consultancy"].includes(it.id) && !it.isHidden ? acc + (it.value || 0) : acc), 0);
+        const fixedOtherPreTax = Math.max(0, otherPreTax - varSum);
+        const perWpOtherRate = sRate + wRate + iRate + cRate;
         option.selectedPanelCategory = activeCat;
         option.panelTierOptions = calculatePanelTierOptions({
           dcCapacityWp: effDcWp,
           otherPreTax,
+          fixedOtherPreTax,
+          perWpOtherRate,
+          activePanelWp: activePerfWp,
+          fallbackPanelWp: activePerfWp,
           subsidy: option.subsidy || 0,
-          contingencyRate: input.contingencyRate || (config?.pricing?.contingencyRate || 0),
+          contingencyRate: input.contingencyRate || (pricingCfg.contingencyRate || 0),
           contingencyOverride: configContingency,
           marginRate,
           effectiveGstRate,
           gstOverride: configGst,
           isDcr: isDcrFlag,
           selectedTier: activeCat,
-          pricing: config?.pricing || DEFAULT_CONFIG.pricing,
+          pricing: pricingCfg,
         });
       }
     }
@@ -9011,8 +9094,12 @@ function buildProposalSnapshot() {
     tierANonDcrRate: numberValue("tierANonDcrRate"),
     tierBDcrRate: numberValue("tierBDcrRate"),
     tierBNonDcrRate: numberValue("tierBNonDcrRate"),
+    tierCDcrRate: numberValue("panelDcrRate"),
     panelDcrRate: numberValue("panelDcrRate"),
     panelNonDcrRate: numberValue("panelNonDcrRate"),
+    tierAWp: numberValue("tierAWp"),
+    tierBWp: numberValue("tierBWp"),
+    tierCWp: numberValue("tierCWp"),
     batteryRate: numberValue("batteryRate"),
     hotDipStructureRate: numberValue("hotDipStructureRate"),
     galvalumeStructureRate: numberValue("galvalumeStructureRate"),
@@ -9106,6 +9193,7 @@ function buildProposalSnapshot() {
     hideFinancing: $("hideFinancing")?.checked || false,
     hideBankDetails: $("hideBankDetails")?.checked || false,
     hideDcLogo: $("hideDcLogo")?.checked || false,
+    hideOtherPanelCategories: $("hideOtherPanelCategories")?.checked || false,
     solarInstalled: $("solarInstalled")?.checked || false,
     proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
     customerAddress: $("customerAddress")?.value || "Pune, Maharashtra",
@@ -9944,6 +10032,9 @@ window.loadProposalState = function(data) {
       if ($("tierBNonDcrRate") && p.tierBNonDcrRatePerWp !== undefined) $("tierBNonDcrRate").value = p.tierBNonDcrRatePerWp;
       if ($("panelDcrRate") && p.panelDcrRatePerWp !== undefined) $("panelDcrRate").value = p.panelDcrRatePerWp;
       if ($("panelNonDcrRate") && p.panelNonDcrRatePerWp !== undefined) $("panelNonDcrRate").value = p.panelNonDcrRatePerWp;
+      if ($("tierAWp") && p.tierAWp !== undefined) $("tierAWp").value = p.tierAWp;
+      if ($("tierBWp") && p.tierBWp !== undefined) $("tierBWp").value = p.tierBWp;
+      if ($("tierCWp") && p.tierCWp !== undefined) $("tierCWp").value = p.tierCWp;
       if ($("batteryRate") && p.batteryRatePerWh !== undefined) $("batteryRate").value = p.batteryRatePerWh;
       if (p.structureRates) {
         if ($("hotDipStructureRate") && p.structureRates.hotDip !== undefined) $("hotDipStructureRate").value = p.structureRates.hotDip;
@@ -10285,6 +10376,22 @@ window.loadProposalState = function(data) {
 
     // Close modal immediately
     if ($("loadProposalModal")) $("loadProposalModal").style.display = "none";
+
+    // Re-sync active category rate & Wp if older saved proposal didn't store tier-specific Wp
+    const loadedCatForWp = normalizePanelCategory(
+      sData.sizing?.selectedPanelCategory ||
+      sData.buildingConfig?.selectedPanelCategory ||
+      state.selectedPanelCategory ||
+      "C"
+    );
+    const hasTierWpSaved = sData.rates && (sData.rates.tierAWp || sData.rates.tierBWp || sData.rates.tierCWp);
+    if (!hasTierWpSaved) {
+      const restoredWp = Number($("ratesPanelWp")?.value) || Number($("panelWp")?.value) || 0;
+      if (restoredWp > 0) {
+        const activeWpElId = loadedCatForWp === "A" ? "tierAWp" : (loadedCatForWp === "B" ? "tierBWp" : "tierCWp");
+        if ($(activeWpElId)) $(activeWpElId).value = restoredWp;
+      }
+    }
 
     // Re-render calculations & workspace
     try {

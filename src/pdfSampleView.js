@@ -112,6 +112,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
     : (typeof document !== "undefined" ? document.getElementById("showCadDiagram")?.checked !== false : true);
   const hideBankDetails = Boolean(hideFlags.hideBankDetails);
   const hideDcLogo = Boolean(hideFlags.hideDcLogo);
+  const hideOtherPanelCategories = Boolean(hideFlags.hideOtherPanelCategories);
 
   const FLATS_PER_LEDGER_PAGE = 32;
   const ledgerPagesCount = Math.max(1, Math.ceil(flatLedger.length / FLATS_PER_LEDGER_PAGE));
@@ -201,9 +202,16 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           </tbody>
         </table>
 
-        ${Array.isArray(summary.panelTierOptions) && summary.panelTierOptions.length > 0 ? `
+        ${Array.isArray(summary.panelTierOptions) && summary.panelTierOptions.length > 0 ? (() => {
+          const visibleTiers = hideOtherPanelCategories
+            ? (() => {
+                const sel = summary.panelTierOptions.filter((t) => t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault));
+                return sel.length > 0 ? sel : [summary.panelTierOptions[summary.panelTierOptions.length - 1]];
+              })()
+            : summary.panelTierOptions;
+          return `
         <div style="margin-bottom: 3mm;">
-          <div style="font-size: 8.2pt; font-weight: 700; color: #0f172a; margin-bottom: 1.5mm;">Panel Brand Category Options (Total System Cost)</div>
+          <div style="font-size: 8.2pt; font-weight: 700; color: #0f172a; margin-bottom: 1.5mm;">${hideOtherPanelCategories ? "Selected Panel Brand Category" : "Panel Brand Category Options (Total System Cost)"}</div>
           <table class="pdf-table" style="margin-bottom: 0; width: 100% !important; min-width: 0 !important; font-size: 7.2pt;">
             <thead>
               <tr style="background-color: #334155; color: #ffffff;">
@@ -213,18 +221,20 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
               </tr>
             </thead>
             <tbody>
-              ${summary.panelTierOptions.map((t) => {
+              ${visibleTiers.map((t) => {
                 const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
+                const brandsWithWp = t.panelWp ? `${t.brands} (${t.panelWp} Wp)` : t.brands;
                 return `
               <tr style="${isSel ? "background: #f0fdf4; font-weight: 700; color: #166534;" : ""}">
                 <td style="padding: 1.3mm 2mm;">${t.label}${isSel ? " (Selected)" : ""}</td>
-                <td style="padding: 1.3mm 2mm;">${t.brands}</td>
+                <td style="padding: 1.3mm 2mm;">${brandsWithWp}</td>
                 <td style="padding: 1.3mm 2mm; text-align: right; font-weight: 700;">${formatCurrency(t.totalPreSubsidy)}</td>
               </tr>`;
               }).join("")}
             </tbody>
           </table>
-        </div>` : ""}
+        </div>`;
+        })() : ""}
 
         ${(() => {
           const bldgSched = calculatePaymentSchedule(summary.totalBuildingGrossCost);
@@ -499,7 +509,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
             </tr>
           </thead>
           <tbody>
-            ${getProposalWarrantyMaterialRows({ inverterLabel: "INVERTER ARCHITECTURE", inverterSpec: warrantyInverterSpec, isBuilding: true }).map(([sr, prod, spec, warr]) => `
+            ${getProposalWarrantyMaterialRows({ inverterLabel: "INVERTER ARCHITECTURE", inverterSpec: warrantyInverterSpec, isBuilding: true, selectedPanelCategory: summary.selectedPanelCategory || "C", hideOtherPanelCategories }).map(([sr, prod, spec, warr]) => `
             <tr><td style="text-align: center; font-weight: 700;">${sr}</td><td><strong>${prod}</strong></td><td>${spec}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">${warr.replace(/\n/g, "<br>")}</td></tr>`).join("")}
           </tbody>
         </table>
@@ -878,6 +888,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
   const hideCost = Boolean(hideFlags.hideCost);
   const hideBankDetails = Boolean(hideFlags.hideBankDetails);
   const hideDcLogo = Boolean(hideFlags.hideDcLogo);
+  const hideOtherPanelCategories = Boolean(hideFlags.hideOtherPanelCategories);
   const solarInstalled = Boolean(hideFlags.solarInstalled);
   const effectiveIsLoan = isLoan && !hideCost;
 
@@ -1233,9 +1244,16 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
           <div>* GST: 70% goods @ 5% + 30% services @ 18% = 8.9% effective rate.</div>
           <div>* Quotation validity: 15 days. Full contract value is payable to Aditya Cnergy (Cnergy Group) regardless of central subsidy disbursement.</div>
         </div>
-        ${Array.isArray(option.panelTierOptions) && option.panelTierOptions.length > 0 ? `
+        ${Array.isArray(option.panelTierOptions) && option.panelTierOptions.length > 0 ? (() => {
+          const visibleTiers = hideOtherPanelCategories
+            ? (() => {
+                const sel = option.panelTierOptions.filter((t) => t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault));
+                return sel.length > 0 ? sel : [option.panelTierOptions[option.panelTierOptions.length - 1]];
+              })()
+            : option.panelTierOptions;
+          return `
         <div style="margin-bottom: 2.5mm;">
-          <div style="font-size: 7.8pt; font-weight: 700; color: #0f172a; margin-bottom: 1mm;">Panel Brand Category Options (Total System Cost):</div>
+          <div style="font-size: 7.8pt; font-weight: 700; color: #0f172a; margin-bottom: 1mm;">${hideOtherPanelCategories ? "Selected Panel Brand Category:" : "Panel Brand Category Options (Total System Cost):"}</div>
           <table class="pdf-table" style="margin-bottom: 0; width: 100% !important; min-width: 0 !important; font-size: 7pt;">
             <thead>
               <tr style="background-color: #334155; color: #ffffff;">
@@ -1245,18 +1263,20 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
               </tr>
             </thead>
             <tbody>
-              ${option.panelTierOptions.map((t) => {
+              ${visibleTiers.map((t) => {
                 const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
+                const brandsWithWp = t.panelWp ? `${t.brands} (${t.panelWp} Wp)` : t.brands;
                 return `
               <tr style="${isSel ? "background: #f0fdf4; font-weight: 700; color: #166534;" : ""}">
                 <td style="padding: 1mm 2mm;">${t.label}${isSel ? " (Selected)" : ""}</td>
-                <td style="padding: 1mm 2mm;">${t.brands}</td>
+                <td style="padding: 1mm 2mm;">${brandsWithWp}</td>
                 <td style="padding: 1mm 2mm; text-align: right; font-weight: 700;">${formatCurrency(t.totalPreSubsidy)}</td>
               </tr>`;
               }).join("")}
             </tbody>
           </table>
-        </div>` : ""}` : ""}
+        </div>`;
+        })() : ""}` : ""}
 
         <!-- Side-by-Side MSEDCL Electricity Bill Comparison -->
         <div style="font-weight: 700; font-size: 8.2pt; color: #0f172a; margin-bottom: 1.5mm;">MSEDCL Electricity Bill Comparison &amp; Projected Savings:</div>
@@ -1471,7 +1491,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
             </tr>
           </thead>
           <tbody>
-            ${getProposalWarrantyMaterialRows({ inverterLabel: `${mainInverterPrefix.toUpperCase()} INVERTER`, inverterSpec: inverterWarrantySpec, isBuilding: false }).map(([sr, prod, spec, warr]) => `
+            ${getProposalWarrantyMaterialRows({ inverterLabel: `${mainInverterPrefix.toUpperCase()} INVERTER`, inverterSpec: inverterWarrantySpec, isBuilding: false, selectedPanelCategory: option.selectedPanelCategory || "C", hideOtherPanelCategories }).map(([sr, prod, spec, warr]) => `
             <tr><td style="text-align: center; font-weight: 700;">${sr}</td><td><strong>${prod}</strong></td><td>${spec}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">${warr.replace(/\n/g, "<br>")}</td></tr>`).join("")}
           </tbody>
         </table>
@@ -1649,6 +1669,7 @@ export function buildSamplePdfPages(estimates, selectedOption, hideFlags = {}) {
     if (resolvedFlags.hideFinancing === undefined) resolvedFlags.hideFinancing = Boolean(document.getElementById("hideFinancing")?.checked);
     if (resolvedFlags.hideBankDetails === undefined) resolvedFlags.hideBankDetails = Boolean(document.getElementById("hideBankDetails")?.checked);
     if (resolvedFlags.hideDcLogo === undefined) resolvedFlags.hideDcLogo = Boolean(document.getElementById("hideDcLogo")?.checked);
+    if (resolvedFlags.hideOtherPanelCategories === undefined) resolvedFlags.hideOtherPanelCategories = Boolean(document.getElementById("hideOtherPanelCategories")?.checked);
     if (resolvedFlags.solarInstalled === undefined) resolvedFlags.solarInstalled = Boolean(document.getElementById("solarInstalled")?.checked);
   }
 
@@ -1923,6 +1944,7 @@ export function initPdfSampleView() {
           hideFinancing: paymentMode !== "loan" || hideCost || Boolean(document.getElementById("hideFinancing")?.checked),
           hideBankDetails: Boolean(document.getElementById("hideBankDetails")?.checked),
           hideDcLogo: Boolean(document.getElementById("hideDcLogo")?.checked),
+          hideOtherPanelCategories: Boolean(document.getElementById("hideOtherPanelCategories")?.checked),
           solarInstalled: Boolean(document.getElementById("solarAlreadyInstalled")?.checked),
           customerAddress: (document.getElementById("customerAddress")?.value || "").trim(),
           proposalSerialNo: document.getElementById("proposalSerialNo")?.value || "DC/2026-27/PROP-1140",

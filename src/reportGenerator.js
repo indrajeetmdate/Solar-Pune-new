@@ -366,8 +366,17 @@ export function getProposalTermsCategories(costBreakup = {}, { hideBankDetails =
   });
 }
 
-export function getProposalWarrantyMaterialRows({ inverterLabel = "ONGRID INVERTER", inverterSpec = "Grid-Tied Solar Inverter (IP65)", isBuilding = false } = {}) {
-  const panelBrandsSummary = "Cat A: Adani / Waaree / Premier / Usha | Cat B: UTL / Gautam | Cat C: Sova";
+export function getProposalWarrantyMaterialRows({ inverterLabel = "ONGRID INVERTER", inverterSpec = "Grid-Tied Solar Inverter (IP65)", isBuilding = false, selectedPanelCategory = "C", hideOtherPanelCategories = false } = {}) {
+  const catBrands = {
+    A: "Cat A: Adani / Waaree / Premier / Usha",
+    B: "Cat B: UTL / Gautam",
+    C: "Cat C: Sova",
+  };
+  const normCat = String(selectedPanelCategory || "C").trim().toUpperCase();
+  const activeCatKey = (normCat === "A" || normCat === "B" || normCat === "C") ? normCat : "C";
+  const panelBrandsSummary = hideOtherPanelCategories
+    ? catBrands[activeCatKey]
+    : `${catBrands.A} | ${catBrands.B} | ${catBrands.C}`;
   const invMake = inverterSpec && !/feston/i.test(inverterSpec) ? `Feston / ${inverterSpec}` : (inverterSpec || "Feston");
   return [
     ["1", "SOLAR PANELS", panelBrandsSummary, "12-Year Manufacturer's Product /\n30-Year Manufacturer's Performance Warranty"],
@@ -420,6 +429,7 @@ export async function generateBuildingProposalPDF({
   const includeIndividualSheets = hideFlags.includeIndividualSheets || false;
   const hideBankDetails = Boolean(hideFlags.hideBankDetails);
   const hideDcLogo = Boolean(hideFlags.hideDcLogo);
+  const hideOtherPanelCategories = Boolean(hideFlags.hideOtherPanelCategories);
   const showCadDiagram = hideFlags.showCadDiagram !== undefined 
     ? Boolean(hideFlags.showCadDiagram) 
     : (hideFlags.hideCadDiagram !== undefined ? !hideFlags.hideCadDiagram : true);
@@ -614,19 +624,32 @@ export async function generateBuildingProposalPDF({
 
   // Panel Brand Category Cost Options (A / B / C - Total System Cost only)
   if (Array.isArray(summary.panelTierOptions) && summary.panelTierOptions.length > 0 && doc.autoTable) {
-    const selectedBldgTierIndex = summary.panelTierOptions.findIndex((t) =>
+    const visibleBldgTiers = hideOtherPanelCategories
+      ? (() => {
+          const sel = summary.panelTierOptions.filter((t) =>
+            t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)
+          );
+          return sel.length > 0 ? sel : [summary.panelTierOptions[summary.panelTierOptions.length - 1]];
+        })()
+      : summary.panelTierOptions;
+    const selectedBldgTierIndex = visibleBldgTiers.findIndex((t) =>
       t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)
     );
     doc.setTextColor(COLORS.primary);
     doc.setFontSize(10);
     doc.setFont("helvetica", "bold");
-    doc.text("Panel Brand Category Options (Total System Cost)", margin, yPos);
+    doc.text(
+      hideOtherPanelCategories ? "Selected Panel Brand Category" : "Panel Brand Category Options (Total System Cost)",
+      margin,
+      yPos
+    );
     yPos += 4;
-    const tierBody = summary.panelTierOptions.map((t) => {
+    const tierBody = visibleBldgTiers.map((t) => {
       const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
+      const brandsWithWp = t.panelWp ? `${t.brands} (${t.panelWp} Wp)` : t.brands;
       return [
         `${t.label}${isSel ? " (Selected)" : ""}`,
-        t.brands,
+        brandsWithWp,
         formatCurrency(t.totalPreSubsidy),
       ];
     });
@@ -1028,6 +1051,8 @@ export async function generateBuildingProposalPDF({
     inverterLabel: "INVERTER ARCHITECTURE",
     inverterSpec: warrantyInverterSpec,
     isBuilding: true,
+    selectedPanelCategory: summary.selectedPanelCategory || "C",
+    hideOtherPanelCategories,
   });
 
   if (doc.autoTable) {
@@ -1518,7 +1543,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   // Use the explicitly selected option (passed from UI), falling back to recommended
   const option = selectedOption || estimates.recommended;
 
-  const { hidePayback, hideAreaFit, hideSubsidy, hideCost, hideFinancing, hideBankDetails, hideDcLogo, solarInstalled } = hideFlags;
+  const { hidePayback, hideAreaFit, hideSubsidy, hideCost, hideFinancing, hideBankDetails, hideDcLogo, hideOtherPanelCategories, solarInstalled } = hideFlags;
   const proposalSerialNo = hideFlags.proposalSerialNo || 
                            option.proposalSerialNo || 
                            (typeof document !== "undefined" && document.getElementById("proposalSerialNo")?.value) || 
@@ -2334,18 +2359,31 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
     // Panel Brand Category Options (A / B / C - Total System Cost only, no per-Wp rates)
     if (Array.isArray(option.panelTierOptions) && option.panelTierOptions.length > 0 && doc.autoTable) {
-      const selectedTierIndex = option.panelTierOptions.findIndex((t) =>
+      const visibleTiers = hideOtherPanelCategories
+        ? (() => {
+            const sel = option.panelTierOptions.filter((t) =>
+              t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)
+            );
+            return sel.length > 0 ? sel : [option.panelTierOptions[option.panelTierOptions.length - 1]];
+          })()
+        : option.panelTierOptions;
+      const selectedTierIndex = visibleTiers.findIndex((t) =>
         t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)
       );
       doc.setFont("helvetica", "bold");
       doc.setFontSize(8.5);
       doc.setTextColor(COLORS.black);
-      doc.text("Panel Brand Category Options (Total System Cost):", margin, yPos + 1.5);
+      doc.text(
+        hideOtherPanelCategories ? "Selected Panel Brand Category:" : "Panel Brand Category Options (Total System Cost):",
+        margin,
+        yPos + 1.5
+      );
       yPos += 3.5;
       const tierHead = [["Category", "Panel Brands", "Total System Cost (Inc. GST)"]];
-      const tierRows = option.panelTierOptions.map((t) => {
+      const tierRows = visibleTiers.map((t) => {
         const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
-        return [`${t.label}${isSel ? " (Selected)" : ""}`, t.brands, formatCurrency(t.totalPreSubsidy)];
+        const brandsWithWp = t.panelWp ? `${t.brands} (${t.panelWp} Wp)` : t.brands;
+        return [`${t.label}${isSel ? " (Selected)" : ""}`, brandsWithWp, formatCurrency(t.totalPreSubsidy)];
       });
       doc.autoTable({
         startY: yPos,
@@ -2890,6 +2928,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     inverterLabel: warrantyInverterLabel,
     inverterSpec: warrantyInverterSpec,
     isBuilding: false,
+    selectedPanelCategory: option.selectedPanelCategory || "C",
+    hideOtherPanelCategories: Boolean(hideOtherPanelCategories),
   });
 
   doc.autoTable({
