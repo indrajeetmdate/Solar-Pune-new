@@ -8475,6 +8475,7 @@ const handleOpenPdfProposal = () => {
     hideBankDetails: Boolean($("hideBankDetails")?.checked),
     hideDcLogo: Boolean($("hideDcLogo")?.checked),
     hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
+    panelMake: $("panelMake")?.value || state.buildingConfig?.panelMake || "",
     solarInstalled: $("solarInstalled")?.checked || false,
     proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
     saveEnergyCharges: $("saveEnergyCharges")?.checked !== false,

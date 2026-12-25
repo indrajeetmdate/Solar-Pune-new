@@ -1113,7 +1113,19 @@ export function buildSingleCustomerEstimateForFlat(flat = {}, buildingData = {},
   const selectedTierOpt = tierList.find((t) => (t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault))) || null;
   const activePanelCat = normalizePanelCategory(summary.selectedPanelCategory || selectedTierOpt?.tier || "C");
   const panelWp = Number(selectedTierOpt?.panelWp) || Number(summary.panelWp) || Number(buildingData?.panelWp) || 550;
-  const panelBrand = selectedTierOpt?.brands || summary.panelMake || buildingData?.panelMake || "Tier-1 DCR Mono PERC";
+  const isGenericMake = (val) => {
+    const s = String(val || "").trim();
+    return !s || /^tier[\s-]*1\b/i.test(s);
+  };
+  const candidateMakes = [
+    baseHideFlags.panelMake,
+    summary.panelMake,
+    buildingData?.panelMake,
+    typeof document !== "undefined" ? document.getElementById("panelMake")?.value : "",
+  ];
+  const explicitPanelMake = candidateMakes.map((v) => String(v || "").trim()).find((v) => !isGenericMake(v)) || "";
+  const hasSpecificPanelMake = Boolean(explicitPanelMake);
+  const panelBrand = explicitPanelMake || selectedTierOpt?.brands || "Tier-1 DCR Mono PERC";
   const panelType = summary.panelType || buildingData?.panelType || "dcr";
 
   const flatGross = Math.round(Number(flat.grossCost) || 0);
@@ -1134,6 +1146,7 @@ export function buildSingleCustomerEstimateForFlat(flat = {}, buildingData = {},
       : (bldgGross > 0 ? Math.round((Number(t.totalPreSubsidy) || 0) * (flatGross / bldgGross)) : flatGross);
     return {
       ...t,
+      brands: (isSel && hasSpecificPanelMake) ? explicitPanelMake : t.brands,
       isSelected: isSel,
       totalPreSubsidy: tierTotal,
       netCost: Math.max(0, tierTotal - flatSubsidy),
@@ -1295,6 +1308,8 @@ export function buildSingleCustomerEstimateForFlat(flat = {}, buildingData = {},
   const hideFlags = {
     ...baseHideFlags,
     isBuildingProposal: false,
+    isSeparateIndividualProposal: true,
+    panelMake: hasSpecificPanelMake ? explicitPanelMake : "",
     buildingData: null,
     includeIndividualSheets: false,
     showCadDiagram: false,

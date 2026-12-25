@@ -2206,4 +2206,72 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Separate Individual Proposal PDF Size, Sizing Fields & Formatting verified successfully!");
 }
 
+// =========================================================================
+// TEST 25: Separate Individual Proposal Uses Selected Panel Make from Project Inputs
+// =========================================================================
+{
+  console.log("\nTesting Separate Individual Proposal Selected Panel Make...");
+  const panelMakeEl = document.getElementById("panelMake");
+  const tierAWpEl = document.getElementById("tierAWp");
+  const tierSelectEl = document.getElementById("selectedPanelCategory");
+  const hideOtherEl = document.getElementById("hideOtherPanelCategories");
+  const origMake = panelMakeEl.value;
+  const origTierAWp = tierAWpEl.value;
+  const origTier = tierSelectEl.value;
+  const origHideOther = hideOtherEl.checked;
+
+  try {
+    const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+    if (modeMultiBtn) modeMultiBtn.click();
+
+    tierSelectEl.value = "A";
+    tierSelectEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+    panelMakeEl.value = "Adani";
+    panelMakeEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+    // Override Category A wattage to 610 Wp after preset defaults (Adani defaults to 630 Wp)
+    tierAWpEl.value = "610";
+    tierAWpEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+    hideOtherEl.checked = true;
+    hideOtherEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+
+    window.updateBuildingStudio({ forceSyncFromLeft: true });
+    const sepBtn = document.getElementById("downloadSeparateProposalsBtn");
+    sepBtn.click();
+    const previewBtn0 = document.querySelector("#sepPropsTableBody .sep-prop-preview-btn[data-flat-idx=\"0\"]");
+    assert.ok(previewBtn0, "Separate proposals modal must have Preview button for Flat 0");
+    previewBtn0.click();
+
+    const htmlHidden = document.getElementById("pdfSampleViewPages").innerHTML;
+    assert.ok(htmlHidden.includes("1123 × 2279 mm (610 Wp each) · Adani (610 Wp)"), "Panel Specification must show selected make Adani (610 Wp)");
+    assert.ok(!htmlHidden.includes("Adani / Waaree / Premier / Usha"), "Separate individual proposal must NOT show unselected brands when Adani is selected");
+    assert.ok(htmlHidden.includes("Cat A: Adani"), "Warranty table SOLAR PANELS row must show Cat A: Adani");
+    const catStart = htmlHidden.indexOf("Selected Panel Brand Category:");
+    const catSnippet = htmlHidden.slice(catStart, htmlHidden.indexOf("</table>", catStart) + 8);
+    assert.ok(catSnippet.includes("Adani (610 Wp)"), "Selected Panel Brand Category table must show Adani (610 Wp)");
+
+    // Also verify when hideOtherPanelCategories is false
+    const modal = document.getElementById("pdfSampleViewModal");
+    if (modal) modal.style.display = "none";
+    hideOtherEl.checked = false;
+    hideOtherEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+    sepBtn.click();
+    document.querySelector("#sepPropsTableBody .sep-prop-preview-btn[data-flat-idx=\"0\"]").click();
+    const htmlShown = document.getElementById("pdfSampleViewPages").innerHTML;
+    assert.ok(htmlShown.includes("Cat A: Adani | Cat B: UTL / Gautam | Cat C: Sova"), "With other categories shown, active Cat A must show selected make Adani only");
+    if (modal) modal.style.display = "none";
+  } finally {
+    panelMakeEl.value = origMake;
+    panelMakeEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+    tierAWpEl.value = origTierAWp;
+    tierAWpEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+    tierSelectEl.value = origTier;
+    tierSelectEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+    hideOtherEl.checked = origHideOther;
+    hideOtherEl.dispatchEvent(new window.Event("change", { bubbles: true }));
+    const modeSingleBtn = document.getElementById("modeSingleBtn");
+    if (modeSingleBtn) modeSingleBtn.click();
+  }
+  console.log("✓ Separate Individual Proposal Selected Panel Make verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

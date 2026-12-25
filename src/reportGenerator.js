@@ -393,7 +393,7 @@ export function getProposalTermsCategories(costBreakup = {}, { hideBankDetails =
   });
 }
 
-export function getProposalWarrantyMaterialRows({ inverterLabel = "ONGRID INVERTER", inverterSpec = "Grid-Tied Solar Inverter (IP65)", isBuilding = false, selectedPanelCategory = "C", hideOtherPanelCategories = false } = {}) {
+export function getProposalWarrantyMaterialRows({ inverterLabel = "ONGRID INVERTER", inverterSpec = "Grid-Tied Solar Inverter (IP65)", isBuilding = false, selectedPanelCategory = "C", hideOtherPanelCategories = false, selectedPanelMake = "" } = {}) {
   const catBrands = {
     A: "Cat A: Adani / Waaree / Premier / Usha",
     B: "Cat B: UTL / Gautam",
@@ -401,6 +401,10 @@ export function getProposalWarrantyMaterialRows({ inverterLabel = "ONGRID INVERT
   };
   const normCat = String(selectedPanelCategory || "C").trim().toUpperCase();
   const activeCatKey = (normCat === "A" || normCat === "B" || normCat === "C") ? normCat : "C";
+  const cleanSelectedMake = String(selectedPanelMake || "").trim();
+  if (cleanSelectedMake && !/^tier[\s-]*1\b/i.test(cleanSelectedMake)) {
+    catBrands[activeCatKey] = `Cat ${activeCatKey}: ${cleanSelectedMake}`;
+  }
   const panelBrandsSummary = hideOtherPanelCategories
     ? catBrands[activeCatKey]
     : `${catBrands.A} | ${catBrands.B} | ${catBrands.C}`;
@@ -3122,6 +3126,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     isBuilding: false,
     selectedPanelCategory: option.selectedPanelCategory || "C",
     hideOtherPanelCategories: Boolean(hideOtherPanelCategories),
+    selectedPanelMake: hideFlags.isSeparateIndividualProposal ? (hideFlags.panelMake || input.panelMake || "") : "",
   });
 
   doc.autoTable({

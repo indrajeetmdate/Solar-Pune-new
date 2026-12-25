@@ -1591,7 +1591,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
             </tr>
           </thead>
           <tbody>
-            ${getProposalWarrantyMaterialRows({ inverterLabel: `${mainInverterPrefix.toUpperCase()} INVERTER`, inverterSpec: inverterWarrantySpec, isBuilding: false, selectedPanelCategory: option.selectedPanelCategory || "C", hideOtherPanelCategories }).map(([sr, prod, spec, warr]) => `
+            ${getProposalWarrantyMaterialRows({ inverterLabel: `${mainInverterPrefix.toUpperCase()} INVERTER`, inverterSpec: inverterWarrantySpec, isBuilding: false, selectedPanelCategory: option.selectedPanelCategory || "C", hideOtherPanelCategories, selectedPanelMake: hideFlags.isSeparateIndividualProposal ? (hideFlags.panelMake || input.panelMake || "") : "" }).map(([sr, prod, spec, warr]) => `
             <tr><td style="text-align: center; font-weight: 700;">${sr}</td><td><strong>${prod}</strong></td><td>${spec}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">${warr.replace(/\n/g, "<br>")}</td></tr>`).join("")}
           </tbody>
         </table>
