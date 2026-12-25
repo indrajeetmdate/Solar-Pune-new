@@ -63,6 +63,10 @@ export function calculateLatestSerialInfo(proposalsList) {
   };
 }
 
+const SUMMARY_COLS = 'id, proposal_serial_no, customer_name, mobile_number, email_address, system_capacity_kw, total_cost, created_at';
+const LEGACY_SUMMARY_COLS = 'id, customer_name, mobile_number, email_address, created_at';
+const SERIAL_ONLY_COLS = 'id, proposal_serial_no, created_at';
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method Not Allowed' });
@@ -80,24 +84,69 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { search, latest } = req.query;
+    const { search, latest, id, serial, includeState, summary } = req.query || {};
+    const wantFullState = includeState === 'true' && summary !== 'true';
 
-    // Fast-path: Auto-recognise latest proposal number on app load
+    // Fast-path 1: Lazy-load a single full proposal (including state_data) on demand when editing/opening
+    if (id && String(id).trim() !== '') {
+      const { data: singleById, error: idErr } = await supabase
+        .from('proposals')
+        .select('*')
+        .eq('id', String(id).trim())
+        .limit(1);
+      if (idErr) throw idErr;
+      const item = Array.isArray(singleById) && singleById.length > 0 ? singleById[0] : null;
+      return res.status(200).json({ success: true, data: item ? [item] : [], item });
+    }
+
+    if (serial && String(serial).trim() !== '') {
+      const cleanSerial = String(serial).trim();
+      const { data: singleBySerial, error: serialErr } = await supabase
+        .from('proposals')
+        .select('*')
+        .eq('proposal_serial_no', cleanSerial)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      if (serialErr) throw serialErr;
+      const item = Array.isArray(singleBySerial) && singleBySerial.length > 0 ? singleBySerial[0] : null;
+      return res.status(200).json({ success: true, data: item ? [item] : [], item });
+    }
+
+    // Fast-path 2: Auto-recognise latest proposal number on app load (no state_data blob)
     if (latest === 'true') {
       const { data: recentProposals, error: recentError } = await supabase
         .from('proposals')
-        .select('id, proposal_serial_no, customer_name, mobile_number, email_address, created_at, state_data')
+        .select(SERIAL_ONLY_COLS)
         .order('created_at', { ascending: false })
         .limit(100);
 
-      if (recentError) throw recentError;
-      const serialInfo = calculateLatestSerialInfo(recentProposals || []);
+      if (!recentError) {
+        const serialInfo = calculateLatestSerialInfo(recentProposals || []);
+        return res.status(200).json({
+          success: true,
+          data: recentProposals || [],
+          ...serialInfo
+        });
+      }
+
+      // Legacy fallback if proposal_serial_no column not migrated
+      const { data: legacyRecent, error: legacyRecentErr } = await supabase
+        .from('proposals')
+        .select('id, created_at, state_data')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (legacyRecentErr) throw legacyRecentErr;
+      const serialInfo = calculateLatestSerialInfo(legacyRecent || []);
       return res.status(200).json({
         success: true,
-        data: recentProposals || [],
+        data: (legacyRecent || []).map(({ id: rid, created_at }) => ({ id: rid, created_at })),
         ...serialInfo
       });
     }
+
+    // List/Search queries return lightweight display columns only unless includeState=true
+    const selectCols = wantFullState ? '*' : SUMMARY_COLS;
+    const listLimit = search && search.trim() !== '' ? 50 : 50;
 
     if (search && search.trim() !== '') {
       const searchTerm = `%${search.trim()}%`;
@@ -105,41 +154,58 @@ export default async function handler(req, res) {
       // Attempt search including proposal_serial_no
       const { data: advancedData, error: advancedError } = await supabase
         .from('proposals')
-        .select('*')
+        .select(selectCols)
         .or(`customer_name.ilike.${searchTerm},mobile_number.ilike.${searchTerm},email_address.ilike.${searchTerm},proposal_serial_no.ilike.${searchTerm}`)
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(listLimit);
 
       if (!advancedError) {
         const serialInfo = calculateLatestSerialInfo(advancedData || []);
-        return res.status(200).json({ success: true, data: advancedData, ...serialInfo });
+        return res.status(200).json({ success: true, data: advancedData, summaryOnly: !wantFullState, ...serialInfo });
       }
 
       // If proposal_serial_no column not yet migrated in database, fall back to core columns search
       const { data: fallbackData, error: fallbackError } = await supabase
         .from('proposals')
-        .select('*')
+        .select(wantFullState ? '*' : LEGACY_SUMMARY_COLS)
         .or(`customer_name.ilike.${searchTerm},mobile_number.ilike.${searchTerm},email_address.ilike.${searchTerm}`)
         .order('created_at', { ascending: false })
-        .limit(50);
+        .limit(listLimit);
 
       if (fallbackError) throw fallbackError;
       const serialInfo = calculateLatestSerialInfo(fallbackData || []);
-      return res.status(200).json({ success: true, data: fallbackData, ...serialInfo });
+      return res.status(200).json({ success: true, data: fallbackData, summaryOnly: !wantFullState, ...serialInfo });
     }
 
     const { data, error } = await supabase
       .from('proposals')
-      .select('*')
+      .select(selectCols)
       .order('created_at', { ascending: false })
-      .limit(50);
+      .limit(listLimit);
 
-    if (error) throw error;
-    
-    const serialInfo = calculateLatestSerialInfo(data || []);
+    if (!error) {
+      const serialInfo = calculateLatestSerialInfo(data || []);
+      return res.status(200).json({ 
+        success: true, 
+        data: data,
+        summaryOnly: !wantFullState,
+        ...serialInfo
+      });
+    }
+
+    // Legacy fallback if summary columns are not yet migrated
+    const { data: legacyData, error: legacyErr } = await supabase
+      .from('proposals')
+      .select(wantFullState ? '*' : LEGACY_SUMMARY_COLS)
+      .order('created_at', { ascending: false })
+      .limit(listLimit);
+    if (legacyErr) throw legacyErr;
+
+    const serialInfo = calculateLatestSerialInfo(legacyData || []);
     return res.status(200).json({ 
       success: true, 
-      data: data,
+      data: legacyData,
+      summaryOnly: !wantFullState,
       ...serialInfo
     });
   } catch (error) {

@@ -446,18 +446,18 @@ export async function deleteCrmLeadById(leadId) {
  * Synchronizes saved customer proposals (from localStorage and server) into CRM Leads.
  * Any saved proposal creates or enriches a CRM lead record with proposal details.
  */
-export async function syncSavedCustomersWithLeads() {
-  const leads = await fetchCrmLeads();
+export async function syncSavedCustomersWithLeads(existingLeads = null) {
+  const leads = Array.isArray(existingLeads) ? existingLeads : await fetchCrmLeads();
   let savedProposals = [];
   try {
     const raw = localStorage.getItem('solar_saved_proposals');
     if (raw) savedProposals = JSON.parse(raw);
   } catch (_) {}
 
-  // Attempt to fetch server proposals if reachable
+  // Lazy-load lightweight proposal summaries only (no heavy state_data JSON blobs on CRM homescreen)
   if (typeof fetch === 'function') {
     try {
-      const res = await fetch('/api/load-proposals');
+      const res = await fetch('/api/load-proposals?summary=true');
       if (res.ok) {
         const json = await res.json();
         if (json && json.success && Array.isArray(json.data)) {
@@ -474,14 +474,14 @@ export async function syncSavedCustomersWithLeads() {
                 customerName: sp.customer_name,
                 mobileNumber: sp.mobile_number,
                 emailAddress: sp.email_address,
-                customerAddress: sp.state_data?.input?.customerAddress || sp.customer_address,
+                customerAddress: sp.customer_address || sp.state_data?.input?.customerAddress,
                 sanctionedLoad: sp.sanctioned_load || sp.state_data?.input?.sanctionedLoad,
-                monthlyUnits: sp.state_data?.input?.monthlyUnits,
-                monthlyBill: sp.state_data?.input?.monthlyBill,
+                monthlyUnits: sp.monthly_units || sp.state_data?.input?.monthlyUnits,
+                monthlyBill: sp.monthly_bill || sp.state_data?.input?.monthlyBill,
                 systemCapacityKw: sp.system_capacity_kw || sp.state_data?.state?.estimates?.recommended?.dcCapacityKw,
                 totalCost: sp.total_cost || sp.state_data?.state?.estimates?.recommended?.netCost,
                 savedAt: sp.created_at,
-                stateData: sp.state_data,
+                ...(sp.state_data ? { stateData: sp.state_data } : {}),
               });
             }
           }

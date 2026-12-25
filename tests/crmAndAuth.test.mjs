@@ -807,4 +807,104 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
       globalThis.fetch = origFetch;
     }
   });
+
+  await t.test("9. CRM Lazy Loading: Display Values Only, Single /api/crm Fetch & On-Demand Full Proposal Load", async () => {
+    const origFetch = globalThis.fetch;
+    const requestedUrls = [];
+    const lazyUuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const lazySerial = "DC/2026-27/PROP-9100";
+    try {
+      globalThis.fetch = async (url) => {
+        const u = String(url);
+        requestedUrls.push(u);
+        if (u.startsWith("/api/crm")) {
+          return {
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: [{
+                id: lazyUuid,
+                customer_name: "Lazy Test Customer",
+                mobile_number: "9811223344",
+                customer_address: "Kothrud, Pune",
+                system_capacity_kw: 5.5,
+                estimated_cost: 310000,
+                status: "lead",
+                proposal_serial_no: lazySerial,
+                notes: [],
+                created_at: new Date().toISOString(),
+              }]
+            })
+          };
+        }
+        if (u.startsWith("/api/load-proposals?summary=true")) {
+          return {
+            ok: true,
+            json: async () => ({
+              success: true,
+              summaryOnly: true,
+              data: [{
+                id: "srv-9100",
+                proposal_serial_no: lazySerial,
+                customer_name: "Lazy Test Customer",
+                mobile_number: "9811223344",
+                system_capacity_kw: 5.5,
+                total_cost: 310000,
+                created_at: new Date().toISOString(),
+                // Intentionally NO state_data on summary response
+              }]
+            })
+          };
+        }
+        if (u.startsWith(`/api/load-proposals?serial=${encodeURIComponent(lazySerial)}`)) {
+          return {
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: [{
+                id: "srv-9100",
+                proposal_serial_no: lazySerial,
+                customer_name: "Lazy Test Customer",
+                mobile_number: "9811223344",
+                state_data: {
+                  formValues: { customerName: "Lazy Test Customer", mobileNumber: "9811223344", monthlyUnits: "480" },
+                  input: { customerName: "Lazy Test Customer", mobileNumber: "9811223344", monthlyUnits: 480 },
+                  reportDisplay: { proposalSerialNo: lazySerial }
+                }
+              }],
+              item: {
+                id: "srv-9100",
+                proposal_serial_no: lazySerial,
+                customer_name: "Lazy Test Customer",
+                mobile_number: "9811223344",
+                state_data: {
+                  formValues: { customerName: "Lazy Test Customer", mobileNumber: "9811223344", monthlyUnits: "480" },
+                  input: { customerName: "Lazy Test Customer", mobileNumber: "9811223344", monthlyUnits: 480 },
+                  reportDisplay: { proposalSerialNo: lazySerial }
+                }
+              }
+            })
+          };
+        }
+        return { ok: false, json: async () => ({ success: false }) };
+      };
+
+      // Clear local saved proposals so Edit Proposal MUST lazy-load from server
+      localStorage.setItem("solar_saved_proposals", JSON.stringify([]));
+      await window.renderCrmDashboard();
+
+      const crmCalls = requestedUrls.filter(u => u.startsWith("/api/crm"));
+      assert.equal(crmCalls.length, 1, `CRM homescreen must make only 1 /api/crm call, got ${crmCalls.length}`);
+      assert.ok(requestedUrls.some(u => u === "/api/load-proposals?summary=true"), "CRM homescreen must request lightweight ?summary=true proposals");
+      assert.ok(!requestedUrls.some(u => u === "/api/load-proposals"), "CRM homescreen must NOT fetch full /api/load-proposals with state_data blobs");
+
+      // Clicking Edit Proposal lazily fetches the single full proposal via ?serial=...
+      await window.openAndEditLeadProposal(lazyUuid);
+      assert.ok(requestedUrls.some(u => u.startsWith(`/api/load-proposals?serial=${encodeURIComponent(lazySerial)}`)), "Edit Proposal must lazily fetch single full proposal by serial");
+      assert.equal(document.getElementById("customerName")?.value, "Lazy Test Customer", "Lazy-loaded proposal must populate customer name");
+      assert.equal(document.getElementById("monthlyUnits")?.value, "480", "Lazy-loaded proposal must restore full proposal inputs");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

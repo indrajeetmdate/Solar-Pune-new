@@ -4996,19 +4996,51 @@ const crmState = {
   leads: []
 };
 
+// Lazy-loader: fetch full state_data for a single proposal ONLY when opening/editing/loading it
+async function ensureFullProposalData(prop) {
+  if (!prop) return null;
+  if (prop.stateData || prop.state_data) return prop;
+  if (typeof fetch !== "function") return prop;
+  const id = prop.id;
+  const serial = prop.proposal_serial_no || prop.proposalSerialNo;
+  const qs = id
+    ? `id=${encodeURIComponent(id)}`
+    : serial
+      ? `serial=${encodeURIComponent(serial)}`
+      : "";
+  if (!qs) return prop;
+  try {
+    const res = await fetch(`/api/load-proposals?${qs}`);
+    if (res.ok) {
+      const json = await res.json();
+      const fullItem = json?.item || (Array.isArray(json?.data) && json.data.length > 0 ? json.data[0] : null);
+      if (fullItem && (fullItem.state_data || fullItem.stateData)) {
+        prop.state_data = fullItem.state_data || fullItem.stateData;
+        prop.stateData = fullItem.stateData || fullItem.state_data;
+        if (!prop.id && fullItem.id) prop.id = fullItem.id;
+        return { ...prop, ...fullItem, state_data: prop.state_data, stateData: prop.stateData };
+      }
+    }
+  } catch (err) {
+    console.warn("Could not lazy-load full proposal data:", err);
+  }
+  return prop;
+}
+
 async function renderCrmDashboard(filterStatus = null, searchTerm = null, repFilter = null) {
   if (filterStatus !== null) crmState.activeFilter = filterStatus;
   if (searchTerm !== null) crmState.searchTerm = searchTerm;
   if (repFilter !== null) crmState.repFilter = repFilter;
 
-  // Auto-sync saved customer proposals into CRM leads
+  // Single /api/crm call, reused for lightweight proposal summary sync (zero duplicate fetches)
+  const fetchedLeads = await fetchCrmLeads();
+  let leads = fetchedLeads;
   try {
-    await syncSavedCustomersWithLeads();
+    const synced = await syncSavedCustomersWithLeads(fetchedLeads);
+    if (Array.isArray(synced)) leads = synced;
   } catch (syncErr) {
     console.warn("Could not sync saved proposals into CRM leads:", syncErr);
   }
-
-  const leads = await fetchCrmLeads();
   crmState.leads = leads;
 
   // 1. Update KPI Ribbon
@@ -5225,11 +5257,11 @@ async function renderCrmProposalsArchive(query = "") {
     if (raw) localList = JSON.parse(raw);
   } catch (_) {}
 
-  // Gather server proposals safely
+  // Gather server proposal summaries safely (no heavy state_data JSON blobs until Load/PDF click)
   let serverList = [];
   try {
     if (typeof fetch === "function") {
-      const res = await fetch("/api/load-proposals?search=" + encodeURIComponent(query || ""));
+      const res = await fetch("/api/load-proposals?summary=true&search=" + encodeURIComponent(query || ""));
       if (res.ok) {
         const json = await res.json();
         if (json && json.success && Array.isArray(json.data)) {
@@ -5331,29 +5363,65 @@ async function renderCrmProposalsArchive(query = "") {
   window._crmArchivedProposals = filtered;
 
   tbody.querySelectorAll(".crm-archive-load-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       const idx = Number(btn.dataset.idx);
       const prop = window._crmArchivedProposals[idx];
-      if (prop && (prop.stateData || prop.state_data)) {
+      if (!prop) return;
+      if (prop.stateData || prop.state_data) {
         if (!state.internalUnlocked) openInternal();
         if (typeof window.loadProposalState === "function") {
           window.loadProposalState(prop);
         }
         switchWorkspaceTab("sizing");
+        return;
+      }
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "⏳ Loading...";
+      try {
+        const fullProp = await ensureFullProposalData(prop);
+        if (fullProp && (fullProp.stateData || fullProp.state_data)) {
+          if (!state.internalUnlocked) openInternal();
+          if (typeof window.loadProposalState === "function") {
+            window.loadProposalState(fullProp);
+          }
+          switchWorkspaceTab("sizing");
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
       }
     });
   });
 
   tbody.querySelectorAll(".crm-archive-pdf-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       const idx = Number(btn.dataset.idx);
       const prop = window._crmArchivedProposals[idx];
-      if (prop && (prop.stateData || prop.state_data)) {
+      if (!prop) return;
+      if (prop.stateData || prop.state_data) {
         if (!state.internalUnlocked) openInternal();
         if (typeof window.loadProposalState === "function") {
           window.loadProposalState(prop);
         }
         switchWorkspaceTab("proposal");
+        return;
+      }
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "⏳...";
+      try {
+        const fullProp = await ensureFullProposalData(prop);
+        if (fullProp && (fullProp.stateData || fullProp.state_data)) {
+          if (!state.internalUnlocked) openInternal();
+          if (typeof window.loadProposalState === "function") {
+            window.loadProposalState(fullProp);
+          }
+          switchWorkspaceTab("proposal");
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
       }
     });
   });
@@ -5597,14 +5665,15 @@ async function openAndEditLeadProposal(leadId) {
     }
   } catch (_) {}
 
-  // 2. Search server proposals if not found
+  // 2. Lazy-load full single proposal from server when Edit Proposal is clicked
   if (!foundProposal && serial && typeof fetch === "function") {
     try {
-      const res = await fetch("/api/load-proposals?search=" + encodeURIComponent(serial));
+      const res = await fetch("/api/load-proposals?serial=" + encodeURIComponent(serial));
       if (res.ok) {
         const json = await res.json();
-        if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
-          foundProposal = json.data[0];
+        const item = json?.item || (Array.isArray(json?.data) && json.data.length > 0 ? json.data[0] : null);
+        if (json && json.success && item) {
+          foundProposal = item;
         }
       }
     } catch (_) {}
@@ -10425,10 +10494,10 @@ async function searchProposals(query) {
     }).join("");
   }
 
-  // 2. Fetch server proposals safely
+  // 2. Fetch lightweight server proposal summaries safely (state_data loaded lazily on click)
   let serverHtml = "";
   try {
-    const res = await fetch("/api/load-proposals?search=" + encodeURIComponent(query));
+    const res = await fetch("/api/load-proposals?summary=true&search=" + encodeURIComponent(query));
     if (res.ok) {
       const json = await res.json();
       if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
@@ -10492,16 +10561,20 @@ async function searchProposals(query) {
 
   listEl.innerHTML = localHtml + (serverHtml ? `<div style="margin: 10px 0 4px; font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Cloud / Server Proposals</div>` + serverHtml : "");
 
-  // Wire clicking anywhere on a proposal card row to load that proposal
+  // Wire clicking anywhere on a proposal card row to load that proposal (lazy-fetching state_data if needed)
   listEl.querySelectorAll(".proposal-card-row").forEach((card) => {
-    card.addEventListener("click", (e) => {
+    card.addEventListener("click", async (e) => {
       if (e.target.closest("button")) return; // Don't trigger if user clicked a button inside
       const idx = parseInt(card.dataset.idx, 10);
       const isServer = card.dataset.source === "server";
       const p = isServer ? window._currentServerProposals?.[idx] : window._currentLocalProposals?.[idx];
-      if (p) {
+      if (!p) return;
+      if (p.stateData || p.state_data) {
         window.loadProposalState(p);
+        return;
       }
+      const fullP = await ensureFullProposalData(p);
+      if (fullP) window.loadProposalState(fullP);
     });
   });
 
@@ -10546,28 +10619,42 @@ async function searchProposals(query) {
     });
   });
 
-  // Wire server Load buttons
+  // Wire server Load buttons (lazy-loads full state_data for the single clicked proposal)
   listEl.querySelectorAll(".load-server-btn").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
+    btn.addEventListener("click", async (e) => {
       e.stopPropagation();
       const idx = parseInt(btn.dataset.idx, 10);
       const p = window._currentServerProposals?.[idx];
-      if (p) {
+      if (!p) return;
+      if (p.stateData || p.state_data) {
         window.loadProposalState(p);
+        return;
+      }
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "⏳ Loading...";
+      try {
+        const fullP = await ensureFullProposalData(p);
+        if (fullP) window.loadProposalState(fullP);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
       }
     });
   });
 
-  // Wire server Clone buttons
+  // Wire server Clone buttons (lazy-loads full state_data for the single clicked proposal)
   listEl.querySelectorAll(".clone-server-btn").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
+    btn.addEventListener("click", async (e) => {
       e.stopPropagation();
       const idx = parseInt(btn.dataset.idx, 10);
       const p = window._currentServerProposals?.[idx];
-      if (p) {
-        window.loadProposalState(p);
+      if (!p) return;
+      const fullP = (p.stateData || p.state_data) ? p : await ensureFullProposalData(p);
+      if (fullP) {
+        window.loadProposalState(fullP);
         if ($("loadProposalModal")) $("loadProposalModal").style.display = "none";
-        openChangeCustomerModal((p.customer_name || "Customer") + " (New)");
+        openChangeCustomerModal((fullP.customer_name || p.customer_name || "Customer") + " (New)");
       }
     });
   });
