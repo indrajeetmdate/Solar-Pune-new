@@ -5094,27 +5094,22 @@ function renderCrmLeadsTable(leads) {
     
     return `
       <tr data-lead-id="${lead.id}">
-        <td>
-          <div style="font-weight: 700; color: #0f172a; font-size: 13px;">${escapeHtml(lead.customer_name || 'Customer')}</div>
-          <div style="font-size: 12px; color: #0284c7; margin-top: 1px;">
-            <a href="tel:${escapeHtml(lead.mobile_number || '')}" style="color: inherit; text-decoration: none;">📞 ${escapeHtml(lead.mobile_number || '—')}</a>
-          </div>
-          <div style="font-size: 11.5px; color: #64748b; margin-top: 1px;">📍 ${escapeHtml(lead.customer_address || 'Pune')}</div>
+        <td style="white-space: nowrap; max-width: 240px;">
+          <div style="font-weight: 700; color: #0f172a; font-size: 11.5px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(lead.customer_name || 'Customer')} <span style="font-weight: 500; color: #0284c7; font-size: 10.5px;"><a href="tel:${escapeHtml(lead.mobile_number || '')}" style="color: inherit; text-decoration: none;">${escapeHtml(lead.mobile_number || '')}</a></span></div>
+          <div style="font-size: 10px; color: #64748b; line-height: 1.15; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(lead.customer_address || 'Pune')}">${escapeHtml(lead.customer_address || 'Pune')}</div>
+        </td>
+        <td style="white-space: nowrap;">
+          <div style="font-size: 11px; font-weight: 600; color: #0f172a; line-height: 1.15;">${lead.sanctioned_load ? lead.sanctioned_load + ' kW' : '—'} · ${lead.monthly_units ? lead.monthly_units + ' u' : '—'}</div>
+          <div style="font-size: 10px; color: #64748b; line-height: 1.15;">${lead.monthly_bill ? '₹' + Math.round(lead.monthly_bill).toLocaleString('en-IN') + '/mo' : ''}</div>
         </td>
         <td>
-          <div style="font-size: 12.5px; font-weight: 600; color: #0f172a;">${lead.sanctioned_load ? lead.sanctioned_load + ' kW' : '—'}</div>
-          <div style="font-size: 11.5px; color: #64748b;">${lead.monthly_units ? lead.monthly_units + ' kWh/mo' : '—'}</div>
-          <div style="font-size: 11px; color: #94a3b8;">${lead.monthly_bill ? '₹' + Math.round(lead.monthly_bill).toLocaleString('en-IN') + '/mo' : ''}</div>
+          <div style="font-size: 11.5px; font-weight: 700; color: #166534; line-height: 1.15;">${lead.system_capacity_kw ? lead.system_capacity_kw + ' kWp' : '—'} <span style="font-size: 11px; font-weight: 600; color: #0f172a;">${estValStr}</span></div>
         </td>
         <td>
-          <div style="font-size: 13px; font-weight: 700; color: #166534;">${lead.system_capacity_kw ? lead.system_capacity_kw + ' kWp' : '—'}</div>
-          <div style="font-size: 12px; font-weight: 600; color: #0f172a;">${estValStr}</div>
+          <div style="font-size: 11px; font-weight: 600; color: #334155; white-space: nowrap;">${escapeHtml(lead.assigned_name || lead.assigned_to || 'Unassigned')}</div>
         </td>
         <td>
-          <div style="font-size: 12px; font-weight: 600; color: #334155;">👤 ${escapeHtml(lead.assigned_name || lead.assigned_to || 'Unassigned')}</div>
-        </td>
-        <td>
-          <select class="crm-status-select" data-lead-id="${lead.id}" style="padding: 4px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; border: 1.5px solid ${meta.color}; color: ${meta.color}; background: ${meta.bg}; cursor: pointer;">
+          <select class="crm-status-select" data-lead-id="${lead.id}" style="padding: 2px 5px; border-radius: 5px; font-size: 10.5px; font-weight: 700; border: 1.5px solid ${meta.color}; color: ${meta.color}; background: ${meta.bg}; cursor: pointer;">
             <option value="lead" ${lead.status === "lead" ? "selected" : ""}>🟡 New Lead</option>
             <option value="site_visit_scheduled" ${lead.status === "site_visit_scheduled" ? "selected" : ""}>🔵 Visit Scheduled</option>
             <option value="site_visit_done" ${lead.status === "site_visit_done" ? "selected" : ""}>🟣 Site Visit Done</option>
@@ -5124,12 +5119,10 @@ function renderCrmLeadsTable(leads) {
           </select>
         </td>
         <td>
-          <div style="max-width: 200px; font-size: 11.5px; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 4px;" title="${escapeHtml(latestNote ? latestNote.text : '')}">
-            ${escapeHtml(latestNoteSnippet)}
+          <div style="display: flex; align-items: center; gap: 4px; max-width: 210px;">
+            <span style="flex: 1; min-width: 0; font-size: 10.5px; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(latestNote ? latestNote.text : '')}">${escapeHtml(latestNoteSnippet)}</span>
+            <button type="button" class="crm-open-notes-btn crm-btn-action" data-lead-id="${lead.id}" style="padding: 2px 5px; font-size: 10px; font-weight: 600; flex-shrink: 0;">💬 ${notes.length}</button>
           </div>
-          <button type="button" class="crm-open-notes-btn crm-btn-action" data-lead-id="${lead.id}" style="padding: 3px 8px; font-size: 11px; font-weight: 600;">
-            💬 Notes (${notes.length})
-          </button>
         </td>
         <td>
           ${lead.proposal_serial_no 
