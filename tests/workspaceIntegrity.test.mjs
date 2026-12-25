@@ -2039,4 +2039,83 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Individual Single-Pager Details & Pre-Download Quality Check Gate verified successfully!");
 }
 
+// =========================================================================
+// TEST 22: Required Proposal Items Highlighted Form & Hard Gate
+// =========================================================================
+{
+  console.log("\nTesting Required Proposal Items Form Highlighting & Hard Gate...");
+  const modeSingleBtn = document.getElementById("modeSingleBtn");
+  if (modeSingleBtn) modeSingleBtn.click();
+  const sampleModal = document.getElementById("pdfSampleViewModal");
+  const reqDialog = document.getElementById("requiredProposalFormDialog");
+  const reqGrid = document.getElementById("requiredProposalFormGrid");
+  const reqSubmitBtn = document.getElementById("reqFormSubmitBtn");
+  const reqCancelBtn = document.getElementById("reqFormCancelBtn");
+  const statusBar = document.getElementById("requiredItemsStatusBar");
+  assert.ok(reqDialog && reqGrid && reqSubmitBtn && reqCancelBtn && statusBar, "Required form dialog & status bar must exist");
+
+  if (sampleModal) sampleModal.style.display = "none";
+  const origName = document.getElementById("customerName").value;
+  const origUnits = document.getElementById("monthlyUnits").value;
+
+  // Clear required items -> sidebar highlights & status bar shows missing
+  document.getElementById("customerName").value = "";
+  document.getElementById("monthlyUnits").value = "0";
+  document.getElementById("customerName").dispatchEvent(new window.Event("input", { bubbles: true }));
+  document.getElementById("monthlyUnits").dispatchEvent(new window.Event("input", { bubbles: true }));
+
+  assert.ok(document.getElementById("customerName").closest(".field").classList.contains("req-field-missing"), "Missing Customer Name must be highlighted");
+  assert.ok(document.getElementById("monthlyUnits").closest(".field").classList.contains("req-field-missing"), "Zero Avg Units must be highlighted");
+  assert.ok(statusBar.classList.contains("missing"), "Status bar must reflect missing required items");
+
+  // Attempting to make a proposal MUST be blocked and open the required form dialog
+  document.getElementById("openSampleViewBtn").click();
+  assert.notEqual(sampleModal.style.display, "flex", "Proposal MUST NOT open when required items are missing");
+  assert.ok(reqDialog.open || reqDialog.hasAttribute("open") || reqDialog.style.display === "block", "Required form dialog must open");
+  assert.ok(reqGrid.querySelector('.req-form-item-card.missing [data-req-field-id="customerName"]'), "Customer Name must be highlighted missing in dialog");
+  assert.ok(reqGrid.querySelector('.req-form-item-card.missing [data-req-field-id="monthlyUnits"]'), "Avg Units must be highlighted missing in dialog");
+
+  // Submitting while still incomplete MUST keep dialog open & block proposal
+  reqSubmitBtn.click();
+  assert.ok(reqDialog.open || reqDialog.hasAttribute("open") || reqDialog.style.display === "block", "Dialog must stay open if required items are still missing");
+  assert.notEqual(sampleModal.style.display, "flex", "Proposal must remain blocked until form is completed");
+
+  // Filling missing items inside the form dialog and submitting proceeds to proposal
+  const modalNameInput = reqGrid.querySelector('[data-req-field-id="customerName"]');
+  const modalUnitsInput = reqGrid.querySelector('[data-req-field-id="monthlyUnits"]');
+  modalNameInput.value = "Verified Client";
+  modalUnitsInput.value = "420";
+  reqSubmitBtn.click();
+
+  assert.ok(!reqDialog.open && !reqDialog.hasAttribute("open"), "Dialog must close after all required items are filled");
+  assert.equal(document.getElementById("customerName").value, "Verified Client", "Filled Customer Name must sync back to main input");
+  assert.equal(document.getElementById("monthlyUnits").value, "420", "Filled Avg Units must sync back to main input");
+  assert.ok(!statusBar.classList.contains("missing"), "Status bar must turn green once all required items are filled");
+  assert.equal(sampleModal.style.display, "flex", "Proposal must open automatically once required form is completed");
+
+  // Building Mode gate check
+  sampleModal.style.display = "none";
+  const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+  if (modeMultiBtn) modeMultiBtn.click();
+  const origBldgName = document.getElementById("buildingNameInput").value;
+  document.getElementById("buildingNameInput").value = "";
+  window.updateBuildingStudio();
+  document.getElementById("openSampleViewBtn").click();
+  assert.ok(reqDialog.open || reqDialog.hasAttribute("open") || reqDialog.style.display === "block", "Building Mode must also gate missing required fields");
+  assert.ok(reqGrid.querySelector('.req-form-item-card.missing [data-req-field-id="buildingNameInput"]'), "Building Name must be highlighted missing");
+  reqCancelBtn.click();
+
+  // Restore defaults
+  document.getElementById("buildingNameInput").value = origBldgName || "Shivaji Heights Co-op Housing Society";
+  window.updateBuildingStudio();
+  if (modeSingleBtn) modeSingleBtn.click();
+  document.getElementById("customerName").value = origName || "Rahul Sharma";
+  document.getElementById("monthlyUnits").value = origUnits || "450";
+  document.getElementById("customerName").dispatchEvent(new window.Event("input", { bubbles: true }));
+  document.getElementById("monthlyUnits").dispatchEvent(new window.Event("input", { bubbles: true }));
+  if (sampleModal) sampleModal.style.display = "none";
+
+  console.log("✓ Required Proposal Items Form Highlighting & Hard Gate verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

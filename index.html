@@ -152,6 +152,10 @@
                 <span class="group-subtitle">Proposal Essentials</span>
               </div>
               <div class="sidebar-group-body" style="padding: 6px 8px;">
+                <div id="requiredItemsStatusBar" class="req-status-bar">
+                  <span>✓ All required items filled</span>
+                  <span id="requiredItemsCountBadge">Ready</span>
+                </div>
                 <!-- 15 REQUIRED FIELDS (HIGH-DENSITY 2-COLUMN GRID) -->
                 <div class="sidebar-compact-grid">
               <!-- Row 1: Customer Name & Sanction Load -->
@@ -2951,6 +2955,24 @@
         <div class="dialog-actions">
           <button class="ghost-button" id="pdfQualityCancelBtn" type="button">Cancel &amp; Review</button>
           <button class="primary-button" id="pdfQualityConfirmDownloadBtn" type="button" disabled style="background: #16a34a; border-color: #16a34a;">✓ Confirm &amp; Download PDF</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Required Proposal Items Form Dialog (Hard Gate Before Making a Proposal) -->
+    <dialog id="requiredProposalFormDialog" class="password-dialog" style="max-width: 680px; width: 94vw;">
+      <form method="dialog" class="password-box" style="max-width: 100%; gap: 10px;">
+        <p class="eyebrow" style="color: #dc2626; margin: 0;">Required Form</p>
+        <h2 style="font-size: 16px; margin: 0;">Complete Required Proposal Items</h2>
+        <div id="requiredProposalFormBanner" style="padding: 8px 10px; border: 1px solid #fca5a5; background: #fef2f2; color: #991b1b; border-radius: 6px; font-size: 12px; font-weight: 600;">
+          Please fill all highlighted required fields below before making a proposal.
+        </div>
+        <div id="requiredProposalFormGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; max-height: 52vh; overflow-y: auto; padding: 2px;"></div>
+        <div id="requiredProposalFlatsWarning" style="display: none; padding: 8px 10px; border: 1px solid #fca5a5; background: #fef2f2; color: #991b1b; border-radius: 6px; font-size: 11.5px;"></div>
+        <div class="dialog-actions">
+          <button class="ghost-button" id="reqFormCancelBtn" type="button">Cancel</button>
+          <button class="primary-button" id="reqFormGoToFlatsBtn" type="button" style="display: none; background: #0284c7; border-color: #0284c7;">Go to Building Studio</button>
+          <button class="primary-button" id="reqFormSubmitBtn" type="button" style="background: #16a34a; border-color: #16a34a;">✓ Save &amp; Continue to Proposal</button>
         </div>
       </form>
     </dialog>

@@ -2493,6 +2493,8 @@ function render() {
 
   // Subsidy column in comparison table + subsidy row in cost breakup
   document.querySelectorAll(".subsidy-col").forEach(el => el.style.display = hideSubsidy ? "none" : "");
+  // Live-highlight required proposal items in the form
+  try { updateRequiredFieldsHighlights(); } catch (_) {}
   } finally {
     isRendering = false;
   }
@@ -6268,6 +6270,7 @@ function updateBuildingStudio(options = {}) {
 
   // Synchronize building data across all other workspace tabs
     syncBuildingDataToWorkspace(buildingResult, options);
+    try { updateRequiredFieldsHighlights(); } catch (_) {}
   } finally {
     isUpdatingBuildingStudio = false;
   }
@@ -7911,11 +7914,222 @@ function attachEvents() {
     window.exportCurrentProposalJSON();
   });
 
-  const handleOpenPdfProposal = () => {
+  function getRequiredProposalFieldDefs() {
+  const isBuilding = state.proposalMode === "multi_building";
+  if (isBuilding) {
+    return [
+      { id: "buildingNameInput", label: "Building / Society Name", type: "text", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Enter society / building name" },
+      { id: "buildingAddressInput", label: "Building Address", type: "text", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Enter building address" },
+      { id: "buildingRoofAreaInput", label: "Usable Roof Area (sq ft)", type: "number", min: 1, step: 10, required: true, check: (v) => Number(v) > 0, msg: "Must be greater than 0" },
+      { id: "buildingPanelMakeInput", label: "Panel Make", type: "text", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Enter panel make / brand" },
+      { id: "buildingPanelWpInput", label: "Panel Watt Peak (Wp)", type: "number", min: 100, max: 1000, step: 5, required: true, check: (v) => Number(v) > 0, msg: "Must be greater than 0" },
+      { id: "buildingPanelRateInput", label: "Panel Rate (₹/Wp)", type: "number", min: 0.1, step: 0.1, required: true, check: (v) => Number(v) > 0, msg: "Must be greater than 0" },
+    ];
+  }
+  const defs = [
+    { id: "customerName", label: "Customer Name", type: "text", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Enter customer name" },
+    { id: "sanctionedLoad", label: "Sanction Load (kW)", type: "number", min: 0.1, step: 0.5, required: true, check: (v) => Number(v) > 0, msg: "Must be greater than 0" },
+    { id: "consumerCategory", label: "Customer Category", type: "select", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Select consumer category" },
+    { id: "connectionPhase", label: "Phase", type: "select", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Select phase" },
+    { id: "monthlyUnits", label: "Avg Units / Mo", type: "number", min: 1, step: 1, required: true, check: (v) => Number(v) > 0, msg: "Must be greater than 0" },
+    { id: "monthlyBill", label: "Monthly Bill (₹)", type: "number", min: 1, step: 50, required: true, check: (v) => Number(v) > 0, msg: "Must be greater than 0" },
+    { id: "goal", label: "System Preference", type: "select", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Select system preference" },
+    { id: "roofArea", label: "Usable Roof Area (sq ft)", type: "number", min: 1, step: 10, required: true, check: (v) => Number(v) > 0, msg: "Must be greater than 0" },
+    { id: "panelType", label: "Panel Type", type: "select", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Select panel type" },
+    { id: "panelMake", label: "Panel Make", type: "text", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Enter panel make" },
+    { id: "panelWp", label: "Panel Watt Peak (Wp)", type: "number", min: 100, max: 1000, step: 5, required: true, check: (v) => Number(v) > 0, msg: "Must be greater than 0" },
+    { id: "panelRate", label: "Panel Rate (₹/Wp)", type: "number", min: 0.1, step: 0.1, required: true, check: (v) => Number(v) > 0, msg: "Must be greater than 0" },
+    { id: "paymentMode", label: "Loan Option", type: "select", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Select loan option" },
+  ];
+  const subContainer = $("subsidyCategoryContainer");
+  if (!subContainer || !subContainer.classList.contains("hidden")) {
+    defs.splice(9, 0, { id: "subsidyCategory", label: "Subsidy Category", type: "select", required: true, check: (v) => String(v || "").trim().length > 0, msg: "Select subsidy category" });
+  }
+  const activePayMode = $("paymentMode")?.value || "upfront";
+  if (activePayMode === "loan") {
+    defs.push(
+      { id: "loanInterestRate", label: "Bank Interest (% p.a.)", type: "number", min: 0.1, max: 30, step: 0.1, required: true, check: (v) => Number(v) > 0, msg: "Enter valid interest rate" },
+      { id: "loanDownPaymentPct", label: "Upfront Payment (%)", type: "number", min: 0, max: 100, step: 1, required: true, check: (v) => v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 100, msg: "Must be 0–100%" },
+    );
+  }
+  return defs;
+}
+
+function validateRequiredProposalFields() {
+  const isBuilding = state.proposalMode === "multi_building";
+  const defs = getRequiredProposalFieldDefs();
+  const items = defs.map((d) => {
+    const el = $(d.id);
+    const val = el ? el.value : "";
+    const ok = Boolean(el && d.check(val));
+    return { ...d, value: val, valid: ok };
+  });
+  const missingFields = items.filter((it) => !it.valid);
+
+  let invalidFlats = [];
+  if (isBuilding) {
+    const flats = Array.isArray(state.buildingFlats) ? state.buildingFlats : [];
+    invalidFlats = flats.filter((f) =>
+      !String(f.flatNo || "").trim() ||
+      !String(f.customerName || "").trim() ||
+      !(Number(f.sanctionedLoad) > 0) ||
+      !(Number(f.monthlyUnits) > 0) ||
+      !(Number(f.monthlyBill) > 0)
+    );
+  }
+
+  const valid = missingFields.length === 0 && invalidFlats.length === 0 && (!isBuilding || (Array.isArray(state.buildingFlats) && state.buildingFlats.length > 0));
+  return { valid, isBuilding, items, missingFields, invalidFlats };
+}
+
+function updateRequiredFieldsHighlights() {
+  const result = validateRequiredProposalFields();
+  // Highlight individual required fields in sidebar / building studio
+  result.items.forEach((it) => {
+    const el = $(it.id);
+    const fieldLabel = el?.closest ? el.closest(".field") : null;
+    if (!fieldLabel) return;
+    fieldLabel.classList.toggle("req-field-missing", !it.valid);
+    fieldLabel.classList.toggle("req-field-valid", it.valid);
+  });
+
+  // Update live status bar at top of Required Fields card
+  const statusBar = $("requiredItemsStatusBar");
+  const badge = $("requiredItemsCountBadge");
+  if (statusBar) {
+    const totalCount = result.items.length + (result.isBuilding && result.invalidFlats.length > 0 ? 1 : 0);
+    const missingCount = result.missingFields.length + (result.invalidFlats.length > 0 ? 1 : 0);
+    const filledCount = Math.max(0, totalCount - missingCount);
+    if (result.valid) {
+      statusBar.classList.remove("missing");
+      const firstSpan = statusBar.querySelector("span");
+      if (firstSpan) firstSpan.textContent = "✓ All required items filled — Ready";
+      if (badge) badge.textContent = `${filledCount}/${totalCount}`;
+    } else {
+      statusBar.classList.add("missing");
+      const firstSpan = statusBar.querySelector("span");
+      if (firstSpan) firstSpan.textContent = `⚠ ${missingCount} required item${missingCount > 1 ? "s" : ""} missing`;
+      if (badge) badge.textContent = `${filledCount}/${totalCount}`;
+    }
+  }
+  return result;
+}
+
+let pendingRequiredFormCallback = null;
+
+function renderRequiredFormModalFields(validation) {
+  const grid = $("requiredProposalFormGrid");
+  const banner = $("requiredProposalFormBanner");
+  const flatsWarn = $("requiredProposalFlatsWarning");
+  const goToFlatsBtn = $("reqFormGoToFlatsBtn");
+  if (!grid) return;
+
+  const missingCount = validation.missingFields.length;
+  if (banner) {
+    if (validation.valid) {
+      banner.style.borderColor = "#86efac";
+      banner.style.background = "#f0fdf4";
+      banner.style.color = "#166534";
+      banner.textContent = "✓ All required items are complete! Click below to continue to the proposal.";
+    } else {
+      banner.style.borderColor = "#fca5a5";
+      banner.style.background = "#fef2f2";
+      banner.style.color = "#991b1b";
+      const flatMsg = validation.invalidFlats.length > 0 ? ` and ${validation.invalidFlats.length} resident flat row(s)` : "";
+      banner.textContent = `Cannot make proposal yet: ${missingCount} required field(s)${flatMsg} missing or invalid. Please fill all highlighted items below.`;
+    }
+  }
+
+  grid.innerHTML = validation.items.map((it) => {
+    const srcEl = $(it.id);
+    const cls = it.valid ? "valid" : "missing";
+    const statusPill = it.valid
+      ? `<span style="font-size: 9.5px; color: #166534; background: #dcfce7; padding: 1px 5px; border-radius: 999px;">✓ Filled</span>`
+      : `<span style="font-size: 9.5px; color: #991b1b; background: #fee2e2; padding: 1px 5px; border-radius: 999px;">* Required</span>`;
+
+    let controlHtml = "";
+    if (it.type === "select" && srcEl && srcEl.options) {
+      const opts = Array.from(srcEl.options).map((o) =>
+        `<option value="${escapeHtml(o.value)}"${o.value === it.value ? " selected" : ""}>${escapeHtml(o.textContent || o.value)}</option>`
+      ).join("");
+      controlHtml = `<select data-req-field-id="${escapeHtml(it.id)}">${opts}</select>`;
+    } else {
+      const inputType = it.type === "number" ? "number" : "text";
+      const extraAttrs = it.type === "number"
+        ? ` min="${it.min ?? 0}"${it.max !== undefined ? ` max="${it.max}"` : ""} step="${it.step ?? "any"}"`
+        : "";
+      controlHtml = `<input type="${inputType}" data-req-field-id="${escapeHtml(it.id)}" value="${escapeHtml(it.value || "")}" placeholder="${escapeHtml(it.msg)}"${extraAttrs}>`;
+    }
+
+    return `
+      <div class="req-form-item-card ${cls}" data-req-card-id="${escapeHtml(it.id)}">
+        <label><span>${escapeHtml(it.label)} *</span>${statusPill}</label>
+        ${controlHtml}
+        ${!it.valid ? `<div style="font-size: 10px; color: #b91c1c;">${escapeHtml(it.msg)}</div>` : ""}
+      </div>`;
+  }).join("");
+
+  if (flatsWarn && goToFlatsBtn) {
+    if (validation.isBuilding && validation.invalidFlats.length > 0) {
+      flatsWarn.style.display = "block";
+      goToFlatsBtn.style.display = "inline-flex";
+      const sample = validation.invalidFlats.slice(0, 5).map((f) => f.flatNo || "Unnamed").join(", ");
+      flatsWarn.textContent = `⚠ ${validation.invalidFlats.length} resident flat(s) missing compulsory details (Flat No, Name, Sanction Load, Units, Bill): ${sample}${validation.invalidFlats.length > 5 ? "..." : ""}`;
+    } else {
+      flatsWarn.style.display = "none";
+      goToFlatsBtn.style.display = "none";
+    }
+  }
+}
+
+function closeRequiredProposalFormDialog() {
+  pendingRequiredFormCallback = null;
+  const dialog = $("requiredProposalFormDialog");
+  if (!dialog) return;
+  if (typeof dialog.close === "function" && dialog.open) {
+    dialog.close();
+  } else {
+    dialog.removeAttribute("open");
+    dialog.style.display = "none";
+  }
+}
+
+function openRequiredProposalFormDialog(validation, onComplete) {
+  const dialog = $("requiredProposalFormDialog");
+  if (!dialog) {
+    alert(`Cannot make proposal: please fill all required items (${validation.missingFields.map((m) => m.label).join(", ")}).`);
+    return;
+  }
+  pendingRequiredFormCallback = onComplete || null;
+  renderRequiredFormModalFields(validation);
+  if (typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+    dialog.style.display = "block";
+  }
+  const firstMissing = dialog.querySelector(".req-form-item-card.missing input, .req-form-item-card.missing select");
+  if (firstMissing && typeof firstMissing.focus === "function") firstMissing.focus();
+}
+
+if (typeof window !== "undefined") {
+  window.validateRequiredProposalFields = validateRequiredProposalFields;
+  window.updateRequiredFieldsHighlights = updateRequiredFieldsHighlights;
+}
+
+const handleOpenPdfProposal = () => {
     const isBuilding = state.proposalMode === "multi_building";
     if (isBuilding && !state.buildingData) {
       updateBuildingStudio();
     }
+
+    // Hard Gate: Required Proposal Items Form must be complete before making a proposal
+    const reqCheck = updateRequiredFieldsHighlights();
+    if (!reqCheck.valid) {
+      openRequiredProposalFormDialog(reqCheck, () => handleOpenPdfProposal());
+      return;
+    }
+
     if (state.estimates || isBuilding) {
       // Validate compulsory multi-meter fields before generating PDF
       if (!isBuilding && state.meteringMode === "multi" && state.meters.length > 0) {
@@ -7981,6 +8195,57 @@ function attachEvents() {
     $("openSampleViewBtn").addEventListener("click", handleOpenPdfProposal);
   }
   $("ribbonDownloadPdfBtn")?.addEventListener("click", handleOpenPdfProposal);
+
+  // Required Proposal Form Dialog listeners
+  $("reqFormCancelBtn")?.addEventListener("click", closeRequiredProposalFormDialog);
+  $("reqFormGoToFlatsBtn")?.addEventListener("click", () => {
+    closeRequiredProposalFormDialog();
+    if (typeof switchWorkspaceTab === "function") switchWorkspaceTab("building");
+  });
+  $("reqFormSubmitBtn")?.addEventListener("click", () => {
+    const EventCtor = (typeof window !== "undefined" && window.Event) ? window.Event : Event;
+    const grid = $("requiredProposalFormGrid");
+    if (grid) {
+      grid.querySelectorAll("[data-req-field-id]").forEach((ctrl) => {
+        const fid = ctrl.getAttribute("data-req-field-id");
+        const target = $(fid);
+        if (target && target.value !== ctrl.value) {
+          target.value = ctrl.value;
+          try {
+            target.dispatchEvent(new EventCtor("input", { bubbles: true }));
+            target.dispatchEvent(new EventCtor("change", { bubbles: true }));
+          } catch (_) {}
+        }
+      });
+    }
+    if (state.proposalMode === "multi_building") {
+      updateBuildingStudio({ forceSyncFromLeft: true });
+    } else {
+      render();
+    }
+    const recheck = updateRequiredFieldsHighlights();
+    if (!recheck.valid) {
+      renderRequiredFormModalFields(recheck);
+      return;
+    }
+    const cb = pendingRequiredFormCallback;
+    closeRequiredProposalFormDialog();
+    if (typeof cb === "function") cb();
+  });
+
+  // Instant live highlighting on every required input (no debounce lag)
+  [
+    "customerName", "sanctionedLoad", "consumerCategory", "connectionPhase",
+    "monthlyUnits", "monthlyBill", "goal", "roofArea", "panelType",
+    "subsidyCategory", "panelMake", "panelWp", "panelRate", "paymentMode",
+    "loanInterestRate", "loanDownPaymentPct",
+    "buildingNameInput", "buildingAddressInput", "buildingRoofAreaInput",
+    "buildingPanelMakeInput", "buildingPanelWpInput", "buildingPanelRateInput",
+  ].forEach((fid) => {
+    $(fid)?.addEventListener("input", () => updateRequiredFieldsHighlights());
+    $(fid)?.addEventListener("change", () => updateRequiredFieldsHighlights());
+  });
+  updateRequiredFieldsHighlights();
 
   // Wire Direct jsPDF Download button inside Sample View Modal
   $("sampleViewDownloadPdfBtn")?.addEventListener("click", () => {
