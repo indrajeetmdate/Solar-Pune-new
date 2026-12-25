@@ -10,6 +10,7 @@ import {
   generateBuildingCSVTemplate,
   parseBuildingCSV,
   exportBuildingToCSV,
+  buildSingleCustomerEstimateForFlat,
   getRecommendedPanelsForFlat,
   FLAT_COLOR_PALETTE
 } from "./multiCustomerManager.js";
@@ -6482,11 +6483,13 @@ function setProposalMode(mode) {
   const multiBtn = $("modeMultiBuildingBtn");
   const buildingTabBtn = $("workspaceTabBuildingBtn");
   const includeIndivLabel = $("includeIndividualSheetsLabel");
+  const sepIndivBtn = $("downloadSeparateProposalsBtn");
 
   if (singleBtn) singleBtn.classList.toggle("active", !isBuilding);
   if (multiBtn) multiBtn.classList.toggle("active", isBuilding);
   if (buildingTabBtn) buildingTabBtn.style.display = (isBuilding && state.userMode !== "customer") ? "inline-flex" : "none";
   if (includeIndivLabel) includeIndivLabel.style.display = isBuilding ? "inline-flex" : "none";
+  if (sepIndivBtn) sepIndivBtn.style.display = isBuilding ? "inline-flex" : "none";
 
   const redoDemarcationBtn = $("cadRedoDemarcationBtn");
   if (redoDemarcationBtn) redoDemarcationBtn.style.display = isBuilding ? "inline-flex" : "none";
@@ -8246,6 +8249,166 @@ const handleOpenPdfProposal = () => {
     $(fid)?.addEventListener("change", () => updateRequiredFieldsHighlights());
   });
   updateRequiredFieldsHighlights();
+
+  // Separate Individual Proposals (Single-Customer Format) Export Modal wiring
+  const getCurrentBaseHideFlagsForFlat = () => ({
+    hidePayback: $("hidePayback")?.checked || false,
+    hideAreaFit: $("hideAreaFit")?.checked || false,
+    hideSubsidy: $("hideSubsidy")?.checked || false,
+    hideCost: $("hideCost")?.checked || false,
+    hideFinancing: $("hideFinancing")?.checked || false,
+    hideBankDetails: Boolean($("hideBankDetails")?.checked),
+    hideDcLogo: Boolean($("hideDcLogo")?.checked),
+    hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
+    solarInstalled: $("solarInstalled")?.checked || false,
+    proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
+    saveEnergyCharges: $("saveEnergyCharges")?.checked !== false,
+    saveElectricityDuty: $("saveElectricityDuty")?.checked !== false,
+    saveWheelingFac: $("saveWheelingFac")?.checked !== false,
+    saveTodRebate: $("saveTodRebate")?.checked !== false,
+  });
+
+  const updateSepPropsCount = () => {
+    const body = $("sepPropsTableBody");
+    const countEl = $("sepPropsCountText");
+    const dlBtn = $("downloadSelectedSeparateProposalsBtn");
+    if (!body) return;
+    const allCbs = Array.from(body.querySelectorAll(".sep-prop-cb"));
+    const selCbs = allCbs.filter((cb) => cb.checked);
+    if (countEl) countEl.textContent = `${selCbs.length} of ${allCbs.length} flat(s) selected`;
+    if (dlBtn) {
+      dlBtn.disabled = selCbs.length === 0;
+      dlBtn.textContent = `↓ Download Selected (${selCbs.length} Separate PDF${selCbs.length === 1 ? "" : "s"})`;
+    }
+  };
+
+  const renderSepPropsModal = () => {
+    const body = $("sepPropsTableBody");
+    const progressEl = $("sepPropsProgressText");
+    if (progressEl) progressEl.textContent = "";
+    if (!body) return;
+    const bData = state.buildingData;
+    const flats = Array.isArray(bData?.flatLedger) ? bData.flatLedger : [];
+    body.innerHTML = flats.map((f, idx) => `
+      <tr style="border-bottom: 1px solid #e2e8f0; background: ${idx % 2 === 0 ? "#ffffff" : "#f8fafc"};">
+        <td style="padding: 5px 8px; text-align: center;"><input type="checkbox" class="sep-prop-cb" data-flat-idx="${idx}" checked></td>
+        <td style="padding: 5px 8px; font-weight: 700;">${escapeHtml(f.flatNo || `${idx + 1}`)}</td>
+        <td style="padding: 5px 8px;">${escapeHtml(f.customerName || "Resident")}</td>
+        <td style="padding: 5px 8px; text-align: right;">${Number(f.allocatedKw || 0).toFixed(2)} kWp (${f.panels || 0})</td>
+        <td style="padding: 5px 8px; font-size: 10.5px; color: #334155;">${escapeHtml(f.inverterModel || "Inverter")}</td>
+        <td style="padding: 5px 8px; text-align: right; font-weight: 600;">₹${Math.round(Number(f.grossCost) || 0).toLocaleString("en-IN")}</td>
+        <td style="padding: 5px 8px; text-align: right; color: #15803d;">₹${Math.round(Number(f.subsidy) || 0).toLocaleString("en-IN")}</td>
+        <td style="padding: 5px 8px; text-align: right; font-weight: 700; color: #0284c7;">₹${Math.round(Number(f.netCost) || 0).toLocaleString("en-IN")}</td>
+        <td style="padding: 5px 8px; text-align: center; white-space: nowrap;">
+          <button type="button" class="ghost-button sep-prop-preview-btn" data-flat-idx="${idx}" style="padding: 2px 7px; font-size: 10.5px; margin-right: 3px;">Preview</button>
+          <button type="button" class="primary-button sep-prop-dl-btn" data-flat-idx="${idx}" style="padding: 2px 7px; font-size: 10.5px; background: #7c3aed; border-color: #7c3aed;">PDF ↓</button>
+        </td>
+      </tr>
+    `).join("");
+
+    body.querySelectorAll(".sep-prop-cb").forEach((cb) => cb.addEventListener("change", updateSepPropsCount));
+    body.querySelectorAll(".sep-prop-preview-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        const idx = parseInt(b.getAttribute("data-flat-idx"), 10);
+        const flat = state.buildingData?.flatLedger?.[idx];
+        if (!flat) return;
+        const pkg = buildSingleCustomerEstimateForFlat(flat, state.buildingData, getCurrentBaseHideFlagsForFlat());
+        const d = $("separateIndividualProposalsDialog");
+        if (d) { if (typeof d.close === "function" && d.open) d.close(); else { d.removeAttribute("open"); d.style.display = "none"; } }
+        openPdfSampleView(pkg.estimate, pkg.option, pkg.hideFlags);
+      });
+    });
+    body.querySelectorAll(".sep-prop-dl-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const idx = parseInt(b.getAttribute("data-flat-idx"), 10);
+        const flat = state.buildingData?.flatLedger?.[idx];
+        if (!flat) return;
+        const orig = b.textContent;
+        b.disabled = true;
+        b.textContent = "...";
+        try {
+          const pkg = buildSingleCustomerEstimateForFlat(flat, state.buildingData, getCurrentBaseHideFlagsForFlat());
+          const mod = await import(`./reportGenerator.js?v=${Date.now()}`);
+          await mod.generateProposalPDF(pkg.estimate, pkg.option, pkg.hideFlags);
+        } catch (err) {
+          console.error("Separate flat PDF error:", err);
+          alert(`Failed to download Flat ${flat.flatNo} PDF: ${err.message}`);
+        } finally {
+          b.disabled = false;
+          b.textContent = orig;
+        }
+      });
+    });
+    updateSepPropsCount();
+  };
+
+  const openSeparateProposalsDialog = () => {
+    if (state.proposalMode !== "multi_building") return;
+    if (!state.buildingData) updateBuildingStudio();
+    const reqCheck = updateRequiredFieldsHighlights();
+    if (!reqCheck.valid) {
+      openRequiredProposalFormDialog(reqCheck, () => openSeparateProposalsDialog());
+      return;
+    }
+    renderSepPropsModal();
+    const d = $("separateIndividualProposalsDialog");
+    if (!d) return;
+    if (typeof d.showModal === "function") {
+      if (!d.open) d.showModal();
+    } else {
+      d.setAttribute("open", "");
+      d.style.display = "block";
+    }
+  };
+
+  $("downloadSeparateProposalsBtn")?.addEventListener("click", openSeparateProposalsDialog);
+  $("sepPropsCloseBtn")?.addEventListener("click", () => {
+    const d = $("separateIndividualProposalsDialog");
+    if (!d) return;
+    if (typeof d.close === "function" && d.open) d.close();
+    else { d.removeAttribute("open"); d.style.display = "none"; }
+  });
+  $("sepPropsSelectAllBtn")?.addEventListener("click", () => {
+    $("sepPropsTableBody")?.querySelectorAll(".sep-prop-cb").forEach((cb) => { cb.checked = true; });
+    updateSepPropsCount();
+  });
+  $("sepPropsSelectNoneBtn")?.addEventListener("click", () => {
+    $("sepPropsTableBody")?.querySelectorAll(".sep-prop-cb").forEach((cb) => { cb.checked = false; });
+    updateSepPropsCount();
+  });
+  $("downloadSelectedSeparateProposalsBtn")?.addEventListener("click", async () => {
+    const body = $("sepPropsTableBody");
+    const dlBtn = $("downloadSelectedSeparateProposalsBtn");
+    const progressEl = $("sepPropsProgressText");
+    if (!body) return;
+    const selectedIdxs = Array.from(body.querySelectorAll(".sep-prop-cb:checked"))
+      .map((cb) => parseInt(cb.getAttribute("data-flat-idx"), 10))
+      .filter((n) => Number.isFinite(n));
+    if (selectedIdxs.length === 0) return;
+
+    if (dlBtn) dlBtn.disabled = true;
+    try {
+      const mod = await import(`./reportGenerator.js?v=${Date.now()}`);
+      const baseFlags = getCurrentBaseHideFlagsForFlat();
+      for (let i = 0; i < selectedIdxs.length; i++) {
+        const flat = state.buildingData?.flatLedger?.[selectedIdxs[i]];
+        if (!flat) continue;
+        if (progressEl) progressEl.textContent = `Generating ${i + 1} of ${selectedIdxs.length} (Flat ${flat.flatNo})...`;
+        const pkg = buildSingleCustomerEstimateForFlat(flat, state.buildingData, baseFlags);
+        await mod.generateProposalPDF(pkg.estimate, pkg.option, pkg.hideFlags);
+        if (i < selectedIdxs.length - 1) {
+          await new Promise((res) => setTimeout(res, 250));
+        }
+      }
+      if (progressEl) progressEl.textContent = `✓ Downloaded ${selectedIdxs.length} separate proposal PDF(s)!`;
+    } catch (err) {
+      console.error("Batch separate PDF export error:", err);
+      if (progressEl) progressEl.textContent = `Error: ${err.message}`;
+      alert("Error generating separate proposals: " + err.message);
+    } finally {
+      updateSepPropsCount();
+    }
+  });
 
   // Wire Direct jsPDF Download button inside Sample View Modal
   $("sampleViewDownloadPdfBtn")?.addEventListener("click", () => {

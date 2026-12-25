@@ -2118,4 +2118,61 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Required Proposal Items Form Highlighting & Hard Gate verified successfully!");
 }
 
+// =========================================================================
+// TEST 23: Multi-Customer Building — Separate Individual Proposals (Single-Customer Format)
+// =========================================================================
+{
+  console.log("\nTesting Separate Individual Proposals (Single-Customer Format) Export...");
+  const sepBtn = document.getElementById("downloadSeparateProposalsBtn");
+  const sepDialog = document.getElementById("separateIndividualProposalsDialog");
+  const sepBody = document.getElementById("sepPropsTableBody");
+  const sepDlBtn = document.getElementById("downloadSelectedSeparateProposalsBtn");
+  const sepNoneBtn = document.getElementById("sepPropsSelectNoneBtn");
+  const sepAllBtn = document.getElementById("sepPropsSelectAllBtn");
+  assert.ok(sepBtn && sepDialog && sepBody && sepDlBtn, "Separate Individual Proposals UI elements must exist");
+
+  // Hidden in single-customer mode
+  const modeSingleBtn = document.getElementById("modeSingleBtn");
+  if (modeSingleBtn) modeSingleBtn.click();
+  assert.equal(sepBtn.style.display, "none", "Separate proposals button must be hidden in Single mode");
+
+  // Visible in multi-building mode
+  const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+  if (modeMultiBtn) modeMultiBtn.click();
+  assert.equal(sepBtn.style.display, "inline-flex", "Separate proposals button must be visible in Building mode");
+
+  // Open modal & verify all flats listed and selected by default
+  sepBtn.click();
+  assert.ok(sepDialog.open || sepDialog.hasAttribute("open") || sepDialog.style.display === "block", "Separate proposals modal must open");
+  const ledger = window.appState.buildingData.flatLedger;
+  assert.equal(sepBody.querySelectorAll("tr").length, ledger.length, "All flats must be listed in modal");
+  assert.equal(sepBody.querySelectorAll(".sep-prop-cb:checked").length, ledger.length, "All flats must be checked by default");
+
+  // Deselect all / select all
+  sepNoneBtn.click();
+  assert.equal(sepDlBtn.disabled, true, "Download Selected must be disabled when 0 flats selected");
+  sepAllBtn.click();
+  assert.equal(sepDlBtn.disabled, false, "Download Selected must be enabled when flats are selected");
+
+  // Preview Flat 0 in Single-Customer proposal format
+  const flat0 = ledger[0];
+  sepBody.querySelector('.sep-prop-preview-btn[data-flat-idx="0"]').click();
+  const sampleModal = document.getElementById("pdfSampleViewModal");
+  assert.equal(sampleModal.style.display, "flex", "Preview must open Sample View");
+  const html = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(html.includes("1. System Design Considerations &amp; Capacity Summary"), "Separate proposal must render in Single-Customer Proposal format");
+  assert.ok(html.includes("Financial Quote &amp; Scope of Work"), "Separate proposal must include Single-Customer Financial Quote");
+  assert.ok(!html.includes("Resident-Wise Financial Allocation &amp; Solar Ledger"), "Separate proposal must NOT render the multi-flat society ledger");
+  assert.ok(html.includes(`Flat ${flat0.flatNo}`), "Separate proposal must identify the resident's flat");
+  assert.ok(html.includes(flat0.grossCost.toLocaleString("en-IN")), "Separate proposal gross cost must match building ledger exactly");
+  assert.ok(html.includes(flat0.subsidy.toLocaleString("en-IN")), "Separate proposal subsidy must match building ledger exactly");
+  assert.ok(html.includes("50200128113112") && html.includes("HDFC0001115"), "Separate proposal must include Aditya Cnergy banking details");
+
+  // Close & restore
+  if (sampleModal) sampleModal.style.display = "none";
+  if (modeSingleBtn) modeSingleBtn.click();
+
+  console.log("✓ Separate Individual Proposals (Single-Customer Format) verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

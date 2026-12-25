@@ -1096,4 +1096,212 @@ export function exportBuildingToCSV(flats) {
   return [headers.join(","), ...rows.map((r) => r.map((c) => `"${c}"`).join(","))].join("\n");
 }
 
+/**
+ * Build a standalone Single-Customer Proposal payload ({ estimate, option, hideFlags })
+ * for one resident flat from a Multi-Customer Building dataset.
+ * Uses the exact single-customer proposal format while keeping 100% number parity with the Building Ledger.
+ */
+export function buildSingleCustomerEstimateForFlat(flat = {}, buildingData = {}, baseHideFlags = {}) {
+  const summary = buildingData?.summary || {};
+  const bldgName = buildingData?.buildingName || "Co-op Housing Society";
+  const bldgAddr = buildingData?.buildingAddress || "Pune, Maharashtra";
+  const totalCapKw = Number(summary.totalBuildingCapacityKw) || 0;
+  const flatCapKw = Number(flat.allocatedKw) || 0;
+  const shareRatio = totalCapKw > 0 ? (flatCapKw / totalCapKw) : 1;
+
+  const tierList = Array.isArray(summary.panelTierOptions) ? summary.panelTierOptions : [];
+  const selectedTierOpt = tierList.find((t) => (t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault))) || null;
+  const activePanelCat = normalizePanelCategory(summary.selectedPanelCategory || selectedTierOpt?.tier || "C");
+  const panelWp = Number(selectedTierOpt?.panelWp) || Number(summary.panelWp) || Number(buildingData?.panelWp) || 550;
+  const panelBrand = selectedTierOpt?.brands || summary.panelMake || buildingData?.panelMake || "Tier-1 DCR Mono PERC";
+  const panelType = summary.panelType || buildingData?.panelType || "dcr";
+
+  const flatGross = Math.round(Number(flat.grossCost) || 0);
+  const flatSubsidy = Math.round(Number(flat.subsidy) || 0);
+  const flatNet = Math.max(0, flatGross - flatSubsidy);
+  const flatTaxable = Math.round(flatGross / 1.089);
+  const flatGst = Math.max(0, flatGross - flatTaxable);
+  const flatMarginRate = Number(summary.costBreakup?.marginRate ?? 25);
+  const flatCostBeforeMargin = Math.round(flatTaxable / (1 + flatMarginRate / 100));
+  const flatMargin = Math.max(0, flatTaxable - flatCostBeforeMargin);
+
+  // Proportional panel category comparison options (selected category pinned EXACTLY to flatGross)
+  const bldgGross = Number(summary.totalBuildingGrossCost) || 0;
+  const flatPanelTierOptions = tierList.map((t) => {
+    const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
+    const tierTotal = isSel
+      ? flatGross
+      : (bldgGross > 0 ? Math.round((Number(t.totalPreSubsidy) || 0) * (flatGross / bldgGross)) : flatGross);
+    return {
+      ...t,
+      isSelected: isSel,
+      totalPreSubsidy: tierTotal,
+      netCost: Math.max(0, tierTotal - flatSubsidy),
+    };
+  });
+
+  // Consistent MSEDCL bill breakdown (retaining mandatory fixed charge)
+  const baselineBill = Number(flat.monthlyBill) || ((Number(flat.postSolarBill) || 0) + (Number(flat.monthlySavings) || 0));
+  const fixedChg = flat.fixedCharge !== undefined ? Number(flat.fixedCharge) : (baselineBill > 0 ? Math.min(baselineBill, 130) : 0);
+  const variableWithout = Math.max(0, baselineBill - fixedChg);
+  const postBill = flat.postSolarBill !== undefined
+    ? Math.max(fixedChg, Math.min(baselineBill, Number(flat.postSolarBill)))
+    : Math.max(fixedChg, baselineBill - (Number(flat.monthlySavings) || 0));
+  const variableWith = Math.max(0, postBill - fixedChg);
+  const netSavings = Math.max(0, baselineBill - postBill);
+  const annualSavings = netSavings * 12;
+  const lifetimeSavings = annualSavings * 25;
+  const monthlyGen = Math.round(Number(flat.monthlyGeneration) || 0);
+  const flatUnits = Number(flat.monthlyUnits) || 0;
+  const offsetUnits = Math.min(flatUnits, monthlyGen);
+  const dailyGen = Math.round((monthlyGen / 30) * 10) / 10;
+  const paybackYears = annualSavings > 0 && flatNet > 0 ? Math.round((flatNet / annualSavings) * 10) / 10 : 0;
+  const roiPercent = flatNet > 0 ? Math.round((annualSavings / flatNet) * 1000) / 10 : 0;
+
+  const flatRoofSqft = Math.max(
+    100,
+    Math.ceil(((Number(flat.panels) || 1) * 27.5) / 0.70)
+  );
+  const flatAddress = `Flat ${flat.flatNo}, ${bldgName}, ${bldgAddr}`;
+  const baseSerial = String(baseHideFlags.proposalSerialNo || "DC/2026-27/PROP-1140").trim();
+  const cleanFlatNo = String(flat.flatNo || flat.index || "1").trim().replace(/[^a-zA-Z0-9_-]/g, "");
+  const flatSerial = `${baseSerial}-F${cleanFlatNo}`;
+  const isLoan = Boolean(flat.loanMode && flat.financing);
+
+  const input = {
+    customerName: `${flat.customerName || `Resident ${flat.flatNo}`} (Flat ${flat.flatNo})`,
+    customerAddress: flatAddress,
+    mobileNumber: flat.mobileNumber || "",
+    monthlyUnits: flatUnits,
+    monthlyBill: baselineBill,
+    sanctionedLoad: Number(flat.sanctionedLoad) || 3,
+    consumerCategory: flat.category || flat.consumerCategory || "LT-I",
+    connectionPhase: flat.phase || "1-phase",
+    roofArea: flatRoofSqft,
+    goal: "ongrid",
+    panelType,
+    panelWp,
+    panelMake: panelBrand,
+    structureType: summary.structureType || buildingData?.structureType || "hotDip",
+    paymentMode: isLoan ? "loan" : "upfront",
+    loanDownPaymentPct: flat.financing?.downPaymentPct ?? flat.loanDownPaymentPct ?? 10,
+    loanInterestRate: flat.financing?.interestRatePct ?? flat.loanInterestRate ?? 7,
+    includeCabling: Boolean(summary.costBreakup?.includeCabling),
+    acCableLengthM: Math.round((Number(summary.costBreakup?.acCableLengthM) || 0) * shareRatio),
+    dcCableLengthM: Math.round((Number(summary.costBreakup?.dcCableLengthM) || 0) * shareRatio),
+  };
+
+  const option = {
+    systemType: "ongrid",
+    panelType,
+    panelSpec: `${panelBrand} (${panelWp} Wp)`,
+    dcCapacityKw: flatCapKw,
+    inverterCapacityKw: Number(flat.inverterRatingKw) || flatCapKw,
+    inverterModel: flat.inverterModel || "Dedicated Solar Inverter",
+    inverterRatingKw: Number(flat.inverterRatingKw) || flatCapKw,
+    inverterPhase: flat.inverterPhase || flat.phase || "1-phase",
+    inverterSelection: flat.inverterSelection || null,
+    batteryCapacityKwh: 0,
+    dailyGeneration: dailyGen,
+    monthlyGeneration: monthlyGen,
+    offsetUnits,
+    monthlySavings: netSavings,
+    annualSavings,
+    lifetimeSavings,
+    subsidy: flatSubsidy,
+    subsidyType: flatSubsidy > 0 ? "individual" : "none",
+    meterBreakdown: null,
+    totalPreSubsidy: flatGross,
+    netCost: flatNet,
+    paybackYears,
+    roiPercent,
+    selectedPanelCategory: activePanelCat,
+    panelTierOptions: flatPanelTierOptions,
+    sizing: {
+      dcCapacityKw: flatCapKw,
+      panelCount: Number(flat.panels) || 0,
+      panelWp,
+      requiredAreaSqft: flatRoofSqft,
+      availableAreaSqft: flatRoofSqft,
+      fitsInArea: true,
+    },
+    currentBillBreakdown: {
+      units: flatUnits,
+      fixedCharge: fixedChg,
+      energyCharge: variableWithout,
+      wheelingCharge: 0,
+      facCharge: 0,
+      duty: 0,
+      total: baselineBill,
+    },
+    postSolarBillBreakdown: {
+      solarGeneration: monthlyGen,
+      bankedUnits: Math.max(0, monthlyGen - flatUnits),
+      fixedCharge: fixedChg,
+      energyCharge: variableWith,
+      wheelingCharge: 0,
+      facCharge: 0,
+      wheelingFac: 0,
+      duty: 0,
+      netPayable: postBill,
+      monthlySavings: netSavings,
+      annualSavings,
+    },
+    costBreakup: {
+      panels: Math.round((Number(summary.costBreakup?.panels) || 0) * shareRatio),
+      structure: Math.round((Number(summary.costBreakup?.structure) || 0) * shareRatio),
+      inverter: Math.round(Number(flat.inverterCost) || (Number(summary.costBreakup?.inverter) || 0) * shareRatio),
+      installation: Math.round((Number(summary.costBreakup?.installation) || 0) * shareRatio),
+      consultancy: Math.round((Number(summary.costBreakup?.consultancy) || 0) * shareRatio),
+      transport: Math.round((Number(summary.costBreakup?.transport) || 0) * shareRatio),
+      includeCabling: Boolean(summary.costBreakup?.includeCabling),
+      acCableLengthM: input.acCableLengthM,
+      dcCableLengthM: input.dcCableLengthM,
+      cabling: Math.round((Number(summary.costBreakup?.cabling) || 0) * shareRatio),
+      costBeforeMargin: flatCostBeforeMargin,
+      marginRate: flatMarginRate,
+      margin: flatMargin,
+      taxableAmount: flatTaxable,
+      gst: flatGst,
+      effectiveGstRate: 8.9,
+      baseCostInclGst: flatTaxable,
+    },
+    financing: flat.financing || { paymentMode: "upfront" },
+    proposalSerialNo: flatSerial,
+  };
+
+  const estimate = {
+    isBuildingProposal: false,
+    input,
+    options: [option],
+    recommended: option,
+    sanctionedStatus: {
+      withinLimit: flatCapKw <= (Number(flat.sanctionedLoad) || 0),
+      sanctionedLoad: Number(flat.sanctionedLoad) || 0,
+      recommendedKw: flatCapKw,
+    },
+    panelLayout: {
+      panelCount: Number(flat.panels) || 0,
+      panelWp,
+      requiredAreaSqft: flatRoofSqft,
+      availableAreaSqft: flatRoofSqft,
+      fitsInArea: true,
+      panelDimensions: "1123 × 2279 mm",
+    },
+  };
+
+  const hideFlags = {
+    ...baseHideFlags,
+    isBuildingProposal: false,
+    buildingData: null,
+    includeIndividualSheets: false,
+    showCadDiagram: false,
+    hideFinancing: !isLoan || Boolean(baseHideFlags.hideFinancing) || Boolean(baseHideFlags.hideCost),
+    proposalSerialNo: flatSerial,
+    customerAddress: flatAddress,
+  };
+
+  return { estimate, option, hideFlags };
+}
+
 

@@ -1774,9 +1774,11 @@ export function buildSamplePdfPages(estimates, selectedOption, hideFlags = {}) {
   }
 
   // If Multi-Customer Building Proposal, use dedicated building generator
-  const isBuilding = resolvedFlags.isBuildingProposal ||
-                     estimates?.isBuildingProposal ||
-                     (typeof window !== "undefined" && window.appState?.proposalMode === "multi_building");
+  const isBuilding = resolvedFlags.isBuildingProposal !== undefined
+    ? Boolean(resolvedFlags.isBuildingProposal)
+    : (estimates?.isBuildingProposal !== undefined
+        ? Boolean(estimates.isBuildingProposal)
+        : (typeof window !== "undefined" && window.appState?.proposalMode === "multi_building"));
 
   if (isBuilding) {
     if (!resolvedFlags.buildingData && typeof window !== "undefined" && window.appState?.buildingData) {
@@ -1959,11 +1961,11 @@ export function resetSampleViewToDefaults() {
  * Run basic pre-download quality checks before downloading/printing a proposal PDF.
  */
 export function runProposalQualityChecks(estimates = {}, selectedOption = {}, hideFlags = {}) {
-  const isBuilding = Boolean(
-    hideFlags.isBuildingProposal ||
-    estimates?.isBuildingProposal ||
-    (typeof window !== "undefined" && window.appState?.proposalMode === "multi_building")
-  );
+  const isBuilding = hideFlags.isBuildingProposal !== undefined
+    ? Boolean(hideFlags.isBuildingProposal)
+    : (estimates?.isBuildingProposal !== undefined
+        ? Boolean(estimates.isBuildingProposal)
+        : (typeof window !== "undefined" && window.appState?.proposalMode === "multi_building"));
   const bldgData = hideFlags.buildingData || estimates?.buildingData || (typeof window !== "undefined" ? window.appState?.buildingData : null) || {};
   const summary = bldgData?.summary || {};
   const flatLedger = Array.isArray(bldgData?.flatLedger) ? bldgData.flatLedger : [];
