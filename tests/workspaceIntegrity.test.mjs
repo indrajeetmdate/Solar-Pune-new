@@ -2274,4 +2274,68 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Separate Individual Proposal Selected Panel Make verified successfully!");
 }
 
+// =========================================================================
+// TEST 26: Separate Individual Proposal Panel Count, Sanctioned Load & Daily Gen/kW
+// =========================================================================
+{
+  console.log("\nTesting Separate Individual Proposal Panel Count, Sanctioned Load & Daily Gen/kW...");
+  const { buildSingleCustomerEstimateForFlat } = await import("../src/multiCustomerManager.js");
+  const dailyGenEl = document.getElementById("dailyGeneration");
+  const origDailyGen = dailyGenEl.value;
+  const origKwpOv = window.appState.buildingFlats[0]?.kwpOverride;
+
+  try {
+    const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+    if (modeMultiBtn) modeMultiBtn.click();
+    // Fix Flat 0 capacity so generation change isolates cleanly from panel auto-resize
+    if (window.appState.buildingFlats[0]) {
+      window.appState.buildingFlats[0].kwpOverride = 3.3;
+    }
+
+    dailyGenEl.value = "5";
+    dailyGenEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+    window.updateBuildingStudio({ forceSyncFromLeft: true });
+    const flat5 = window.appState.buildingData.flatLedger[0];
+    const pkg5 = buildSingleCustomerEstimateForFlat(flat5, window.appState.buildingData, { proposalSerialNo: "DC/2026-27/PROP-TEST" });
+
+    assert.ok(Number.isFinite(pkg5.estimate.panelLayout.numPanels) && pkg5.estimate.panelLayout.numPanels > 0, "panelLayout.numPanels must be populated (not undefined)");
+    assert.equal(pkg5.estimate.panelLayout.numPanels, flat5.panels, "panelLayout.numPanels must match flat.panels");
+    assert.ok(Number.isFinite(pkg5.estimate.panelLayout.totalAreaSqft) && pkg5.estimate.panelLayout.totalAreaSqft > 0, "panelLayout.totalAreaSqft must be populated");
+    assert.ok(Number.isFinite(pkg5.estimate.panelLayout.totalAreaSqm) && pkg5.estimate.panelLayout.totalAreaSqm > 0, "panelLayout.totalAreaSqm must be populated");
+    assert.equal(pkg5.option.sizing.byLoadKw, flat5.sanctionedLoad, "sizing.byLoadKw must match flat.sanctionedLoad (not null/NA)");
+    assert.ok(typeof pkg5.estimate.sanctionedStatus?.label === "string" && pkg5.estimate.sanctionedStatus.label.length > 0, "sanctionedStatus.label must be populated");
+
+    // Change Daily Gen/kW in Technical Performance from 5 -> 6
+    dailyGenEl.value = "6";
+    dailyGenEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+    window.updateBuildingStudio({ forceSyncFromLeft: true });
+    const flat6 = window.appState.buildingData.flatLedger[0];
+    const pkg6 = buildSingleCustomerEstimateForFlat(flat6, window.appState.buildingData, { proposalSerialNo: "DC/2026-27/PROP-TEST" });
+
+    assert.ok(pkg6.option.dailyGeneration > pkg5.option.dailyGeneration, `Changing Daily Gen/kW 5->6 must increase dailyGeneration (${pkg5.option.dailyGeneration} -> ${pkg6.option.dailyGeneration})`);
+    assert.ok(pkg6.option.monthlyGeneration > pkg5.option.monthlyGeneration, `Changing Daily Gen/kW 5->6 must increase monthlyGeneration (${pkg5.option.monthlyGeneration} -> ${pkg6.option.monthlyGeneration})`);
+
+    // Also verify Preview HTML displays real panel count, sanctioned load, and updated generation
+    const sepBtn = document.getElementById("downloadSeparateProposalsBtn");
+    sepBtn.click();
+    document.querySelector("#sepPropsTableBody .sep-prop-preview-btn[data-flat-idx=\"0\"]").click();
+    const html = document.getElementById("pdfSampleViewPages").innerHTML;
+    assert.ok(!html.includes("undefined panels"), "Preview must never show 'undefined panels'");
+    assert.ok(html.includes(`${flat6.panels} panels`), "Preview must show exact panel count");
+    assert.ok(html.includes(`${flat6.sanctionedLoad} kW`), "Preview must show exact Sanctioned Load Limit");
+    assert.ok(html.includes(`${pkg6.option.dailyGeneration} kWh`), "Preview must reflect updated Daily Solar Generation");
+    const modal = document.getElementById("pdfSampleViewModal");
+    if (modal) modal.style.display = "none";
+  } finally {
+    if (window.appState.buildingFlats[0]) {
+      window.appState.buildingFlats[0].kwpOverride = origKwpOv ?? null;
+    }
+    dailyGenEl.value = origDailyGen;
+    dailyGenEl.dispatchEvent(new window.Event("input", { bubbles: true }));
+    const modeSingleBtn = document.getElementById("modeSingleBtn");
+    if (modeSingleBtn) modeSingleBtn.click();
+  }
+  console.log("✓ Separate Individual Proposal Panel Count, Sanctioned Load & Daily Gen/kW verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

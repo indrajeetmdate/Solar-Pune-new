@@ -8560,7 +8560,7 @@ const handleOpenPdfProposal = () => {
 
   const openSeparateProposalsDialog = () => {
     if (state.proposalMode !== "multi_building") return;
-    if (!state.buildingData) updateBuildingStudio();
+    updateBuildingStudio({ forceSyncFromLeft: true });
     const reqCheck = updateRequiredFieldsHighlights();
     if (!reqCheck.valid) {
       openRequiredProposalFormDialog(reqCheck, () => openSeparateProposalsDialog());

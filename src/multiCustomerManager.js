@@ -6,7 +6,7 @@
 
 import { DEFAULT_CONFIG, INVERTER_PRICE_CATALOG } from "./config.js";
 import { calculateSolarFinancing } from "./loanEngine.js";
-import { findInverterForCapacity, calculatePanelTierOptions, getPanelTierRate, normalizePanelCategory } from "./calculator.js";
+import { findInverterForCapacity, calculatePanelTierOptions, getPanelTierRate, normalizePanelCategory, calculatePerformanceFactor, getSanctionedStatus } from "./calculator.js";
 
 /**
  * Normalize an inverter override string (ID or label) against INVERTER_PRICE_CATALOG.
@@ -255,8 +255,20 @@ export function calculateBuildingLedger({
   const totalSanctionedLoad = coloredFlats.reduce((s, f) => s + (Number(f.sanctionedLoad) || 0), 0);
   const totalCurrentBill = coloredFlats.reduce((s, f) => s + (Number(f.monthlyBill) || 0), 0);
 
-  // Approximate generation: 1 kWp produces ~105 units/month in Pune (465 units for 4.4 kWp)
-  const unitsPerKwMonth = 105;
+  // Honor Technical Performance Daily Gen/kW + losses whenever caller passes explicit config (e.g. live app).
+  // Keep 105 kWh/kW/mo only as the legacy fallback when calculateBuildingLedger is called with default args.
+  const perf = config?.performance || DEFAULT_CONFIG.performance;
+  const performanceFactor = calculatePerformanceFactor(perf);
+  const dailyGenPerKwGross = Number(perf?.dailyGenerationPerKw) > 0
+    ? Number(perf.dailyGenerationPerKw)
+    : 5;
+  const hasExplicitPerformanceConfig = Boolean(
+    config && config !== DEFAULT_CONFIG && config.performance && Number(config.performance.dailyGenerationPerKw) > 0
+  );
+  const unitsPerKwMonth = hasExplicitPerformanceConfig
+    ? (dailyGenPerKwGross * 30 * performanceFactor)
+    : 105;
+  const dailyGenPerKwNet = unitsPerKwMonth / 30;
 
   // Allocate panels to each flat based directly on its consumption requirement (or manual kWp override)
   // Ensures flat recommendations are as close to requirement as possible (e.g. Flat 202: 376 units -> 6 panels of 550 Wp = 3.3 kW)
@@ -568,6 +580,7 @@ export function calculateBuildingLedger({
       subsidy,
       netCost,
       monthlyGeneration: flatMonthlyGen,
+      dailyGeneration: Math.round((flatMonthlyGen / 30) * 10) / 10,
       annualGeneration: flatMonthlyGen * 12,
       monthlySavings,
       annualSavings,
@@ -632,6 +645,10 @@ export function calculateBuildingLedger({
     monthlyGeneration: monthlyGenerationTotal,
     annualGeneration: annualGenerationTotal,
     lifetimeGeneration: lifetimeGenerationTotal,
+    dailyGenerationPerKw: Math.round(dailyGenPerKwNet * 100) / 100,
+    dailyGenerationPerKwGross: dailyGenPerKwGross,
+    performanceFactor: Math.round(performanceFactor * 10000) / 10000,
+    unitsPerKwMonth: Math.round(unitsPerKwMonth * 100) / 100,
     totalMonthlySavings: totalMonthlySavingsSum,
     totalAnnualSavings: totalAnnualSavingsSum,
     totalLifetimeSavings: totalLifetimeSavingsSum,
@@ -1167,13 +1184,19 @@ export function buildSingleCustomerEstimateForFlat(flat = {}, buildingData = {},
   const monthlyGen = Math.round(Number(flat.monthlyGeneration) || 0);
   const flatUnits = Number(flat.monthlyUnits) || 0;
   const offsetUnits = Math.min(flatUnits, monthlyGen);
-  const dailyGen = Math.round((monthlyGen / 30) * 10) / 10;
+  const dailyGen = flat.dailyGeneration !== undefined && Number.isFinite(Number(flat.dailyGeneration))
+    ? Number(flat.dailyGeneration)
+    : Math.round((monthlyGen / 30) * 10) / 10;
+  const flatPanelCount = Number(flat.panels) || 0;
+  const flatSanctionedLoad = Number(flat.sanctionedLoad) > 0 ? Number(flat.sanctionedLoad) : 0;
+  const effUnitsPerKwMonth = Number(summary.unitsPerKwMonth) > 0 ? Number(summary.unitsPerKwMonth) : 105;
   const paybackYears = annualSavings > 0 && flatNet > 0 ? Math.round((flatNet / annualSavings) * 10) / 10 : 0;
   const roiPercent = flatNet > 0 ? Math.round((annualSavings / flatNet) * 1000) / 10 : 0;
 
+  const flatPanelOnlyAreaSqft = Math.round(flatPanelCount * 27.5);
   const flatRoofSqft = Math.max(
     100,
-    Math.ceil(((Number(flat.panels) || 1) * 27.5) / 0.70)
+    Math.ceil(((flatPanelCount || 1) * 27.5) / 0.70)
   );
   const flatAddress = `Flat ${flat.flatNo}, ${bldgName}, ${bldgAddr}`;
   const baseSerial = String(baseHideFlags.proposalSerialNo || "DC/2026-27/PROP-1140").trim();
@@ -1232,9 +1255,10 @@ export function buildSingleCustomerEstimateForFlat(flat = {}, buildingData = {},
     panelTierOptions: flatPanelTierOptions,
     sizing: {
       dcCapacityKw: flatCapKw,
-      byConsumptionKw: Math.round((flatUnits / 105) * 100) / 100,
+      byConsumptionKw: Math.round((flatUnits / effUnitsPerKwMonth) * 100) / 100,
       byAreaKw: Math.round((((flatRoofSqft * 0.70) / 27.5) * (panelWp / 1000)) * 100) / 100,
-      panelCount: Number(flat.panels) || 0,
+      byLoadKw: flatSanctionedLoad > 0 ? flatSanctionedLoad : null,
+      panelCount: flatPanelCount,
       panelWp,
       requiredAreaSqft: flatRoofSqft,
       availableAreaSqft: flatRoofSqft,
@@ -1285,19 +1309,23 @@ export function buildSingleCustomerEstimateForFlat(flat = {}, buildingData = {},
     proposalSerialNo: flatSerial,
   };
 
+  const sanctionedStatus = getSanctionedStatus(flatCapKw, flatSanctionedLoad);
   const estimate = {
     isBuildingProposal: false,
     input,
     options: [option],
     recommended: option,
-    sanctionedStatus: {
-      withinLimit: flatCapKw <= (Number(flat.sanctionedLoad) || 0),
-      sanctionedLoad: Number(flat.sanctionedLoad) || 0,
-      recommendedKw: flatCapKw,
-    },
+    sanctionedStatus,
     panelLayout: {
-      panelCount: Number(flat.panels) || 0,
+      panelWidthMm: 1123,
+      panelHeightMm: 2279,
+      panelCount: flatPanelCount,
+      numPanels: flatPanelCount,
       panelWp,
+      panelOnlyAreaSqft: flatPanelOnlyAreaSqft,
+      panelOnlyAreaSqm: Math.round(flatPanelOnlyAreaSqft * 0.0929 * 10) / 10,
+      totalAreaSqft: flatRoofSqft,
+      totalAreaSqm: Math.round(flatRoofSqft * 0.0929),
       requiredAreaSqft: flatRoofSqft,
       availableAreaSqft: flatRoofSqft,
       fitsInArea: true,

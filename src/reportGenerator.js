@@ -2041,11 +2041,11 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   const reqData = [
     ["Required by Consumption", `${(option.sizing?.byConsumptionKw ?? option.dcCapacityKw ?? 0)} kW`],
     ["Supported by Roof Area", `${(option.sizing?.byAreaKw ?? option.dcCapacityKw ?? 0)} kW`],
-    ["Sanctioned Load Limit", option.sizing.byLoadKw ? `${option.sizing.byLoadKw} kW` : "N/A"],
+    ["Sanctioned Load Limit", option.sizing?.byLoadKw ? `${option.sizing.byLoadKw} kW` : (input.sanctionedLoad ? `${input.sanctionedLoad} kW` : "N/A")],
     [solarInstalled ? "Installed Solar Capacity" : "Recommended Solar Capacity", `${option.dcCapacityKw} kWp`],
     ["Daily Solar Generation", `${dailyGenKwh.toLocaleString("en-IN")} kWh (${dailyPerKw} kWh/kW)`],
     ["Monthly Solar Generation", `${monthlyGenKwh.toLocaleString("en-IN")} kWh (${monthlyPerKw} kWh/kW)`],
-    ["Sanction Status", sanctionedStatus.label]
+    ["Sanction Status", sanctionedStatus?.label || "Within sanctioned load"]
   ];
 
   doc.autoTable({
@@ -2075,7 +2075,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
     const panelData = [
       ["Panel Specification", `${panelLayout.panelDimensions} (${panelLayout.panelWp} Wp each) · ${panelSpec}`],
-      ["Number of Panels", `${panelLayout.numPanels} panels`],
+      ["Number of Panels", `${panelLayout.numPanels ?? panelLayout.panelCount ?? 0} panels`],
       ["Total Area Required", `${panelLayout.totalAreaSqft} sq ft (${panelLayout.totalAreaSqm} sq m)`],
       ["Available Installation Area", `${panelLayout.availableAreaSqft} sq ft`],
     ];
