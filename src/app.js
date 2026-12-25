@@ -4778,7 +4778,8 @@ function openInternal(user = null) {
 
   document.querySelectorAll('.wizard-actions').forEach(el => el.classList.add('hidden'));
 
-  // Switch to CRM workspace tab as the landing home screen for internal team, scrolled to top
+  // Switch to CRM homescreen (CRM only — Project Inputs hidden until New Proposal Essentials filled or proposal opened)
+  state.proposalEssentialsUnlocked = false;
   switchWorkspaceTab("crm");
   if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -5856,6 +5857,21 @@ function switchTab(tab) {
 
 function switchWorkspaceTab(tabId) {
   state.activeWorkspaceTab = tabId;
+  const mainLayout = $("mainLayout");
+  const isCrmOnly = tabId === "crm" && state.userMode !== "customer";
+  if (mainLayout) {
+    mainLayout.classList.toggle("crm-only-homescreen", isCrmOnly);
+  }
+  if (typeof document !== "undefined" && document.body) {
+    document.body.classList.toggle("crm-homescreen-active", isCrmOnly);
+  }
+  const sidebarEl = $("sidebarPanel");
+  if (sidebarEl) {
+    sidebarEl.style.display = isCrmOnly ? "none" : "";
+  }
+  if (!isCrmOnly && tabId !== "crm") {
+    state.proposalEssentialsUnlocked = true;
+  }
   document.querySelectorAll(".workspace-tab-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabId);
   });
@@ -7461,6 +7477,7 @@ function attachEvents() {
   });
 
   // CRM Buttons and Controls
+  $("crmNewProposalHeaderBtn")?.addEventListener("click", () => startNewProposalFlow());
   $("crmAddNewLeadBtn")?.addEventListener("click", openCrmNewLeadModal);
   $("crmRefreshBtn")?.addEventListener("click", () => renderCrmDashboard());
   $("crmOpenProposalMakerBtn")?.addEventListener("click", () => switchWorkspaceTab("sizing"));
@@ -7519,11 +7536,7 @@ function attachEvents() {
     }
   });
   $("crmBottomNewProposalBtn")?.addEventListener("click", () => {
-    createNewProposal();
-    switchWorkspaceTab("sizing");
-    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    startNewProposalFlow();
   });
 
   // Compulsory Customer Registration Gate Events
@@ -7788,8 +7801,217 @@ function attachEvents() {
     }
   });
 
+  // New Proposal Essentials Iframe Popup Flow
+  const buildNewProposalEssentialsIframeHtml = (initialMode = "single") => {
+    const serialVal = escapeHtml($("proposalSerialNo")?.value || getNextProposalSerialNo());
+    const defaults = {
+      customerName: $("customerName")?.value || "",
+      sanctionedLoad: $("sanctionedLoad")?.value || "5",
+      consumerCategory: $("consumerCategory")?.value || "LT-I",
+      connectionPhase: $("connectionPhase")?.value || "1-phase",
+      monthlyUnits: $("monthlyUnits")?.value || "",
+      monthlyBill: $("monthlyBill")?.value || "",
+      goal: $("goal")?.value || "ongrid",
+      roofArea: $("roofArea")?.value || "650",
+      panelType: $("panelType")?.value || "dcr",
+      subsidyCategory: $("subsidyCategory")?.value || "individual",
+      panelMake: $("panelMake")?.value || "Tata Power Solar",
+      panelWp: $("panelWp")?.value || "550",
+      panelRate: $("panelRate")?.value || "22",
+      paymentMode: $("paymentMode")?.value || "upfront",
+      loanInterestRate: $("loanInterestRate")?.value || "7",
+      loanDownPaymentPct: $("loanDownPaymentPct")?.value || "10",
+      buildingNameInput: $("buildingNameInput")?.value || "",
+      buildingAddressInput: $("buildingAddressInput")?.value || "Pune, Maharashtra",
+      buildingRoofAreaInput: $("buildingRoofAreaInput")?.value || "2000",
+    };
+    const safeJson = JSON.stringify(defaults).replace(/</g, "\\u003c");
+    const safeMode = initialMode === "multi_building" ? "multi_building" : "single";
+    return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><style>
+*{box-sizing:border-box}body{margin:0;padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f8fafc;color:#0f172a}
+.mode-row{display:flex;gap:8px;margin-bottom:12px}
+.mode-btn{flex:1;padding:8px 10px;border-radius:8px;border:1.5px solid #cbd5e1;background:#fff;color:#334155;font-weight:700;font-size:12.5px;cursor:pointer}
+.mode-btn.active{border-color:#0284c7;background:#e0f2fe;color:#0369a1}
+.banner{padding:8px 11px;border-radius:7px;font-size:12px;font-weight:600;margin-bottom:12px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af}
+.banner.error{background:#fef2f2;border-color:#fca5a5;color:#991b1b}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
+.field{display:flex;flex-direction:column;gap:3px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;background:#fff}
+.field.missing{border-color:#dc2626;background:#fef2f2;box-shadow:0 0 0 2px rgba(220,38,38,.12)}
+.field label{font-size:11px;font-weight:700;color:#334155;display:flex;justify-content:space-between}
+.field.missing label{color:#b91c1c}
+.field input,.field select{width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:12.5px;color:#0f172a;background:#fff}
+.field.missing input,.field.missing select{border-color:#dc2626}
+.actions{display:flex;justify-content:flex-end;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0}
+.btn{padding:9px 16px;border-radius:7px;font-size:12.5px;font-weight:700;cursor:pointer;border:1px solid #cbd5e1;background:#fff;color:#334155}
+.btn.primary{background:#16a34a;border-color:#16a34a;color:#fff}
+.hidden{display:none!important}
+@media(max-width:540px){.grid{grid-template-columns:1fr}}
+</style></head><body>
+<div class="mode-row">
+  <button type="button" class="mode-btn ${safeMode === "single" ? "active" : ""}" id="mSingle">👤 Single Customer</button>
+  <button type="button" class="mode-btn ${safeMode === "multi_building" ? "active" : ""}" id="mBldg">🏢 Multi-Customer Building</button>
+</div>
+<div id="banner" class="banner">Ref: <strong>${serialVal}</strong> — Fill all required essentials (*) below to unlock Project Inputs &amp; Solar Portal.</div>
+<form id="f" novalidate>
+  <div id="singleFields" class="grid ${safeMode === "multi_building" ? "hidden" : ""}">
+    <div class="field" data-f="customerName"><label>Customer Name *</label><input id="customerName" type="text" placeholder="e.g. Rahul Sharma"></div>
+    <div class="field" data-f="sanctionedLoad"><label>Sanction Load (kW) *</label><input id="sanctionedLoad" type="number" min="0.1" step="0.5"></div>
+    <div class="field" data-f="consumerCategory"><label>Customer Category *</label><select id="consumerCategory"><option value="LT-I">LT-I Residential</option><option value="LT-I-GHS">LT-I Group Housing</option><option value="LT-II">LT-II Commercial</option><option value="LT-III">LT-III Industrial</option><option value="LT-AG">LT-AG Agricultural</option><option value="HT-I">HT-I Industrial</option><option value="HT-II">HT-II Commercial</option></select></div>
+    <div class="field" data-f="connectionPhase"><label>Phase *</label><select id="connectionPhase"><option value="1-phase">Single Phase</option><option value="3-phase">Three Phase</option></select></div>
+    <div class="field" data-f="monthlyUnits"><label>Avg Units / Mo *</label><input id="monthlyUnits" type="number" min="1" step="1" placeholder="e.g. 450"></div>
+    <div class="field" data-f="monthlyBill"><label>Monthly Bill (₹) *</label><input id="monthlyBill" type="number" min="1" step="50" placeholder="e.g. 5200"></div>
+    <div class="field" data-f="goal"><label>System Preference *</label><select id="goal"><option value="ongrid">On-grid (Max Savings)</option><option value="hybrid">Hybrid (Grid + Battery)</option><option value="offgrid">Off-grid (Independent)</option></select></div>
+    <div class="field" data-f="roofArea"><label>Usable Roof Area (sq ft) *</label><input id="roofArea" type="number" min="1" step="10"></div>
+    <div class="field" data-f="panelType"><label>Panel Type *</label><select id="panelType"><option value="dcr">DCR Mono PERC / TOPCon</option><option value="nonDcr">Non-DCR Mono PERC</option><option value="dcr_bifacial">DCR Mono Bifacial</option><option value="mono_bifacial">Mono Bifacial</option><option value="dcr_topcon">DCR TOPCon Bifacial</option><option value="topcon_bifacial">TOPCon Bifacial</option><option value="poly">Polycrystalline</option></select></div>
+    <div class="field" data-f="subsidyCategory"><label>Subsidy Category *</label><select id="subsidyCategory"><option value="individual">Residential Households</option><option value="ghs">Group Housing Society</option></select></div>
+    <div class="field" data-f="panelMake"><label>Panel Make *</label><input id="panelMake" type="text" placeholder="e.g. Adani / Waaree / Sova"></div>
+    <div class="field" data-f="panelWp"><label>Panel Watt Peak (Wp) *</label><input id="panelWp" type="number" min="100" max="1000" step="5"></div>
+    <div class="field" data-f="panelRate"><label>Panel Rate (₹/Wp) *</label><input id="panelRate" type="number" min="0.1" step="0.1"></div>
+    <div class="field" data-f="paymentMode"><label>Loan Option *</label><select id="paymentMode"><option value="upfront">Without Loan</option><option value="loan">With Bank Loan</option></select></div>
+    <div class="field hidden" id="loanIntWrap" data-f="loanInterestRate"><label>Bank Interest (% p.a.) *</label><input id="loanInterestRate" type="number" min="0.1" max="30" step="0.1"></div>
+    <div class="field hidden" id="loanDpWrap" data-f="loanDownPaymentPct"><label>Upfront Payment (%) *</label><input id="loanDownPaymentPct" type="number" min="0" max="100" step="1"></div>
+  </div>
+  <div id="bldgFields" class="grid ${safeMode === "multi_building" ? "" : "hidden"}">
+    <div class="field" data-f="buildingNameInput" style="grid-column:1/-1"><label>Building / Society Name *</label><input id="buildingNameInput" type="text" placeholder="e.g. Shivaji Heights CHS"></div>
+    <div class="field" data-f="buildingAddressInput" style="grid-column:1/-1"><label>Building Address *</label><input id="buildingAddressInput" type="text" placeholder="e.g. Baner, Pune"></div>
+    <div class="field" data-f="buildingRoofAreaInput"><label>Usable Roof Area (sq ft) *</label><input id="buildingRoofAreaInput" type="number" min="1" step="10"></div>
+    <div class="field" data-f="bPanelMake"><label>Panel Make *</label><input id="bPanelMake" type="text" placeholder="e.g. Sova / Adani"></div>
+    <div class="field" data-f="bPanelWp"><label>Panel Watt Peak (Wp) *</label><input id="bPanelWp" type="number" min="100" max="1000" step="5"></div>
+    <div class="field" data-f="bPanelRate"><label>Panel Rate (₹/Wp) *</label><input id="bPanelRate" type="number" min="0.1" step="0.1"></div>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn" id="cancelBtn">Cancel</button>
+    <button type="submit" class="btn primary">✓ Unlock Project Inputs &amp; Continue →</button>
+  </div>
+</form>
+<script>
+const D=${safeJson};let mode="${safeMode}";
+Object.keys(D).forEach(k=>{const el=document.getElementById(k);if(el)el.value=D[k];});
+document.getElementById("bPanelMake").value=D.panelMake||"";
+document.getElementById("bPanelWp").value=D.panelWp||"550";
+document.getElementById("bPanelRate").value=D.panelRate||"22";
+function syncLoan(){const l=document.getElementById("paymentMode").value==="loan";document.getElementById("loanIntWrap").classList.toggle("hidden",!l);document.getElementById("loanDpWrap").classList.toggle("hidden",!l);}
+document.getElementById("paymentMode").addEventListener("change",syncLoan);syncLoan();
+function setMode(m){mode=m;document.getElementById("mSingle").classList.toggle("active",m==="single");document.getElementById("mBldg").classList.toggle("active",m==="multi_building");document.getElementById("singleFields").classList.toggle("hidden",m!=="single");document.getElementById("bldgFields").classList.toggle("hidden",m!=="multi_building");}
+document.getElementById("mSingle").onclick=()=>setMode("single");
+document.getElementById("mBldg").onclick=()=>setMode("multi_building");
+document.getElementById("cancelBtn").onclick=()=>window.parent.postMessage({type:"dc_energy_essentials_cancel"},"*");
+document.getElementById("f").onsubmit=e=>{
+  e.preventDefault();
+  document.querySelectorAll(".field.missing").forEach(el=>el.classList.remove("missing"));
+  const checks=mode==="multi_building"
+    ?[["buildingNameInput",v=>v.trim().length>0],["buildingAddressInput",v=>v.trim().length>0],["buildingRoofAreaInput",v=>Number(v)>0],["bPanelMake",v=>v.trim().length>0],["bPanelWp",v=>Number(v)>0],["bPanelRate",v=>Number(v)>0]]
+    :[["customerName",v=>v.trim().length>0],["sanctionedLoad",v=>Number(v)>0],["consumerCategory",v=>v.trim().length>0],["connectionPhase",v=>v.trim().length>0],["monthlyUnits",v=>Number(v)>0],["monthlyBill",v=>Number(v)>0],["goal",v=>v.trim().length>0],["roofArea",v=>Number(v)>0],["panelType",v=>v.trim().length>0],["subsidyCategory",v=>v.trim().length>0],["panelMake",v=>v.trim().length>0],["panelWp",v=>Number(v)>0],["panelRate",v=>Number(v)>0],["paymentMode",v=>v.trim().length>0]];
+  if(mode==="single"&&document.getElementById("paymentMode").value==="loan"){
+    checks.push(["loanInterestRate",v=>Number(v)>0],["loanDownPaymentPct",v=>v!==""&&Number(v)>=0&&Number(v)<=100]);
+  }
+  const missing=[];
+  checks.forEach(([id,fn])=>{const el=document.getElementById(id);if(!el||!fn(String(el.value||""))){missing.push(id);el?.closest(".field")?.classList.add("missing");}});
+  if(missing.length){const b=document.getElementById("banner");b.className="banner error";b.textContent="Please fill "+missing.length+" highlighted required field(s) before continuing.";return;}
+  const values={mode};
+  if(mode==="multi_building"){
+    values.buildingNameInput=document.getElementById("buildingNameInput").value.trim();
+    values.buildingAddressInput=document.getElementById("buildingAddressInput").value.trim();
+    values.buildingRoofAreaInput=document.getElementById("buildingRoofAreaInput").value;
+    values.panelMake=document.getElementById("bPanelMake").value.trim();
+    values.panelWp=document.getElementById("bPanelWp").value;
+    values.panelRate=document.getElementById("bPanelRate").value;
+  } else {
+    ["customerName","sanctionedLoad","consumerCategory","connectionPhase","monthlyUnits","monthlyBill","goal","roofArea","panelType","subsidyCategory","panelMake","panelWp","panelRate","paymentMode","loanInterestRate","loanDownPaymentPct"].forEach(id=>{values[id]=document.getElementById(id).value;});
+  }
+  window.parent.postMessage({type:"dc_energy_essentials_submit",values},"*");
+};
+</script></body></html>`;
+  };
+
+  const closeNewProposalEssentialsIframe = () => {
+    const d = $("newProposalIframeDialog");
+    if (!d) return;
+    if (typeof d.close === "function" && d.open) d.close();
+    else { d.removeAttribute("open"); d.style.display = "none"; }
+  };
+
+  const openNewProposalEssentialsIframe = (initialMode = state.proposalMode || "single") => {
+    const d = $("newProposalIframeDialog");
+    const iframe = $("newProposalEssentialsIframe");
+    if (!d || !iframe) return;
+    iframe.setAttribute("srcdoc", buildNewProposalEssentialsIframeHtml(initialMode));
+    if (typeof d.showModal === "function") {
+      if (!d.open) d.showModal();
+    } else {
+      d.setAttribute("open", "");
+      d.style.display = "block";
+    }
+  };
+
+  const applyProposalEssentialsFromIframe = (values = {}) => {
+    const isBldg = values.mode === "multi_building";
+    if (isBldg) {
+      if (!String(values.buildingNameInput || "").trim() || !String(values.buildingAddressInput || "").trim() || !(Number(values.buildingRoofAreaInput) > 0)) {
+        return false;
+      }
+      if ($("buildingNameInput")) $("buildingNameInput").value = values.buildingNameInput;
+      if ($("buildingAddressInput")) $("buildingAddressInput").value = values.buildingAddressInput;
+      if ($("buildingRoofAreaInput")) $("buildingRoofAreaInput").value = values.buildingRoofAreaInput;
+      if ($("panelMake") && values.panelMake) $("panelMake").value = values.panelMake;
+      if ($("buildingPanelMakeInput") && values.panelMake) $("buildingPanelMakeInput").value = values.panelMake;
+      if ($("panelWp") && values.panelWp) $("panelWp").value = values.panelWp;
+      if ($("ratesPanelWp") && values.panelWp) $("ratesPanelWp").value = values.panelWp;
+      if ($("buildingPanelWpInput") && values.panelWp) $("buildingPanelWpInput").value = values.panelWp;
+      if ($("panelRate") && values.panelRate) $("panelRate").value = values.panelRate;
+      if ($("buildingPanelRateInput") && values.panelRate) $("buildingPanelRateInput").value = values.panelRate;
+      state.proposalEssentialsUnlocked = true;
+      closeNewProposalEssentialsIframe();
+      setProposalMode("multi_building");
+      updateBuildingStudio({ forceSyncFromLeft: true });
+      switchWorkspaceTab("building");
+    } else {
+      if (!String(values.customerName || "").trim() || !(Number(values.monthlyUnits) > 0) || !(Number(values.monthlyBill) > 0) || !(Number(values.sanctionedLoad) > 0)) {
+        return false;
+      }
+      ["customerName","sanctionedLoad","consumerCategory","connectionPhase","monthlyUnits","monthlyBill","goal","roofArea","panelType","subsidyCategory","panelMake","panelWp","panelRate","paymentMode","loanInterestRate","loanDownPaymentPct"].forEach((id) => {
+        if (values[id] !== undefined && $(id)) $(id).value = values[id];
+      });
+      if ($("ratesPanelWp") && values.panelWp) $("ratesPanelWp").value = values.panelWp;
+      if ($("internalCustomerName") && values.customerName) $("internalCustomerName").value = values.customerName;
+      state.proposalEssentialsUnlocked = true;
+      closeNewProposalEssentialsIframe();
+      if (state.proposalMode !== "single") setProposalMode("single");
+      switchWorkspaceTab("sizing");
+      render();
+    }
+    updateRequiredFieldsHighlights();
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    return true;
+  };
+
+  const startNewProposalFlow = () => {
+    createNewProposal();
+    openNewProposalEssentialsIframe(state.proposalMode || "single");
+  };
+
+  $("newProposalIframeCloseBtn")?.addEventListener("click", closeNewProposalEssentialsIframe);
+  window.addEventListener("message", (event) => {
+    const data = event?.data;
+    if (!data || typeof data !== "object") return;
+    if (data.type === "dc_energy_essentials_cancel") {
+      closeNewProposalEssentialsIframe();
+    } else if (data.type === "dc_energy_essentials_submit" && data.values) {
+      applyProposalEssentialsFromIframe(data.values);
+    }
+  });
+
+  if (typeof window !== "undefined") {
+    window.openNewProposalEssentialsIframe = openNewProposalEssentialsIframe;
+    window.applyProposalEssentialsFromIframe = applyProposalEssentialsFromIframe;
+    window.startNewProposalFlow = startNewProposalFlow;
+  }
+
   // New Proposal buttons
-  const handleNewProposal = () => createNewProposal();
+  const handleNewProposal = () => startNewProposalFlow();
   $("newProposalBtn")?.addEventListener("click", handleNewProposal);
   $("sidebarNewProposalBtn")?.addEventListener("click", handleNewProposal);
   $("proposalTabNewProposalBtn")?.addEventListener("click", handleNewProposal);

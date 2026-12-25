@@ -273,10 +273,14 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
     assert.notEqual(document.getElementById("openLoadProposalModalButton").style.display, "none", "Server Load button must be visible for internal team");
     assert.equal(document.getElementById("customerSaveLocalBtn").style.display, "none", "Customer local save button must be hidden in internal mode");
 
-    // Verify internal login switches to CRM as landing home screen from the top
+    // Verify internal login switches to CRM-only landing home screen (Project Inputs hidden!)
     const paneCrm = document.getElementById("paneCrm");
+    const mainLayout = document.getElementById("mainLayout");
+    const sidebarPanel = document.getElementById("sidebarPanel");
     assert.ok(paneCrm.classList.contains("active"), "CRM pane must be active on internal login");
     assert.equal(paneCrm.style.display, "block", "CRM pane must be visible on internal login");
+    assert.ok(mainLayout.classList.contains("crm-only-homescreen"), "Main homescreen must be CRM-only (no Project Inputs)");
+    assert.equal(sidebarPanel.style.display, "none", "Project Inputs sidebar must be hidden on CRM homescreen");
 
     // Verify Pricing & System Settings button is unlocked and visible in internal mode
     const sidebarTabRates = document.getElementById("sidebarTabRatesBtn");
@@ -284,19 +288,56 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
     const sidebarTabInputs = document.getElementById("sidebarTabInputsBtn");
     assert.ok(sidebarTabInputs.classList.contains("active"), "Project Inputs button must be active by default");
 
+    // Verify '+ Start New Proposal' pops up Required Proposal Essentials iframe WITHOUT unlocking Project Inputs yet
+    const newProposalBtn = document.getElementById("crmBottomNewProposalBtn");
+    const iframeDialog = document.getElementById("newProposalIframeDialog");
+    const essentialsIframe = document.getElementById("newProposalEssentialsIframe");
+    assert.ok(newProposalBtn && iframeDialog && essentialsIframe, "New Proposal button & essentials iframe dialog must exist");
+    newProposalBtn.click();
+    assert.ok(iframeDialog.open || iframeDialog.hasAttribute("open") || iframeDialog.style.display === "block", "Clicking New Proposal must open essentials iframe dialog");
+    const iframeSrcdoc = essentialsIframe.getAttribute("srcdoc") || "";
+    assert.ok(iframeSrcdoc.includes("Customer Name *") && iframeSrcdoc.includes("Monthly Bill"), "Iframe must display Required Proposal Essentials form");
+    assert.equal(sidebarPanel.style.display, "none", "Project Inputs must remain hidden while iframe form is unfilled");
+
+    // Incomplete submission must be rejected and keep Project Inputs locked
+    assert.equal(window.applyProposalEssentialsFromIframe({ mode: "single", customerName: "", monthlyUnits: 0 }), false, "Incomplete essentials must not unlock Project Inputs");
+    assert.equal(sidebarPanel.style.display, "none", "Project Inputs must remain hidden after incomplete submission");
+
+    // Valid submission closes iframe, unlocks Project Inputs on left, and opens Solar Portal on right
+    assert.equal(window.applyProposalEssentialsFromIframe({
+      mode: "single",
+      customerName: "Kulkarni Solar Home",
+      sanctionedLoad: "5",
+      consumerCategory: "LT-I",
+      connectionPhase: "1-phase",
+      monthlyUnits: "480",
+      monthlyBill: "5600",
+      goal: "ongrid",
+      roofArea: "650",
+      panelType: "dcr",
+      subsidyCategory: "individual",
+      panelMake: "Adani",
+      panelWp: "630",
+      panelRate: "25.5",
+      paymentMode: "upfront",
+    }), true, "Valid essentials must succeed and unlock workspace");
+    assert.ok(!iframeDialog.open && !iframeDialog.hasAttribute("open"), "Iframe dialog must close after valid submission");
+    assert.ok(!mainLayout.classList.contains("crm-only-homescreen"), "CRM-only layout class must be removed after filling essentials");
+    assert.notEqual(sidebarPanel.style.display, "none", "Project Inputs sidebar must be unlocked on the left");
+    assert.ok(document.getElementById("paneSizing").classList.contains("active"), "Pune Rooftop Solar Portal must open on the right");
+    assert.equal(document.getElementById("customerName").value, "Kulkarni Solar Home", "Customer name must sync from iframe");
+    assert.equal(document.getElementById("monthlyUnits").value, "480", "Monthly units must sync from iframe");
+
     // Verify CRM Bottom Proposal Navigation Banner & Enter Proposals Screen button
+    document.getElementById("workspaceTabCrmBtn").click();
+    assert.equal(sidebarPanel.style.display, "none", "Returning to CRM tab must hide Project Inputs again");
     const crmBottomBanner = document.getElementById("crmBottomProposalBanner");
     assert.ok(crmBottomBanner, "CRM bottom proposal action card banner must exist");
     const enterProposalsBtn = document.getElementById("crmBottomEnterProposalsBtn");
     assert.ok(enterProposalsBtn, "Enter Proposals Screen button must exist");
     enterProposalsBtn.click();
     assert.ok(document.getElementById("paneProposal").classList.contains("active"), "Clicking Enter Proposals button must navigate to proposal screen");
-
-    // Test '+ Start New Proposal' button at bottom of CRM
-    const newProposalBtn = document.getElementById("crmBottomNewProposalBtn");
-    assert.ok(newProposalBtn, "Start New Proposal button must exist");
-    newProposalBtn.click();
-    assert.ok(document.getElementById("paneSizing").classList.contains("active"), "Clicking Start New Proposal must switch to sizing screen");
+    assert.notEqual(sidebarPanel.style.display, "none", "Project Inputs must show on proposal screen");
 
     // Test Sidebar Sub-Filters for Project Inputs (1. Required, 2. Not Required, 3. More Details, All)
     const subFilterReq = document.getElementById("subFilterReqBtn");

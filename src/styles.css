@@ -4356,5 +4356,34 @@ tr:hover td {
   border-color: #dc2626;
 }
 
+/* CRM-Only Homescreen (Hide Project Inputs Sidebar until Proposal Unlocked) */
+.layout.crm-only-homescreen {
+  grid-template-columns: 1fr !important;
+}
+
+.layout.crm-only-homescreen > #sidebarPanel {
+  display: none !important;
+}
+
+body.crm-homescreen-active #toggleSidebarBtn {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.new-proposal-iframe-dialog {
+  padding: 0 !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  max-width: 760px !important;
+  width: 95vw !important;
+  overflow: hidden !important;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35) !important;
+}
+
+.new-proposal-iframe-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(3px);
+}
+
 
 
