@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG, TARIFF_PROFILES, PANEL_LABELS, STRUCTURE_LABELS, SYSTEM_LABELS, getPanelSpecificationText, INVERTER_PRICE_CATALOG, findPanelMakePreset, calculatePaymentSchedule } from "./config.js";
-import { calculateEstimate, calculateSolarFinancing, getPanelConfigurations, calculateSingleMeterSubsidy, distributeCapacityAcrossMeters, calculateLifetimeSavings, findInverterForCapacity, calculatePanelTierOptions, getPanelTierRate, getPanelTierWp, normalizePanelCategory } from "./calculator.js";
+import { calculateEstimate, calculateSolarFinancing, getPanelConfigurations, calculateSingleMeterSubsidy, distributeCapacityAcrossMeters, calculateLifetimeSavings, calculatePerformanceFactor, findInverterForCapacity, calculatePanelTierOptions, getPanelTierRate, getPanelTierWp, normalizePanelCategory } from "./calculator.js";
 import { buildLoanScheduleSummary } from "./loanEngine.js";
 import { parseMsebBillFile, parseMultipleMsebBillFiles } from "./billParser.js";
 import { isSupportedBillFile } from "./ocrExtractor.js";
@@ -1987,6 +1987,19 @@ function render() {
     option.netCost = bSummary.totalNetCost;
     option.monthlySavings = bSummary.totalMonthlySavings;
     option.annualSavings = bSummary.totalAnnualSavings;
+    option.lifetimeSavings = bSummary.totalLifetimeSavings;
+    option.monthlyGeneration = bSummary.monthlyGenerationTotal;
+    option.dailyGeneration = Math.round(((bSummary.monthlyGenerationTotal || 0) / 30) * 10) / 10;
+    option.annualGeneration = bSummary.annualGenerationTotal;
+    option.lifetimeGeneration = bSummary.lifetimeGeneration;
+    if (option.postSolarBillBreakdown) {
+      option.postSolarBillBreakdown = {
+        ...option.postSolarBillBreakdown,
+        solarGeneration: bSummary.monthlyGenerationTotal,
+        monthlySavings: bSummary.totalMonthlySavings,
+        annualSavings: bSummary.totalAnnualSavings,
+      };
+    }
     option.paybackYears = bSummary.buildingPaybackYears;
     option.roiPercent = bSummary.totalNetCost > 0 ? (bSummary.totalAnnualSavings / bSummary.totalNetCost) * 100 : 0;
     option.inverterModel = bSummary.inverterModelSummary;
@@ -8879,19 +8892,21 @@ const handleOpenPdfProposal = () => {
         if (flatsList && flatsList.length > 0) {
           state.buildingFlats = flatsList;
 
-          // Calculate estimated requirements based on imported flat records (respecting KwpOverride)
+          // Calculate estimated requirements based on imported flat records (respecting KwpOverride & live Technical Performance)
           const importPanelWp = Number($("buildingPanelWpInput")?.value) || Number($("panelWp")?.value) || 550;
+          const importCfgPerf = readConfig().performance;
+          const importUnitsPerKwMonth = (Number(importCfgPerf.dailyGenerationPerKw) > 0 ? Number(importCfgPerf.dailyGenerationPerKw) : 5) * 30 * calculatePerformanceFactor(importCfgPerf);
           const totalPanels = flatsList.reduce((sum, f) => {
             if (Number(f.kwpOverride) > 0) {
               return sum + Math.max(1, Math.round((Number(f.kwpOverride) * 1000) / importPanelWp));
             }
-            const p = Number(f.panels) || getRecommendedPanelsForFlat(f.monthlyUnits, f.sanctionedLoad, importPanelWp, 105);
+            const p = Number(f.panels) || getRecommendedPanelsForFlat(f.monthlyUnits, f.sanctionedLoad, importPanelWp, importUnitsPerKwMonth);
             return sum + p;
           }, 0);
           const minRecommendedArea = Math.ceil((totalPanels * 27.5) / 0.70);
           const hasKwOv = flatsList.some((f) => Number(f.kwpOverride) > 0);
           const totalKw = (hasKwOv
-            ? flatsList.reduce((sum, f) => sum + (Number(f.kwpOverride) > 0 ? Number(f.kwpOverride) : ((Number(f.panels) || getRecommendedPanelsForFlat(f.monthlyUnits, f.sanctionedLoad, importPanelWp, 105)) * importPanelWp / 1000)), 0)
+            ? flatsList.reduce((sum, f) => sum + (Number(f.kwpOverride) > 0 ? Number(f.kwpOverride) : ((Number(f.panels) || getRecommendedPanelsForFlat(f.monthlyUnits, f.sanctionedLoad, importPanelWp, importUnitsPerKwMonth)) * importPanelWp / 1000)), 0)
             : (totalPanels * importPanelWp) / 1000
           ).toFixed(1);
 

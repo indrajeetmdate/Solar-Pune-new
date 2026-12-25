@@ -1050,8 +1050,8 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
     ? option.dailyGeneration
     : Math.round(((postSolarGen || 0) / 30) * 10) / 10;
   const monthlyGenKwh = postSolarGen;
-  const dailyPerKw = option.dcCapacityKw > 0 ? (dailyGenKwh / option.dcCapacityKw).toFixed(2) : "4.49";
-  const monthlyPerKw = option.dcCapacityKw > 0 ? (monthlyGenKwh / option.dcCapacityKw).toFixed(1) : "135.2";
+  const dailyPerKw = option.dcCapacityKw > 0 ? (dailyGenKwh / option.dcCapacityKw).toFixed(2) : "0.00";
+  const monthlyPerKw = option.dcCapacityKw > 0 ? (monthlyGenKwh / option.dcCapacityKw).toFixed(1) : "0.0";
 
   let mainInverterPrefix = "On-grid";
   if (option.systemType === "hybrid") mainInverterPrefix = "Hybrid";

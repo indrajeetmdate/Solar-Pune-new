@@ -2314,6 +2314,19 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
 
     assert.ok(pkg6.option.dailyGeneration > pkg5.option.dailyGeneration, `Changing Daily Gen/kW 5->6 must increase dailyGeneration (${pkg5.option.dailyGeneration} -> ${pkg6.option.dailyGeneration})`);
     assert.ok(pkg6.option.monthlyGeneration > pkg5.option.monthlyGeneration, `Changing Daily Gen/kW 5->6 must increase monthlyGeneration (${pkg5.option.monthlyGeneration} -> ${pkg6.option.monthlyGeneration})`);
+    assert.equal(pkg6.option.annualGeneration, pkg6.option.monthlyGeneration * 12, "annualGeneration must match monthlyGeneration * 12");
+    assert.equal(pkg6.option.lifetimeGeneration, pkg6.option.annualGeneration * 25, "lifetimeGeneration must match annualGeneration * 25");
+    assert.equal(pkg6.option.postSolarBillBreakdown.solarGeneration, pkg6.option.monthlyGeneration, "postSolarBillBreakdown.solarGeneration must stay in sync");
+    assert.equal(pkg6.option.postSolarBillBreakdown.bankedUnits, Math.max(0, pkg6.option.monthlyGeneration - pkg6.estimate.input.monthlyUnits), "bankedUnits must stay in sync");
+    assert.equal(pkg6.option.annualSavings, pkg6.option.monthlySavings * 12, "annualSavings must stay in sync");
+    assert.equal(pkg6.option.lifetimeSavings, pkg6.option.annualSavings * 25, "lifetimeSavings must stay in sync");
+    assert.equal(pkg6.option.sizing.byConsumptionKw, Math.round((pkg6.estimate.input.monthlyUnits / window.appState.buildingData.summary.unitsPerKwMonth) * 100) / 100, "sizing.byConsumptionKw must use live unitsPerKwMonth");
+
+    // Verify Building Mode render() also syncs generation & lifetimeSavings onto estimates.recommended
+    const bRec = window.appState.estimates.recommended;
+    assert.equal(bRec.monthlyGeneration, window.appState.buildingData.summary.monthlyGenerationTotal, "Building Mode estimates.recommended.monthlyGeneration must match summary");
+    assert.equal(bRec.annualGeneration, window.appState.buildingData.summary.annualGenerationTotal, "Building Mode estimates.recommended.annualGeneration must match summary");
+    assert.equal(bRec.lifetimeSavings, window.appState.buildingData.summary.totalLifetimeSavings, "Building Mode estimates.recommended.lifetimeSavings must match summary");
 
     // Also verify Preview HTML displays real panel count, sanctioned load, and updated generation
     const sepBtn = document.getElementById("downloadSeparateProposalsBtn");
