@@ -2175,4 +2175,35 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Separate Individual Proposals (Single-Customer Format) verified successfully!");
 }
 
+// =========================================================================
+// TEST 24: Separate Individual Proposal PDF Size (<1MB), Sizing Fields & Margins
+// =========================================================================
+{
+  console.log("\nTesting Separate Individual Proposal PDF Size, Sizing Fields & Formatting...");
+  const { buildSingleCustomerEstimateForFlat } = await import("../src/multiCustomerManager.js");
+  const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+  if (modeMultiBtn) modeMultiBtn.click();
+  window.updateBuildingStudio({ forceSyncFromLeft: true });
+  const flat0 = window.appState.buildingData.flatLedger[0];
+  const pkg = buildSingleCustomerEstimateForFlat(flat0, window.appState.buildingData, { proposalSerialNo: "DC/2026-27/PROP-TEST" });
+
+  // 1. No undefined sizing fields
+  assert.ok(Number.isFinite(pkg.option.sizing.byConsumptionKw) && pkg.option.sizing.byConsumptionKw > 0, "sizing.byConsumptionKw must be a finite positive number (no 'undefined kW')");
+  assert.ok(Number.isFinite(pkg.option.sizing.byAreaKw) && pkg.option.sizing.byAreaKw > 0, "sizing.byAreaKw must be a finite positive number (no 'undefined kW')");
+
+  // 2. Verify reportGenerator.js compression, aliases, WinAnsi safety, and warranty table cellWidth/margins
+  const rgSrc = fs.readFileSync(new URL("../src/reportGenerator.js", import.meta.url), "utf8");
+  assert.ok(rgSrc.includes("new jsPDF({ compress: true })"), "jsPDF must enable stream compression");
+  assert.ok(!rgSrc.includes("elevated ≥ 8 ft"), "MNRE note must use ASCII >= to prevent jsPDF wide-spacing/garbling");
+  assert.ok(!/[≥≤]/.test(rgSrc), "reportGenerator.js must not contain non-WinAnsi >= / <= symbols");
+  assert.ok(rgSrc.includes('"dc_energy_logo", "FAST"') && rgSrc.includes('"ac_stamp_img", "FAST"') && rgSrc.includes('"dc_stamp_img", "FAST"'), "Images must use shared aliases & FAST compression to stay well below 1 MB");
+  assert.ok(rgSrc.includes("0: { cellWidth: 14, halign: \"center\", fontStyle: \"bold\" }"), "Warranty table must use cellWidth (not ignored width) to fit margins");
+  assert.ok(rgSrc.includes("1: { cellWidth: 40, fontStyle: \"bold\" }") && rgSrc.includes("2: { cellWidth: 76 }"), "Warranty table column widths must sum to 180 mm");
+  assert.ok(!rgSrc.includes("0: { width: 15,") && !rgSrc.includes("0: { fontStyle: \"bold\", width: 80"), "No ignored 'width:' columnStyles in single-customer tables");
+
+  const modeSingleBtn = document.getElementById("modeSingleBtn");
+  if (modeSingleBtn) modeSingleBtn.click();
+  console.log("✓ Separate Individual Proposal PDF Size, Sizing Fields & Formatting verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

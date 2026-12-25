@@ -1,7 +1,7 @@
 import { getPanelSpecificationText, GROUP_ENTITIES, PAYMENT_BANK_DETAILS, calculatePaymentSchedule } from "./config.js";
 
-// Helper to load image and get base64 data
-const loadImage = (url, maxDim = 400) => {
+// Helper to load image and get compact base64 data (keeps PDF well under 1 MB)
+const loadImage = (url, maxDim = 400, format = 'JPEG', quality = 0.74) => {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'Anonymous';
@@ -17,16 +17,22 @@ const loadImage = (url, maxDim = 400) => {
         scale = Math.min(maxDim / img.width, maxDim / img.height);
       }
       const canvas = document.createElement('canvas');
-      canvas.width = img.width * scale;
-      canvas.height = img.height * scale;
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
       const ctx = canvas.getContext('2d');
-      if (typeof ctx?.clearRect === 'function') {
+      if (format === 'JPEG') {
+        if (ctx) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+      } else if (typeof ctx?.clearRect === 'function') {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
       }
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const isJpeg = format === 'JPEG';
       resolve({
-        data: canvas.toDataURL('image/png'),
-        format: 'PNG',
+        data: isJpeg ? canvas.toDataURL('image/jpeg', quality) : canvas.toDataURL('image/png'),
+        format: isJpeg ? 'JPEG' : 'PNG',
         width: canvas.width,
         height: canvas.height
       });
@@ -34,9 +40,9 @@ const loadImage = (url, maxDim = 400) => {
     img.onerror = () => {
       console.warn(`Failed to load image: ${url}`);
       resolve(null);
-    }
+    };
   });
-}
+};
 
 // Helper to get canvas as image data
 const canvasToImageData = (canvasId) => {
@@ -51,7 +57,28 @@ const canvasToImageData = (canvasId) => {
       console.warn("Canvas not drawn yet - empty dimensions");
       return null;
     }
-    const dataUrl = canvas.toDataURL('image/png');
+    // Encode CAD snapshot as compact JPEG on white background to keep PDF under 1 MB
+    let dataUrl;
+    if (typeof document !== "undefined" && canvas.width > 0 && canvas.height > 0) {
+      const tmp = document.createElement("canvas");
+      const maxDim = 1200;
+      const scale = (canvas.width > maxDim || canvas.height > maxDim)
+        ? Math.min(maxDim / canvas.width, maxDim / canvas.height)
+        : 1;
+      tmp.width = Math.max(1, Math.round(canvas.width * scale));
+      tmp.height = Math.max(1, Math.round(canvas.height * scale));
+      const tctx = tmp.getContext("2d");
+      if (tctx) {
+        tctx.fillStyle = "#FFFFFF";
+        tctx.fillRect(0, 0, tmp.width, tmp.height);
+        tctx.drawImage(canvas, 0, 0, tmp.width, tmp.height);
+        dataUrl = tmp.toDataURL("image/jpeg", 0.78);
+      } else {
+        dataUrl = canvas.toDataURL("image/png");
+      }
+    } else {
+      dataUrl = canvas.toDataURL("image/png");
+    }
     // Check if canvas is empty (might not be drawn yet)
     if (!dataUrl || dataUrl.length < 100 || dataUrl === 'data:,') {
       console.warn("Canvas appears empty");
@@ -816,7 +843,7 @@ export async function generateBuildingProposalPDF({
       doc.setFillColor(15, 23, 42);
       doc.roundedRect(imgX - 0.5, yPos - 0.5, drawW + 1, drawH + 1, 1.5, 1.5, "F");
       try {
-        doc.addImage(cadImage, "PNG", imgX, yPos, drawW, drawH);
+        doc.addImage(cadImage, cadImage.includes("image/jpeg") ? "JPEG" : "PNG", imgX, yPos, drawW, drawH, "cad_img", "FAST");
       } catch (err) {
         console.warn("Failed to add CAD image to building proposal PDF:", err);
       }
@@ -1309,7 +1336,7 @@ export async function generateBuildingProposalPDF({
       iyPos += 4;
 
       const warranties = [
-        ["Solar Modules", "25-Year Manufacturer's Linear Performance Warranty (≥ 84.8% output at 25 yrs)"],
+        ["Solar Modules", "25-Year Manufacturer's Linear Performance Warranty (>= 84.8% output at 25 yrs)"],
         ["Dedicated Inverter", `${flat.inverterModel || "Dedicated Grid-Tied Inverter"} — 8-Year Manufacturer's Comprehensive Replacement Warranty`],
         ["Mounting Structure", "25-Year Manufacturer's Galvanization & Structural Integrity Warranty (HDG)"],
         ["Safety & Earthing Rods", "Dedicated 16 mm and 14 mm chemical copper bonded earthing electrode rods"],
@@ -1367,7 +1394,7 @@ export async function generateBuildingProposalPDF({
       if (acStampResult && acStampResult.data) {
         try {
           const w = acStampResult.height ? Math.min(iStampW, (acStampResult.width / acStampResult.height) * iStampSize) : iStampSize;
-          doc.addImage(acStampResult.data, "PNG", iAcX + (iStampW - w) / 2, iStampY, w, iStampSize);
+          doc.addImage(acStampResult.data, acStampResult.format || "JPEG", iAcX + (iStampW - w) / 2, iStampY, w, iStampSize, "ac_stamp_img", "FAST");
         } catch (_) {}
       } else {
         doc.setDrawColor(148, 163, 184);
@@ -1386,7 +1413,7 @@ export async function generateBuildingProposalPDF({
       if (dcStampResult && dcStampResult.data) {
         try {
           const w = dcStampResult.height ? Math.min(iStampW, (dcStampResult.width / dcStampResult.height) * iStampSize) : iStampSize;
-          doc.addImage(dcStampResult.data, "PNG", iDcX + (iStampW - w) / 2, iStampY, w, iStampSize);
+          doc.addImage(dcStampResult.data, dcStampResult.format || "JPEG", iDcX + (iStampW - w) / 2, iStampY, w, iStampSize, "dc_stamp_img", "FAST");
         } catch (_) {}
       }
       doc.setFont("helvetica", "bold");
@@ -1579,7 +1606,7 @@ export async function generateBuildingProposalPDF({
   if (acStampResult && acStampResult.data) {
     try {
       const w = acStampResult.height ? Math.min(bStampW, (acStampResult.width / acStampResult.height) * bStampSize) : bStampSize;
-      doc.addImage(acStampResult.data, 'PNG', bAcX + (bStampW - w) / 2, bStampY, w, bStampSize);
+      doc.addImage(acStampResult.data, acStampResult.format || 'JPEG', bAcX + (bStampW - w) / 2, bStampY, w, bStampSize, "ac_stamp_img", "FAST");
     } catch (_) {}
   } else {
     doc.setDrawColor(148, 163, 184);
@@ -1598,7 +1625,7 @@ export async function generateBuildingProposalPDF({
   if (dcStampResult && dcStampResult.data) {
     try {
       const w = dcStampResult.height ? Math.min(bStampW, (dcStampResult.width / dcStampResult.height) * bStampSize) : bStampSize;
-      doc.addImage(dcStampResult.data, 'PNG', bDcX + (bStampW - w) / 2, bStampY, w, bStampSize);
+      doc.addImage(dcStampResult.data, dcStampResult.format || 'JPEG', bDcX + (bStampW - w) / 2, bStampY, w, bStampSize, "dc_stamp_img", "FAST");
     } catch (_) {}
   }
   doc.setFont("helvetica", "bold");
@@ -1628,8 +1655,8 @@ export async function generateBuildingProposalPDF({
       try {
         const fLogoH = 5.5;
         const fLogoW = (logoResult.width && logoResult.height) ? (logoResult.width / logoResult.height) * fLogoH : 12;
-        const fmt = (logoResult.data && logoResult.data.includes('image/png')) ? 'PNG' : (logoResult.format || 'JPEG');
-        doc.addImage(logoResult.data, fmt, margin, footerY - 4.4, fLogoW, fLogoH);
+        const fmt = logoResult.format || ((logoResult.data && logoResult.data.includes('image/png')) ? 'PNG' : 'JPEG');
+        doc.addImage(logoResult.data, fmt, margin, footerY - 4.4, fLogoW, fLogoH, "dc_energy_logo", "FAST");
         footTextX = margin + fLogoW + 2.5;
       } catch (_) {}
     }
@@ -1674,16 +1701,16 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   try {
     // Load logo, stamps, and system differences image in parallel
     const [logoResultInitial, sysDiffResult, dcStampInitial, acStampInitial] = await Promise.all([
-      hideFlags.hideDcLogo ? Promise.resolve(null) : loadImage("https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png"),
-      loadImage("https://solarcalculator.cnergy.co.in/src/system_differences.png", 2400),
-      loadImage("src/assets/DC_Stamp.png"),
-      loadImage("https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png"),
+      hideFlags.hideDcLogo ? Promise.resolve(null) : loadImage("https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png", 240, "JPEG", 0.78),
+      loadImage("https://solarcalculator.cnergy.co.in/src/system_differences.png", 1100, "JPEG", 0.72),
+      loadImage("src/assets/DC_Stamp.png", 240, "JPEG", 0.75),
+      loadImage("https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png", 240, "JPEG", 0.75),
     ]);
-    const logoResult = hideFlags.hideDcLogo ? null : (logoResultInitial || await loadImage("logo.png"));
-    const dcStampResult = dcStampInitial || await loadImage("https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png");
-    const acStampResult = acStampInitial || await loadImage("src/assets/AC_Stamp.png");
+    const logoResult = hideFlags.hideDcLogo ? null : (logoResultInitial || await loadImage("logo.png", 240, "JPEG", 0.78));
+    const dcStampResult = dcStampInitial || await loadImage("https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png", 240, "JPEG", 0.75);
+    const acStampResult = acStampInitial || await loadImage("src/assets/AC_Stamp.png", 240, "JPEG", 0.75);
 
-  const doc = new jsPDF();
+  const doc = new jsPDF({ compress: true });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 15;
@@ -1980,7 +2007,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
           data.cell.styles.fillColor = COLORS.bgLight;
         }
       },
-      margin: { left: margin },
+      margin: { left: margin, right: margin },
     });
 
     yPos = doc.lastAutoTable.finalY + 8;
@@ -2008,8 +2035,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   const monthlyPerKw = option.dcCapacityKw > 0 ? (monthlyGenKwh / option.dcCapacityKw).toFixed(1) : "0.0";
 
   const reqData = [
-    ["Required by Consumption", `${option.sizing.byConsumptionKw} kW`],
-    ["Supported by Roof Area", `${option.sizing.byAreaKw} kW`],
+    ["Required by Consumption", `${(option.sizing?.byConsumptionKw ?? option.dcCapacityKw ?? 0)} kW`],
+    ["Supported by Roof Area", `${(option.sizing?.byAreaKw ?? option.dcCapacityKw ?? 0)} kW`],
     ["Sanctioned Load Limit", option.sizing.byLoadKw ? `${option.sizing.byLoadKw} kW` : "N/A"],
     [solarInstalled ? "Installed Solar Capacity" : "Recommended Solar Capacity", `${option.dcCapacityKw} kWp`],
     ["Daily Solar Generation", `${dailyGenKwh.toLocaleString("en-IN")} kWh (${dailyPerKw} kWh/kW)`],
@@ -2024,9 +2051,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     headStyles: { fillColor: COLORS.primary },
     bodyStyles: { fontSize: 8, cellPadding: 1.8 },
     columnStyles: {
-      0: { fontStyle: "bold", width: 80, fillColor: COLORS.bgLight },
+      0: { fontStyle: "bold", cellWidth: 80, fillColor: COLORS.bgLight },
     },
-    margin: { left: margin },
+    margin: { left: margin, right: margin },
   });
   yPos = doc.lastAutoTable.finalY + 5;
 
@@ -2066,9 +2093,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       headStyles: { fillColor: COLORS.primary },
       bodyStyles: { fontSize: 8, cellPadding: 1.8 },
       columnStyles: {
-        0: { fontStyle: "bold", width: 80, fillColor: COLORS.bgLight },
+        0: { fontStyle: "bold", cellWidth: 80, fillColor: COLORS.bgLight },
       },
-      margin: { left: margin },
+      margin: { left: margin, right: margin },
     });
     yPos = doc.lastAutoTable.finalY + 5;
   }
@@ -2111,9 +2138,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     headStyles: { fillColor: COLORS.primary },
     bodyStyles: { fontSize: 8, cellPadding: 1.8 },
     columnStyles: {
-      0: { fontStyle: "bold", width: 80, fillColor: COLORS.bgLight },
+      0: { fontStyle: "bold", cellWidth: 80, fillColor: COLORS.bgLight },
     },
-    margin: { left: margin },
+    margin: { left: margin, right: margin },
   });
   yPos = doc.lastAutoTable.finalY + 4;
 
@@ -2199,7 +2226,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       doc.setFillColor(15, 23, 42);
       doc.roundedRect(imgX - 0.5, yPos - 0.5, drawW + 1, drawH + 1, 1.5, 1.5, "F");
       try {
-        doc.addImage(cadImage, "PNG", imgX, yPos, drawW, drawH);
+        doc.addImage(cadImage, cadImage.includes("image/jpeg") ? "JPEG" : "PNG", imgX, yPos, drawW, drawH, "cad_img", "FAST");
       } catch (err) {
         console.warn("Failed to add CAD image to PDF:", err);
       }
@@ -2244,10 +2271,10 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       theme: "grid",
       headStyles: { fillColor: COLORS.primary },
       columnStyles: {
-        0: { fontStyle: "bold", width: 75, fillColor: COLORS.bgLight },
+        0: { fontStyle: "bold", cellWidth: 75, fillColor: COLORS.bgLight },
         1: { fontStyle: "normal" }
       },
-      margin: { left: margin },
+      margin: { left: margin, right: margin },
     });
     yPos = doc.lastAutoTable.finalY + 4;
 
@@ -2361,9 +2388,10 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setFillColor(16, 185, 129);  // #10b981 left accent
     doc.roundedRect(margin, yPos, 2.2, pillH, 0.8, 0.8, "F");
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.6);
+    doc.setFontSize(7.4);
     doc.setTextColor(6, 95, 70);     // #065f46 dark emerald
-    doc.text("• Note: All of the above are in line with MNRE guidelines (100% DCR, elevated ≥ 8 ft clearance).", margin + 5, yPos + 4.7);
+    const mnreLines = doc.splitTextToSize("Note: All of the above are in line with MNRE guidelines (100% DCR, elevated >= 8 ft clearance).", notesW - 10);
+    doc.text(mnreLines, margin + 5, yPos + 4.5);
     yPos += pillH + pillGap;
 
     const cbPdf = option?.costBreakup || {};
@@ -2382,9 +2410,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setFontSize(hasCablingPdf ? 7.4 : 8);
     doc.setTextColor(146, 64, 14);   // #92400e dark amber
     const pdfCablingNote = hasCablingPdf
-      ? `• Note: AC (${acLenPdf}m, 2C 4 sq mm) & DC (${dcLenPdf}m, 4 sq mm Red+Black) cabling included; extra length at actuals.`
-      : "• Note: Cabling/wiring charges will be at actual length of DC and AC cabling required.";
-    doc.text(pdfCablingNote, margin + 5, yPos + 4.7);
+      ? `Note: AC (${acLenPdf}m, 2C 4 sq mm) & DC (${dcLenPdf}m, 4 sq mm Red+Black) cabling included; extra length at actuals.`
+      : "Note: Cabling/wiring charges will be at actual length of DC and AC cabling required.";
+    doc.text(doc.splitTextToSize(pdfCablingNote, notesW - 10), margin + 5, yPos + 4.5);
     yPos += pillH + pillGap;
 
     // 3. Liaisoning & Discom Support Note (Blue Highlight Pill)
@@ -2397,7 +2425,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
     doc.setTextColor(30, 64, 175);   // #1e40af dark blue
-    doc.text("• Note: MSEDCL Net Metering Liaisoning & Discom Documentation Support charges at actuals.", margin + 5, yPos + 4.7);
+    doc.text(doc.splitTextToSize("Note: MSEDCL Net Metering Liaisoning & Discom Documentation Support charges at actuals.", notesW - 10), margin + 5, yPos + 4.5);
     yPos += pillH + 5;
 
     const costData = [];
@@ -2452,7 +2480,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
           data.cell.styles.fontStyle = "bold";
         }
       },
-      margin: { left: margin },
+      margin: { left: margin, right: margin },
     });
 
     const costEndY = doc.lastAutoTable.finalY;
@@ -2733,8 +2761,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     headStyles: { fillColor: [51, 65, 85], fontSize: 8, textColor: COLORS.white, halign: "left" },
     bodyStyles: { fontSize: 7, cellPadding: 1.4 },
     columnStyles: {
-      0: { width: tableColWidth - 25 },
-      1: { halign: "right", fontStyle: "bold", width: 25 },
+      0: { cellWidth: tableColWidth - 25 },
+      1: { halign: "right", fontStyle: "bold", cellWidth: 25 },
     },
     didParseCell: function (data) {
       if (data.row.raw[0] === "Net Bill Payable") {
@@ -2746,7 +2774,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
         data.cell.styles.fontStyle = "bold";
       }
     },
-    margin: { left: margin },
+    margin: { left: margin, right: margin },
   });
   const leftTableFinalY = doc.lastAutoTable.finalY;
 
@@ -2772,8 +2800,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     headStyles: { fillColor: COLORS.primary, fontSize: 8, textColor: COLORS.white, halign: "left" },
     bodyStyles: { fontSize: 7, cellPadding: 1.4 },
     columnStyles: {
-      0: { width: tableColWidth - 25 },
-      1: { halign: "right", fontStyle: "bold", width: 25 },
+      0: { cellWidth: tableColWidth - 25 },
+      1: { halign: "right", fontStyle: "bold", cellWidth: 25 },
     },
     didParseCell: function (data) {
       if (data.row.raw[0] === "Net Monthly Savings") {
@@ -2953,9 +2981,9 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       headStyles: { fillColor: COLORS.primary, fontSize: 8.5, cellPadding: 2.5 },
       bodyStyles: { fontSize: 8, cellPadding: 2.2 },
       columnStyles: {
-        0: { fontStyle: "normal", width: 85 },
-        1: { halign: "right", width: 45 },
-        2: { halign: "right", width: 50, fontStyle: "bold", textColor: COLORS.primary },
+        0: { fontStyle: "normal", cellWidth: 85 },
+        1: { halign: "right", cellWidth: 45 },
+        2: { halign: "right", cellWidth: 50, fontStyle: "bold", textColor: COLORS.primary },
       },
       didParseCell: function (data) {
         if (data.row.index === finTableBody.length - 1) {
@@ -2963,7 +2991,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
           data.cell.styles.fillColor = COLORS.bgLight;
         }
       },
-      margin: { left: margin },
+      margin: { left: margin, right: margin },
     });
 
     yPos = doc.lastAutoTable.finalY + 5;
@@ -3067,11 +3095,15 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   yPos += 8;
   sectionNumber++;
 
-  doc.setFontSize(10);
+  doc.setFontSize(8.8);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(COLORS.text);
-  doc.text("Comprehensive component manufacturer's warranties, manufacturer's guarantees, and contractual terms governing this EPC proposal.", margin, yPos);
-  yPos += 8;
+  const warrSubtitleLines = doc.splitTextToSize(
+    "Comprehensive component manufacturer's warranties, manufacturer's guarantees, and contractual terms governing this EPC proposal.",
+    pageWidth - margin * 2
+  );
+  doc.text(warrSubtitleLines, margin, yPos);
+  yPos += warrSubtitleLines.length * 4 + 2;
 
   const warrantyPanelSpec = option.panelSpec || input.panelSpec || getPanelSpecificationText(option.panelType, input.panelSpecCustom, estimates.panelLayout?.panelWp);
 
@@ -3097,15 +3129,15 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     head: [["Sr. No.", "Product", "Make & Specification", "Manufacturer's Warranty"]],
     body: warrantyData,
     theme: "grid",
-    headStyles: { fillColor: COLORS.primary, fontStyle: "bold", fontSize: 9.5, halign: "center" },
-    bodyStyles: { fontSize: 8.5, cellPadding: 3 },
+    headStyles: { fillColor: COLORS.primary, fontStyle: "bold", fontSize: 8, halign: "center", cellPadding: 2 },
+    bodyStyles: { fontSize: 7.2, cellPadding: 1.6, overflow: "linebreak" },
     columnStyles: {
-      0: { width: 15, halign: "center", fontStyle: "bold" },
-      1: { width: 38, fontStyle: "bold" },
-      2: { width: 77 },
-      3: { width: 50, fontStyle: "bold", textColor: COLORS.primary, halign: "center" },
+      0: { cellWidth: 14, halign: "center", fontStyle: "bold" },
+      1: { cellWidth: 40, fontStyle: "bold" },
+      2: { cellWidth: 76 },
+      3: { cellWidth: 50, fontStyle: "bold", textColor: COLORS.primary, halign: "center" },
     },
-    margin: { left: margin },
+    margin: { left: margin, right: margin },
   });
 
   yPos = doc.lastAutoTable.finalY + 4;
@@ -3226,7 +3258,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   if (acStampResult && acStampResult.data) {
     try {
       const w = acStampResult.height ? Math.min(sStampW, (acStampResult.width / acStampResult.height) * sStampSize) : sStampSize;
-      doc.addImage(acStampResult.data, 'PNG', sAcX + (sStampW - w) / 2, sStampY, w, sStampSize);
+      doc.addImage(acStampResult.data, acStampResult.format || 'JPEG', sAcX + (sStampW - w) / 2, sStampY, w, sStampSize, "ac_stamp_img", "FAST");
     } catch (_) {}
   } else {
     doc.setDrawColor(148, 163, 184);
@@ -3245,7 +3277,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   if (dcStampResult && dcStampResult.data) {
     try {
       const w = dcStampResult.height ? Math.min(sStampW, (dcStampResult.width / dcStampResult.height) * sStampSize) : sStampSize;
-      doc.addImage(dcStampResult.data, 'PNG', sDcX + (sStampW - w) / 2, sStampY, w, sStampSize);
+      doc.addImage(dcStampResult.data, dcStampResult.format || 'JPEG', sDcX + (sStampW - w) / 2, sStampY, w, sStampSize, "dc_stamp_img", "FAST");
     } catch (_) {}
   }
   doc.setFont("helvetica", "bold");
@@ -3290,7 +3322,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     const finalHeight = imgHeight > maxHeight ? maxHeight : imgHeight;
 
     if (!isNaN(finalWidth) && !isNaN(finalHeight)) {
-      doc.addImage(sysDiffResult.data, 'JPEG', margin, yPos, finalWidth, finalHeight);
+      doc.addImage(sysDiffResult.data, sysDiffResult.format || 'JPEG', margin, yPos, finalWidth, finalHeight, "sys_diff_img", "FAST");
       yPos += finalHeight + 10;
     } else {
       yPos += 10;
@@ -3336,8 +3368,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       try {
         const fLogoH = 5.5;
         const fLogoW = (logoResult.width && logoResult.height) ? (logoResult.width / logoResult.height) * fLogoH : 12;
-        const fmt = (logoResult.data && logoResult.data.includes('image/png')) ? 'PNG' : (logoResult.format || 'JPEG');
-        doc.addImage(logoResult.data, fmt, margin, footerY - 4.4, fLogoW, fLogoH);
+        const fmt = logoResult.format || ((logoResult.data && logoResult.data.includes('image/png')) ? 'PNG' : 'JPEG');
+        doc.addImage(logoResult.data, fmt, margin, footerY - 4.4, fLogoW, fLogoH, "dc_energy_logo", "FAST");
         footTextX = margin + fLogoW + 2.5;
       } catch (_) {}
     }

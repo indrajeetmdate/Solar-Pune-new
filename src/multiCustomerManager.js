@@ -1219,6 +1219,8 @@ export function buildSingleCustomerEstimateForFlat(flat = {}, buildingData = {},
     panelTierOptions: flatPanelTierOptions,
     sizing: {
       dcCapacityKw: flatCapKw,
+      byConsumptionKw: Math.round((flatUnits / 105) * 100) / 100,
+      byAreaKw: Math.round((((flatRoofSqft * 0.70) / 27.5) * (panelWp / 1000)) * 100) / 100,
       panelCount: Number(flat.panels) || 0,
       panelWp,
       requiredAreaSqft: flatRoofSqft,
