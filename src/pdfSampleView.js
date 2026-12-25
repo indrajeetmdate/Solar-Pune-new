@@ -493,6 +493,25 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
 
       const dpPct = flat.financing?.downPaymentPct ?? (Number(flat.loanDownPaymentPct) || 10);
 
+      // Selected panel brand & wattage (no per-Wp prices)
+      const selectedTierInfo = Array.isArray(summary.panelTierOptions)
+        ? summary.panelTierOptions.find((t) => (t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)))
+        : null;
+      const flatPanelBrandText = selectedTierInfo?.brands
+        ? `${selectedTierInfo.label}: ${selectedTierInfo.brands}`
+        : (buildingData.panelMake || "Tier-1 DCR Mono PERC");
+      const flatPanelWp = Number(selectedTierInfo?.panelWp) || Number(summary.panelWp) || Number(buildingData.panelWp) || 550;
+
+      // Exact individual base + GST breakdown (70% goods @ 5% + 30% services @ 18% = 8.9% effective)
+      const flatGross = Math.round(Number(flat.grossCost) || 0);
+      const flatTaxable = Math.round(flatGross / 1.089);
+      const flatGstTotal = Math.max(0, flatGross - flatTaxable);
+      const flatGoodsBase = Math.round(flatTaxable * 0.70);
+      const flatServicesBase = Math.max(0, flatTaxable - flatGoodsBase);
+      const flatGoodsGst = Math.round(flatGoodsBase * 0.05);
+      const flatServicesGst = Math.max(0, flatGstTotal - flatGoodsGst);
+      const flatSched = calculatePaymentSchedule(flatGross);
+
       // Consistent MSEDCL bill breakdown (Fixed Charges mandatory; Energy & Variable Charges offset)
       const baselineBill = Number(flat.monthlyBill) || ((Number(flat.postSolarBill) || 0) + (Number(flat.monthlySavings) || 0));
       const fixedChg = flat.fixedCharge !== undefined ? Number(flat.fixedCharge) : (baselineBill > 0 ? Math.min(baselineBill, 130) : 0);
@@ -545,6 +564,10 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
                   <td><span class="editable-field">${flat.monthlyGeneration}</span> kWh / mo</td>
                 </tr>
                 <tr>
+                  <td style="background: #f8fafc; font-weight: 700;">Solar Panels (Brand &amp; Wp)</td>
+                  <td colspan="3"><span class="editable-field" style="font-weight: 700; color: #0f172a;">${flatPanelBrandText}</span> — <strong>${flatPanelWp} Wp</strong> (${flat.panels} Modules, 12-Yr Product / 30-Yr Performance Manufacturer's Warranty)</td>
+                </tr>
+                <tr>
                   <td style="background: #f8fafc; font-weight: 700;">Dedicated Inverter</td>
                   <td colspan="3"><span class="editable-field" style="color: #0284c7; font-weight: 700;">${flat.inverterModel || "Dedicated Solar Inverter"}</span> (${flat.inverterPhase || flat.phase || "1-phase"}) — 8-Year Manufacturer's Replacement Warranty</td>
                 </tr>
@@ -552,8 +575,8 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
             </table>
 
             <!-- Bill Comparison -->
-            <div style="font-size: 8pt; font-weight: 700; color: #63923e; margin-bottom: 1.5mm;">ELECTRICITY BILL COMPARISON: BEFORE VS AFTER SOLAR</div>
-            <table class="pdf-table" style="font-size: 7.2pt; margin-bottom: 2.5mm; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
+            <div style="font-size: 7.5pt; font-weight: 700; color: #63923e; margin-bottom: 1mm;">ELECTRICITY BILL COMPARISON: BEFORE VS AFTER SOLAR</div>
+            <table class="pdf-table" style="font-size: 6.9pt; margin-bottom: 2mm; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
               <colgroup>
                 <col style="width: 31%;">
                 <col style="width: 23%;">
@@ -596,37 +619,70 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
               </tbody>
             </table>
 
-            <!-- Investment Breakdown -->
-            <div style="font-size: 8pt; font-weight: 700; color: #63923e; margin-bottom: 1mm;">INVESTMENT &amp; PM SURYA GHAR SUBSIDY BREAKDOWN</div>
-            <table class="pdf-table" style="font-size: 7.2pt; margin-bottom: 2.5mm; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
+            <!-- Investment & GST Breakdown -->
+            <div style="font-size: 7.5pt; font-weight: 700; color: #63923e; margin-bottom: 0.8mm;">INVESTMENT, GST &amp; PM SURYA GHAR SUBSIDY BREAKDOWN</div>
+            <table class="pdf-table" style="font-size: 6.8pt; margin-bottom: 1mm; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
               <colgroup>
-                <col style="width: 35%;">
-                <col style="width: 25%;">
-                <col style="width: 40%;">
+                <col style="width: 34%;">
+                <col style="width: 22%;">
+                <col style="width: 44%;">
               </colgroup>
               <tbody>
                 <tr>
-                  <td style="width: 35%; background: #f8fafc; font-weight: 700;">Turnkey Gross Cost Share</td>
-                  <td style="width: 25%; font-weight: 700;"><span class="editable-field">${formatCurrency(flat.grossCost)}</span></td>
-                  <td style="color: #64748b; font-size: 6.8pt;">Proportional share of building solar EPC delivery</td>
+                  <td style="width: 34%; background: #f8fafc; font-weight: 700;">Base Value (Excl. GST)</td>
+                  <td style="width: 22%; font-weight: 700;"><span class="editable-field">${formatCurrency(flatTaxable)}</span></td>
+                  <td style="color: #64748b; font-size: 6.4pt;">70% Goods (${formatCurrency(flatGoodsBase)}) + 30% Services (${formatCurrency(flatServicesBase)})</td>
+                </tr>
+                <tr>
+                  <td style="background: #f8fafc; font-weight: 700;">GST (8.9% Effective Rate)</td>
+                  <td style="font-weight: 700;"><span class="editable-field">${formatCurrency(flatGstTotal)}</span></td>
+                  <td style="color: #64748b; font-size: 6.4pt;">70% @ 5% (${formatCurrency(flatGoodsGst)}) + 30% @ 18% (${formatCurrency(flatServicesGst)})</td>
+                </tr>
+                <tr>
+                  <td style="background: #f8fafc; font-weight: 700;">Turnkey Gross Cost Share (Inc. GST)</td>
+                  <td style="font-weight: 700;"><span class="editable-field">${formatCurrency(flatGross)}</span></td>
+                  <td style="color: #64748b; font-size: 6.4pt;">Proportional share of building solar EPC delivery</td>
                 </tr>
                 <tr style="background: #f0fdf4;">
                   <td style="font-weight: 700; color: #15803d;">PM Surya Ghar Subsidy</td>
                   <td style="font-weight: 700; color: #15803d;"><span class="editable-field">${formatCurrency(flat.subsidy)}</span></td>
-                  <td style="color: #15803d; font-size: 6.8pt;">${subsidyExplanation}</td>
+                  <td style="color: #15803d; font-size: 6.4pt;">${subsidyExplanation}</td>
                 </tr>
                 <tr style="background: #f0f9ff;">
                   <td style="font-weight: 700; color: #0284c7;">Net Payable by Resident</td>
                   <td style="font-weight: 700; color: #0284c7;"><span class="editable-field">${formatCurrency(flat.netCost)}</span></td>
-                  <td style="color: #0284c7; font-size: 6.8pt;">Gross cost minus direct central subsidy credit</td>
+                  <td style="color: #0284c7; font-size: 6.4pt;">Gross cost minus direct central subsidy credit</td>
                 </tr>
                 <tr>
                   <td style="background: #f8fafc; font-weight: 700;">Estimated Payback Period</td>
                   <td><strong><span class="editable-field">${Number(flat.paybackYears || 0).toFixed(1)}</span> Years</strong></td>
-                  <td style="color: #64748b; font-size: 6.8pt;">Based on annual bill offset savings</td>
+                  <td style="color: #64748b; font-size: 6.4pt;">Based on annual bill offset savings</td>
                 </tr>
               </tbody>
             </table>
+            <div style="font-size: 6.2pt; font-style: italic; color: #64748b; margin-bottom: 2mm;">
+              * GST Note: 70% supply of goods @ 5% GST + 30% supply of services @ 18% GST = 8.9% effective composite GST rate.
+            </div>
+
+            <!-- Individual Payment Schedule & Bank Details -->
+            <div style="display: grid; grid-template-columns: ${hideBankDetails ? "1fr" : "1.35fr 1fr"}; gap: 2.5mm; margin-bottom: 2mm;">
+              <div style="background: #fffbeb; border: 1px solid #fde68a; border-left: 3px solid #f59e0b; border-radius: 1.5mm; padding: 1.6mm 2.5mm;">
+                <div style="font-size: 6.8pt; font-weight: 800; color: #92400e; margin-bottom: 0.8mm; text-transform: uppercase;">Payment Schedule (Flat ${flat.flatNo})</div>
+                <table style="width: 100%; border-collapse: collapse; font-size: 6.4pt; color: #0f172a;">
+                  ${flatSched.map(p => `<tr><td style="padding: 0.35mm 0;"><strong>${p.phase}:</strong> ${p.pct}% ${p.description}</td><td style="padding: 0.35mm 0; text-align: right; font-weight: 700;">${formatCurrency(p.amount)}</td></tr>`).join("")}
+                </table>
+              </div>
+              ${!hideBankDetails ? `
+              <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 3px solid #2563eb; border-radius: 1.5mm; padding: 1.6mm 2.5mm;">
+                <div style="font-size: 6.8pt; font-weight: 800; color: #1e40af; margin-bottom: 0.8mm; text-transform: uppercase;">Banking Details for Payment</div>
+                <div style="font-size: 6.4pt; color: #0f172a; line-height: 1.38;">
+                  <div><span style="color: #475569;">A/c Name:</span> <strong>${PAYMENT_BANK_DETAILS.accountHolder}</strong></div>
+                  <div><span style="color: #475569;">Bank:</span> <strong>${PAYMENT_BANK_DETAILS.bankName}</strong></div>
+                  <div><span style="color: #475569;">A/c:</span> <strong style="font-family: monospace;">${PAYMENT_BANK_DETAILS.accountNumber}</strong></div>
+                  <div><span style="color: #475569;">IFSC:</span> <strong style="font-family: monospace;">${PAYMENT_BANK_DETAILS.ifscCode}</strong></div>
+                </div>
+              </div>` : ""}
+            </div>
 
             ${flat.loanMode && flat.financing ? `
               <div style="font-size: 8pt; font-weight: 700; color: #0284c7; margin-bottom: 1mm;">Solar Loan Financing Option (Nationalized Bank Tie-up)</div>
@@ -657,9 +713,9 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
             ` : ""}
 
             <!-- Warranties -->
-            <div class="pdf-card" style="background: #ffffff; border: 1px solid #e2e8f0; padding: 2mm 3mm;">
-              <div style="font-size: 7.5pt; font-weight: 700; color: #0f172a; margin-bottom: 1mm;">WARRANTIES &amp; TURNKEY SCOPE OF DELIVERY</div>
-              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5mm 3mm; font-size: 6.8pt; color: #475569;">
+            <div class="pdf-card" style="background: #ffffff; border: 1px solid #e2e8f0; padding: 1.6mm 2.5mm;">
+              <div style="font-size: 7pt; font-weight: 700; color: #0f172a; margin-bottom: 0.8mm;">WARRANTIES &amp; TURNKEY SCOPE OF DELIVERY</div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1mm 2.5mm; font-size: 6.3pt; color: #475569;">
                 <div>✓ <strong>Solar Modules:</strong> 25-Year Manufacturer's Linear Performance Warranty</div>
                 <div>✓ <strong>Inverter:</strong> 8-Year Manufacturer's Comprehensive Replacement Warranty</div>
                 <div>✓ <strong>Structure:</strong> 25-Year Manufacturer's Hot-dip Galvanization Warranty</div>
@@ -669,12 +725,12 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
             </div>
 
             <!-- Individual Client Acceptance & Approval -->
-            <div class="pdf-signature-block" style="display: block; width: 100%; box-sizing: border-box; margin-top: 2.8mm; padding: 2.4mm 3.4mm; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px;">
-              <div style="font-size: 7.4pt; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 1.2mm;">Client Acceptance &amp; Approval</div>
-              <div style="display: flex; align-items: flex-end; gap: 5mm; font-size: 7.2pt; color: #334155;">
+            <div class="pdf-signature-block" style="display: block; width: 100%; box-sizing: border-box; margin-top: 2mm; padding: 2mm 3mm; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px;">
+              <div style="font-size: 7pt; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 0.8mm;">Client Acceptance &amp; Approval</div>
+              <div style="display: flex; align-items: flex-end; gap: 4mm; font-size: 6.9pt; color: #334155;">
                 <div style="flex: 1; display: flex; align-items: flex-end; gap: 2mm;">
                   <span style="white-space: nowrap;"><strong>Resident / Client Signature</strong> (<span class="editable-field">${flat.customerName}, Flat ${flat.flatNo}</span>):</span>
-                  <span style="flex: 1; border-bottom: 1px solid #64748b; display: inline-block; height: 10mm;"></span>
+                  <span style="flex: 1; border-bottom: 1px solid #64748b; display: inline-block; height: 8mm;"></span>
                 </div>
                 <div style="white-space: nowrap; padding-bottom: 0.5mm;">
                   <strong>Date:</strong> <span class="editable-field">____ / ____ / ________</span>
@@ -682,19 +738,19 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
               </div>
             </div>
             <!-- Authorized Stamps (outside highlighted box, right-aligned) -->
-            <div class="pdf-stamps-row" style="display: flex; justify-content: flex-end; gap: 6mm; align-items: flex-start; width: 100%; box-sizing: border-box; margin-top: 2.2mm;">
-              <div style="text-align: center; min-width: 30mm;">
-                <div style="height: 13mm; display: flex; align-items: center; justify-content: center;">
-                  <img src="https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" alt="Aditya Cnergy Stamp" style="max-height: 13mm; max-width: 22mm; object-fit: contain;">
-                  <div style="display: none; width: 22mm; height: 12mm; border: 1px dashed #94a3b8; border-radius: 3px; align-items: center; justify-content: center; font-size: 5pt; color: #64748b;">AC Stamp Pending</div>
+            <div class="pdf-stamps-row" style="display: flex; justify-content: flex-end; gap: 5mm; align-items: flex-start; width: 100%; box-sizing: border-box; margin-top: 1.5mm;">
+              <div style="text-align: center; min-width: 28mm;">
+                <div style="height: 11mm; display: flex; align-items: center; justify-content: center;">
+                  <img src="https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png" onerror="this.onerror=null; this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';" alt="Aditya Cnergy Stamp" style="max-height: 11mm; max-width: 20mm; object-fit: contain;">
+                  <div style="display: none; width: 20mm; height: 10mm; border: 1px dashed #94a3b8; border-radius: 3px; align-items: center; justify-content: center; font-size: 4.8pt; color: #64748b;">AC Stamp Pending</div>
                 </div>
-                <div style="font-size: 6pt; font-weight: 700; color: #334155; margin-top: 0.6mm; white-space: nowrap;">For Aditya Cnergy</div>
+                <div style="font-size: 5.8pt; font-weight: 700; color: #334155; margin-top: 0.4mm; white-space: nowrap;">For Aditya Cnergy</div>
               </div>
-              <div style="text-align: center; min-width: 34mm;">
-                <div style="height: 13mm; display: flex; align-items: center; justify-content: center;">
-                  <img src="src/assets/DC_Stamp.png" onerror="this.onerror=null; this.src='https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png';" alt="Datlion Cnergy Pvt. Ltd. Stamp" style="max-height: 13mm; max-width: 22mm; object-fit: contain;">
+              <div style="text-align: center; min-width: 32mm;">
+                <div style="height: 11mm; display: flex; align-items: center; justify-content: center;">
+                  <img src="src/assets/DC_Stamp.png" onerror="this.onerror=null; this.src='https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png';" alt="Datlion Cnergy Pvt. Ltd. Stamp" style="max-height: 11mm; max-width: 20mm; object-fit: contain;">
                 </div>
-                <div style="font-size: 6pt; font-weight: 700; color: #334155; margin-top: 0.6mm; white-space: nowrap;">For Datlion Cnergy Pvt. Ltd.</div>
+                <div style="font-size: 5.8pt; font-weight: 700; color: #334155; margin-top: 0.4mm; white-space: nowrap;">For Datlion Cnergy Pvt. Ltd.</div>
               </div>
             </div>
             <div style="font-size: 6.2pt; font-style: italic; color: #64748b; margin-top: 1mm;">
@@ -1900,6 +1956,230 @@ export function resetSampleViewToDefaults() {
 }
 
 /**
+ * Run basic pre-download quality checks before downloading/printing a proposal PDF.
+ */
+export function runProposalQualityChecks(estimates = {}, selectedOption = {}, hideFlags = {}) {
+  const isBuilding = Boolean(
+    hideFlags.isBuildingProposal ||
+    estimates?.isBuildingProposal ||
+    (typeof window !== "undefined" && window.appState?.proposalMode === "multi_building")
+  );
+  const bldgData = hideFlags.buildingData || estimates?.buildingData || (typeof window !== "undefined" ? window.appState?.buildingData : null) || {};
+  const summary = bldgData?.summary || {};
+  const flatLedger = Array.isArray(bldgData?.flatLedger) ? bldgData.flatLedger : [];
+  const option = selectedOption || estimates?.recommended || {};
+  const input = estimates?.input || {};
+
+  const isValidText = (v) => {
+    const s = String(v || "").trim();
+    return Boolean(s && s.toLowerCase() !== "undefined" && s.toLowerCase() !== "null");
+  };
+
+  const preparedFor = isBuilding
+    ? String(
+        bldgData?.buildingName ||
+        (typeof window !== "undefined" ? window.appState?.buildingConfig?.buildingName : "") ||
+        (typeof document !== "undefined" ? document.getElementById("buildingNameInput")?.value : "") ||
+        ""
+      ).trim()
+    : String(
+        input?.customerName ||
+        (typeof document !== "undefined" ? document.getElementById("customerName")?.value : "") ||
+        ""
+      ).trim();
+
+  const serialNo = String(
+    hideFlags.proposalSerialNo ||
+    option?.proposalSerialNo ||
+    (typeof document !== "undefined" ? document.getElementById("proposalSerialNo")?.value : "") ||
+    ""
+  ).trim();
+
+  const tierList = isBuilding
+    ? (Array.isArray(summary.panelTierOptions) ? summary.panelTierOptions : [])
+    : (Array.isArray(option.panelTierOptions) ? option.panelTierOptions : []);
+  const selectedTierOpt = tierList.find((t) =>
+    t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)
+  ) || null;
+
+  const turnkeyGross = Math.round(
+    Number(isBuilding ? summary.totalBuildingGrossCost : option.totalPreSubsidy) || 0
+  );
+  const tierTotalCost = selectedTierOpt ? Math.round(Number(selectedTierOpt.totalPreSubsidy) || 0) : turnkeyGross;
+  const costDiff = Math.abs(tierTotalCost - turnkeyGross);
+
+  const checks = [];
+
+  // 1. PREPARED FOR check
+  checks.push({
+    id: "prepared_for",
+    label: "PREPARED FOR",
+    passed: isValidText(preparedFor),
+    severity: isValidText(preparedFor) ? "pass" : "error",
+    detail: isValidText(preparedFor)
+      ? preparedFor
+      : "Missing client / society name — please enter it before downloading.",
+  });
+
+  // 2. TOTAL SYSTEM COST (INC. GST) === Turnkey Project Value (Gross)
+  checks.push({
+    id: "total_cost_match",
+    label: "Total System Cost (Inc. GST) = Turnkey Project Value (Gross)",
+    passed: turnkeyGross > 0 && costDiff === 0,
+    severity: (turnkeyGross > 0 && costDiff === 0) ? "pass" : "error",
+    detail: turnkeyGross <= 0
+      ? "Gross project value is Rs 0 — verify pricing inputs."
+      : costDiff === 0
+        ? `${formatCurrency(tierTotalCost)} = ${formatCurrency(turnkeyGross)} (Exact Match)`
+        : `Mismatch: Panel Category ${formatCurrency(tierTotalCost)} vs Turnkey Gross ${formatCurrency(turnkeyGross)} (Diff: ${formatCurrency(costDiff)})`,
+  });
+
+  // 3. Building Mode: Sum(Gross (Rs)) across all residents === Gross Total
+  if (isBuilding) {
+    const sumFlatGross = flatLedger.reduce((s, f) => s + Math.round(Number(f.grossCost) || 0), 0);
+    const flatDiff = Math.abs(sumFlatGross - turnkeyGross);
+    checks.push({
+      id: "resident_gross_sum",
+      label: `Resident-Wise Allocation: Sum(Gross) = Gross Total (${flatLedger.length} Flats)`,
+      passed: flatLedger.length > 0 && flatDiff === 0,
+      severity: (flatLedger.length > 0 && flatDiff === 0) ? "pass" : "error",
+      detail: flatLedger.length === 0
+        ? "No resident flats found in Building Ledger."
+        : flatDiff === 0
+          ? `${formatCurrency(sumFlatGross)} = ${formatCurrency(turnkeyGross)} (Exact Match)`
+          : `Mismatch: Sum of Flats ${formatCurrency(sumFlatGross)} vs Building Gross ${formatCurrency(turnkeyGross)} (Diff: ${formatCurrency(flatDiff)})`,
+    });
+  }
+
+  // 4. Net Payable = Gross - Subsidy sanity check
+  const subsidyVal = Math.round(Number(isBuilding ? summary.totalSubsidy : option.subsidy) || 0);
+  const netVal = Math.round(Number(isBuilding ? summary.totalNetCost : option.netCost) || 0);
+  const expectedNet = Math.max(0, turnkeyGross - subsidyVal);
+  const netDiff = Math.abs(netVal - expectedNet);
+  checks.push({
+    id: "net_cost_check",
+    label: "Net Payable = Gross Cost − Subsidy",
+    passed: netDiff === 0,
+    severity: netDiff === 0 ? "pass" : "warning",
+    detail: netDiff === 0
+      ? `${formatCurrency(turnkeyGross)} − ${formatCurrency(subsidyVal)} = ${formatCurrency(netVal)}`
+      : `Net ${formatCurrency(netVal)} vs Expected ${formatCurrency(expectedNet)} (Diff: ${formatCurrency(netDiff)})`,
+  });
+
+  // 5. Basic proposal details overview for user verification
+  const capKw = isBuilding
+    ? Number(summary.totalBuildingCapacityKw || 0).toFixed(2)
+    : Number(option.dcCapacityKw || 0).toFixed(2);
+  const panelWpVal = selectedTierOpt?.panelWp || (isBuilding ? (summary.panelWp || bldgData.panelWp) : input.panelWp) || 550;
+  const activeFlags = [];
+  if (hideFlags.hideBankDetails) activeFlags.push("Bank Details Hidden");
+  if (hideFlags.hideDcLogo) activeFlags.push("DC Logo Hidden");
+  if (hideFlags.hideOtherPanelCategories) activeFlags.push("Other Categories Hidden");
+  if (hideFlags.hideSubsidy) activeFlags.push("Subsidy Hidden");
+  if (hideFlags.hideCost) activeFlags.push("Cost Hidden");
+
+  checks.push({
+    id: "basic_details",
+    label: "Basic Details Snapshot",
+    passed: isValidText(serialNo),
+    severity: isValidText(serialNo) ? "pass" : "warning",
+    detail: `Ref: ${serialNo || "Missing"} | ${selectedTierOpt ? `${selectedTierOpt.label} (${selectedTierOpt.brands}, ${panelWpVal} Wp)` : `${panelWpVal} Wp`} | ${capKw} kWp${activeFlags.length ? ` | Flags: ${activeFlags.join(", ")}` : ""}`,
+  });
+
+  const hasErrors = checks.some((c) => c.severity === "error");
+  const hasWarnings = checks.some((c) => c.severity === "warning");
+
+  return {
+    allPassed: !hasErrors && !hasWarnings,
+    hasErrors,
+    hasWarnings,
+    isBuilding,
+    preparedFor,
+    proposalSerialNo: serialNo,
+    turnkeyGross,
+    checks,
+  };
+}
+
+let pendingQualityConfirmAction = null;
+
+export function openPdfQualityCheckDialog(report, onConfirm) {
+  if (typeof document === "undefined") {
+    if (typeof onConfirm === "function") onConfirm();
+    return;
+  }
+  const dialog = document.getElementById("pdfQualityCheckDialog");
+  if (!dialog) {
+    if (typeof onConfirm === "function") onConfirm();
+    return;
+  }
+  pendingQualityConfirmAction = onConfirm;
+
+  const summaryEl = document.getElementById("pdfQualityCheckSummary");
+  const listEl = document.getElementById("pdfQualityCheckList");
+  const confirmCb = document.getElementById("pdfQualityConfirmCheckbox");
+  const confirmBtn = document.getElementById("pdfQualityConfirmDownloadBtn");
+
+  if (summaryEl) {
+    if (report.hasErrors) {
+      summaryEl.style.background = "#fef2f2";
+      summaryEl.style.borderColor = "#fecaca";
+      summaryEl.style.color = "#991b1b";
+      summaryEl.innerHTML = "<strong>⚠️ Action Required:</strong> One or more quality checks flagged a mismatch or missing detail. Review carefully before downloading.";
+    } else if (report.hasWarnings) {
+      summaryEl.style.background = "#fffbeb";
+      summaryEl.style.borderColor = "#fde68a";
+      summaryEl.style.color = "#92400e";
+      summaryEl.innerHTML = "<strong>ℹ️ Review Recommended:</strong> Core checks passed with minor notes. Confirm details below to download.";
+    } else {
+      summaryEl.style.background = "#f0fdf4";
+      summaryEl.style.borderColor = "#bbf7d0";
+      summaryEl.style.color = "#166534";
+      summaryEl.innerHTML = "<strong>✓ All Quality Checks Passed:</strong> Please review the basic details below and tick the confirmation box to download.";
+    }
+  }
+
+  if (listEl) {
+    listEl.innerHTML = report.checks.map((c) => {
+      const badgeBg = c.severity === "pass" ? "#dcfce7" : (c.severity === "error" ? "#fee2e2" : "#fef3c7");
+      const badgeFg = c.severity === "pass" ? "#166534" : (c.severity === "error" ? "#991b1b" : "#92400e");
+      const badgeText = c.severity === "pass" ? "✓ PASS" : (c.severity === "error" ? "✕ CHECK" : "! NOTE");
+      return `
+        <div style="display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 6px; background: #ffffff;">
+          <span style="flex-shrink: 0; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: ${badgeBg}; color: ${badgeFg}; margin-top: 1px;">${badgeText}</span>
+          <div style="min-width: 0; flex: 1;">
+            <div style="font-size: 12px; font-weight: 700; color: #0f172a;">${c.label}</div>
+            <div style="font-size: 11.5px; color: #475569; word-break: break-word;">${c.detail}</div>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  if (confirmCb) confirmCb.checked = false;
+  if (confirmBtn) confirmBtn.disabled = true;
+
+  if (typeof dialog.showModal === "function") {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+    dialog.style.display = "block";
+  }
+}
+
+export function closePdfQualityCheckDialog() {
+  pendingQualityConfirmAction = null;
+  if (typeof document === "undefined") return;
+  const dialog = document.getElementById("pdfQualityCheckDialog");
+  if (!dialog) return;
+  if (typeof dialog.close === "function" && dialog.open) {
+    dialog.close();
+  } else {
+    dialog.removeAttribute("open");
+    dialog.style.display = "none";
+  }
+}
+
+/**
  * Print the exact Sample View to PDF using native browser print.
  */
 export function printPdfSampleView() {
@@ -1958,8 +2238,41 @@ export function initPdfSampleView() {
   // Reset to default button
   document.getElementById("sampleViewResetBtn")?.addEventListener("click", resetSampleViewToDefaults);
 
-  // Print button
-  document.getElementById("sampleViewPrintBtn")?.addEventListener("click", printPdfSampleView);
+  // Print button (gated behind quality check confirmation dialog)
+  document.getElementById("sampleViewPrintBtn")?.addEventListener("click", () => {
+    const est = (typeof window !== "undefined" && window.appState?.estimates) ? window.appState.estimates : { input: {}, options: [], recommended: {} };
+    const isBuilding = (typeof window !== "undefined" && window.appState?.proposalMode === "multi_building");
+    const opt = (typeof window !== "undefined" && window.appState?.selectedSystemIndex !== null && est.options?.[window.appState.selectedSystemIndex])
+      ? est.options[window.appState.selectedSystemIndex]
+      : (est.recommended || {});
+    const flags = {
+      isBuildingProposal: isBuilding,
+      buildingData: isBuilding ? window.appState?.buildingData : null,
+      hideBankDetails: Boolean(document.getElementById("hideBankDetails")?.checked),
+      hideDcLogo: Boolean(document.getElementById("hideDcLogo")?.checked),
+      hideOtherPanelCategories: Boolean(document.getElementById("hideOtherPanelCategories")?.checked),
+      hideSubsidy: Boolean(document.getElementById("hideSubsidy")?.checked),
+      hideCost: Boolean(document.getElementById("hideCost")?.checked),
+      proposalSerialNo: document.getElementById("proposalSerialNo")?.value || "",
+    };
+    const report = runProposalQualityChecks(est, opt, flags);
+    openPdfQualityCheckDialog(report, () => printPdfSampleView());
+  });
+
+  // Quality Check confirmation dialog controls
+  const qCb = document.getElementById("pdfQualityConfirmCheckbox");
+  const qConfirmBtn = document.getElementById("pdfQualityConfirmDownloadBtn");
+  const qCancelBtn = document.getElementById("pdfQualityCancelBtn");
+  qCb?.addEventListener("change", () => {
+    if (qConfirmBtn) qConfirmBtn.disabled = !qCb.checked;
+  });
+  qCancelBtn?.addEventListener("click", closePdfQualityCheckDialog);
+  qConfirmBtn?.addEventListener("click", () => {
+    if (qCb && !qCb.checked) return;
+    const action = pendingQualityConfirmAction;
+    closePdfQualityCheckDialog();
+    if (typeof action === "function") action();
+  });
 
   // Open Sample View button from Proposal tab (skip if app.js already owns the click binding)
   const openBtn = document.getElementById("openSampleViewBtn");

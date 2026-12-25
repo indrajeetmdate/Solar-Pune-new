@@ -1043,6 +1043,26 @@ export async function generateBuildingProposalPDF({
       doc.text(`Dedicated turnkey solar PV system share for Flat ${flat.flatNo} at ${buildingData.buildingName}.`, margin, iyPos);
       iyPos += 6;
 
+      const dpPct = flat.financing?.downPaymentPct ?? (Number(flat.loanDownPaymentPct) || 10);
+      // Selected panel brand & wattage (no per-Wp rates)
+      const selectedTierInfo = Array.isArray(summary.panelTierOptions)
+        ? summary.panelTierOptions.find((t) => (t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)))
+        : null;
+      const flatPanelBrandText = selectedTierInfo?.brands
+        ? `${selectedTierInfo.label}: ${selectedTierInfo.brands}`
+        : (buildingData.panelMake || "Tier-1 DCR Mono PERC");
+      const flatPanelWp = Number(selectedTierInfo?.panelWp) || Number(summary.panelWp) || Number(buildingData.panelWp) || 550;
+
+      // Exact individual base + GST breakdown (70% goods @ 5% + 30% services @ 18% = 8.9% effective)
+      const flatGross = Math.round(Number(flat.grossCost) || 0);
+      const flatTaxable = Math.round(flatGross / 1.089);
+      const flatGstTotal = Math.max(0, flatGross - flatTaxable);
+      const flatGoodsBase = Math.round(flatTaxable * 0.70);
+      const flatServicesBase = Math.max(0, flatTaxable - flatGoodsBase);
+      const flatGoodsGst = Math.round(flatGoodsBase * 0.05);
+      const flatServicesGst = Math.max(0, flatGstTotal - flatGoodsGst);
+      const flatSched = calculatePaymentSchedule(flatGross);
+
       const baselineBill = Number(flat.monthlyBill) || ((Number(flat.postSolarBill) || 0) + (Number(flat.monthlySavings) || 0));
       const fixedChg = flat.fixedCharge !== undefined ? Number(flat.fixedCharge) : (baselineBill > 0 ? Math.min(baselineBill, 130) : 0);
       const variableWithout = Math.max(0, baselineBill - fixedChg);
@@ -1069,8 +1089,12 @@ export async function generateBuildingProposalPDF({
         ],
         [
           { content: "Allocated Solar PV System", styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
-          { content: `${(flat.allocatedKw || 0).toFixed(2)} kWp (${flat.panels} Modules @ ${buildingData.panelWp || 550} Wp)`, styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
+          { content: `${(flat.allocatedKw || 0).toFixed(2)} kWp (${flat.panels} Modules @ ${flatPanelWp} Wp)`, styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
           { content: "Estimated Monthly Solar Gen", styles: { fontStyle: "bold" } }, `${flat.monthlyGeneration} kWh / month`
+        ],
+        [
+          { content: "Solar Panels (Brand & Wp)", styles: { fontStyle: "bold" } },
+          { content: `${flatPanelBrandText} — ${flatPanelWp} Wp (12-Yr Product / 30-Yr Performance Manufacturer's Warranty)`, colSpan: 3 }
         ],
         [
           { content: "Dedicated Solar Inverter", styles: { fontStyle: "bold", textColor: [2, 132, 199] } },
@@ -1084,7 +1108,7 @@ export async function generateBuildingProposalPDF({
           startY: iyPos,
           body: residentParams,
           theme: "grid",
-          styles: { fontSize: 8, cellPadding: 2.5 },
+          styles: { fontSize: 7.4, cellPadding: 1.8 },
           columnStyles: {
             0: { cellWidth: 45, fillColor: [248, 250, 252] },
             1: { cellWidth: 45 },
@@ -1093,9 +1117,9 @@ export async function generateBuildingProposalPDF({
           },
           margin: { left: margin, right: margin }
         });
-        iyPos = (doc.lastAutoTable?.finalY || iyPos + 25) + 6;
+        iyPos = (doc.lastAutoTable?.finalY || iyPos + 24) + 4;
       } else {
-        iyPos += 30;
+        iyPos += 28;
       }
 
       // Electricity Bill Comparison Before vs After Solar
@@ -1133,12 +1157,12 @@ export async function generateBuildingProposalPDF({
         iyPos += 40;
       }
 
-      // Financial Investment & PM Surya Ghar Subsidy Breakdown
-      doc.setFontSize(10.5);
+      // Financial Investment, GST & PM Surya Ghar Subsidy Breakdown
+      doc.setFontSize(9.5);
       doc.setFont("helvetica", "bold");
       doc.setTextColor(COLORS.primary);
-      doc.text("Investment & PM Surya Ghar Subsidy Breakdown", margin, iyPos);
-      iyPos += 4;
+      doc.text("Investment, GST & PM Surya Ghar Subsidy Breakdown", margin, iyPos);
+      iyPos += 3.5;
 
       let subsidySlabExplanation = "Not eligible for subsidy (ground mount, off-grid, non-DCR, or commercial)";
       if (flat.subsidy > 0) {
@@ -1152,7 +1176,9 @@ export async function generateBuildingProposalPDF({
       }
 
       const finBreakdown = [
-        ["Turnkey Gross Cost Share", formatCurrency(flat.grossCost), "Proportional share of building solar EPC delivery"],
+        ["Base Value (Excl. GST)", formatCurrency(flatTaxable), `70% Goods (${formatCurrency(flatGoodsBase)}) + 30% Services (${formatCurrency(flatServicesBase)})`],
+        ["GST (8.9% Effective Rate)", formatCurrency(flatGstTotal), `70% @ 5% (${formatCurrency(flatGoodsGst)}) + 30% @ 18% (${formatCurrency(flatServicesGst)})`],
+        ["Turnkey Gross Cost Share (Inc. GST)", formatCurrency(flatGross), "Proportional share of building solar EPC delivery"],
         ["PM Surya Ghar Subsidy", formatCurrency(flat.subsidy), subsidySlabExplanation],
         ["Net Payable by Resident", formatCurrency(flat.netCost), "Gross cost minus direct central subsidy credit"],
         ["Estimated Payback Period", `${flat.paybackYears} Years`, "Based on annual bill offset savings"],
@@ -1164,25 +1190,78 @@ export async function generateBuildingProposalPDF({
           startY: iyPos,
           body: finBreakdown,
           theme: "grid",
-          styles: { fontSize: 7.5, cellPadding: 2 },
+          styles: { fontSize: 7, cellPadding: 1.5 },
           columnStyles: {
-            0: { cellWidth: 50, fontStyle: "bold", fillColor: [248, 250, 252] },
-            1: { cellWidth: 35, fontStyle: "bold" },
-            2: { cellWidth: pageWidth - margin * 2 - 85, textColor: [71, 85, 105] }
+            0: { cellWidth: 52, fontStyle: "bold", fillColor: [248, 250, 252] },
+            1: { cellWidth: 32, fontStyle: "bold" },
+            2: { cellWidth: pageWidth - margin * 2 - 84, textColor: [71, 85, 105] }
           },
           margin: { left: margin, right: margin },
           didParseCell: function (data) {
-            if (data.row.index === 1) {
+            if (data.row.index === 3) {
               data.cell.styles.textColor = [21, 128, 61];
             }
-            if (data.row.index === 2) {
+            if (data.row.index === 4) {
               data.cell.styles.textColor = [2, 132, 199];
             }
           }
         });
-        iyPos = (doc.lastAutoTable?.finalY || iyPos + 30) + 6;
+        iyPos = (doc.lastAutoTable?.finalY || iyPos + 30) + 3;
       } else {
-        iyPos += 35;
+        iyPos += 32;
+      }
+
+      // Equivalent GST note
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(6.2);
+      doc.setTextColor(100, 116, 139);
+      doc.text("* GST Note: 70% supply of goods @ 5% GST + 30% supply of services @ 18% GST = 8.9% effective composite GST rate.", margin, iyPos);
+      iyPos += 3.5;
+
+      // Individual Payment Schedule & Bank Details
+      {
+        const iBoxGap = 4;
+        const iLeftW = hideBankDetails ? (pageWidth - margin * 2) : (pageWidth - margin * 2) * 0.57;
+        const iRightW = (pageWidth - margin * 2) - iLeftW - iBoxGap;
+        const iBoxH = 20;
+        doc.setFillColor(255, 251, 235);
+        doc.setDrawColor(245, 158, 11);
+        doc.setLineWidth(0.35);
+        doc.roundedRect(margin, iyPos, iLeftW, iBoxH, 1.5, 1.5, "FD");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7);
+        doc.setTextColor(146, 64, 14);
+        doc.text(`PAYMENT SCHEDULE (FLAT ${flat.flatNo})`, margin + 3, iyPos + 4.5);
+        let psy = iyPos + 8.8;
+        doc.setFontSize(6.6);
+        doc.setTextColor(15, 23, 42);
+        flatSched.forEach((p) => {
+          doc.setFont("helvetica", "normal");
+          doc.text(`${p.phase}: ${p.pct}% ${p.description}`, margin + 3, psy);
+          doc.setFont("helvetica", "bold");
+          doc.text(formatCurrency(p.amount), margin + iLeftW - 3, psy, { align: "right" });
+          psy += 4.2;
+        });
+
+        if (!hideBankDetails) {
+          const iBankX = margin + iLeftW + iBoxGap;
+          doc.setFillColor(239, 246, 255);
+          doc.setDrawColor(37, 99, 235);
+          doc.setLineWidth(0.35);
+          doc.roundedRect(iBankX, iyPos, iRightW, iBoxH, 1.5, 1.5, "FD");
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(7);
+          doc.setTextColor(30, 64, 175);
+          doc.text("BANKING DETAILS FOR PAYMENT", iBankX + 3, iyPos + 4.5);
+          doc.setFontSize(6.4);
+          doc.setTextColor(15, 23, 42);
+          doc.setFont("helvetica", "normal");
+          doc.text(`A/c Name: ${PAYMENT_BANK_DETAILS.accountHolder}`, iBankX + 3, iyPos + 8.6);
+          doc.text(`Bank: ${PAYMENT_BANK_DETAILS.bankName}`, iBankX + 3, iyPos + 12.2);
+          doc.text(`A/c: ${PAYMENT_BANK_DETAILS.accountNumber}`, iBankX + 3, iyPos + 15.8);
+          doc.text(`IFSC: ${PAYMENT_BANK_DETAILS.ifscCode}`, iBankX + 3, iyPos + 19.2);
+        }
+        iyPos += iBoxH + 4;
       }
 
       // If Flat opted for Loan

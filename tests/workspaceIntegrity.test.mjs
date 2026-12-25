@@ -471,13 +471,19 @@ unlockBtn.click(); // Clicking again locks text
 assert.notEqual(firstHeading.getAttribute("contenteditable"), "true", "Heading must no longer be editable after locking");
 assert.equal(firstHeading.textContent, "1. Customized Special Solar System Design Plan", "Edited text must be preserved after locking!");
 
-// Test Print invocation
+// Test Print invocation (gated behind Pre-Download Quality Check confirmation dialog)
 let printCalled = false;
 window.print = () => { printCalled = true; };
 const printBtn = document.getElementById("sampleViewPrintBtn");
 assert.ok(printBtn, "Print to PDF button must exist");
 printBtn.click();
-assert.ok(printCalled, "Print to PDF must invoke window.print()");
+assert.equal(printCalled, false, "Print to PDF must NOT fire before user confirms quality check");
+const qCbPrint = document.getElementById("pdfQualityConfirmCheckbox");
+const qConfirmPrintBtn = document.getElementById("pdfQualityConfirmDownloadBtn");
+qCbPrint.checked = true;
+qCbPrint.dispatchEvent(new window.Event("change", { bubbles: true }));
+qConfirmPrintBtn.click();
+assert.ok(printCalled, "Print to PDF must invoke window.print() after quality check confirmation");
 
 // Close Sample View modal
 const closeBtn = document.getElementById("closeSampleViewModalBtn");
@@ -803,6 +809,7 @@ assert.ok(individualFlatPage.includes("Official Solar Proposal — Flat 101"), "
 assert.ok(fullPages[fullPages.length - 2].textContent.includes("Terms & Conditions, Warranty and Details"), "Terms & Conditions must appear chronologically at the bottom after individual sheets");
 assert.ok(individualFlatPage.includes("ELECTRICITY BILL COMPARISON: BEFORE VS AFTER SOLAR"), "Individual sheet must NOT skip electricity bill comparison");
 assert.ok(
+  individualFlatPage.includes("INVESTMENT, GST & PM SURYA GHAR SUBSIDY BREAKDOWN") ||
   individualFlatPage.includes("INVESTMENT & PM SURYA GHAR SUBSIDY BREAKDOWN") ||
   individualFlatPage.includes("INVESTMENT & FIXED-QUANTUM SUBSIDY BREAKDOWN"),
   "Individual sheet must NOT skip investment & subsidy breakdown"
@@ -1935,6 +1942,101 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   if (modeSingleBtn) modeSingleBtn.click();
 
   console.log("✓ Individual Proposal Bill Table, Sign-Off & Chronological Terms Order verified successfully!");
+}
+
+// =========================================================================
+// TEST 21: Individual Single-Pager Panel/GST/Payment/Bank Details & Pre-Download Quality Check Gate
+// =========================================================================
+{
+  console.log("\nTesting Individual Single-Pager Details & Pre-Download Quality Check Gate...");
+  const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+  if (modeMultiBtn) modeMultiBtn.click();
+  const includeIndivEl = document.getElementById("includeIndividualSheets");
+  const prevIndiv = includeIndivEl ? includeIndivEl.checked : false;
+  if (includeIndivEl) includeIndivEl.checked = true;
+  const hideBankEl = document.getElementById("hideBankDetails");
+  if (hideBankEl) hideBankEl.checked = false;
+
+  window.updateBuildingStudio({ forceSyncFromLeft: true });
+  const bData = window.appState.buildingData;
+  const sumFlatGross = bData.flatLedger.reduce((s, f) => s + Math.round(Number(f.grossCost) || 0), 0);
+  assert.equal(
+    sumFlatGross,
+    bData.summary.totalBuildingGrossCost,
+    "Sum of per-flat Gross (Rs) must equal Building Gross Total exactly (₹0 rounding residual)"
+  );
+
+  // Check individual single-pager content in Sample View
+  document.getElementById("openSampleViewBtn").click();
+  const indivPages = Array.from(document.querySelectorAll("#pdfSampleViewPages .pdf-sample-page"))
+    .filter((p) => p.textContent.includes("Official Solar Proposal — Flat"));
+  assert.ok(indivPages.length > 0, "Individual resident pages must render");
+
+  const p0Text = indivPages[0].textContent;
+  assert.ok(p0Text.includes("Solar Panels (Brand & Wp)"), "Individual page must show panel brand & Wp row");
+  assert.ok(p0Text.includes("Wp"), "Individual page must show panel wattage");
+  assert.ok(p0Text.includes("Base Value (Excl. GST)"), "Individual page must show base pre-GST value");
+  assert.ok(p0Text.includes("GST (8.9% Effective Rate)"), "Individual page must show GST breakdown row");
+  assert.ok(p0Text.includes("70% supply of goods @ 5% GST + 30% supply of services @ 18% GST = 8.9%"), "Individual page must show equivalent GST note");
+  assert.ok(p0Text.includes("Payment Schedule (Flat"), "Individual page must show flat Payment Schedule");
+  assert.ok(p0Text.includes("30% Advance") && p0Text.includes("60% After Installation") && p0Text.includes("10% After Commissioning"), "Individual page must list all 3 payment phases");
+
+  // Every individual page must show bank details when not hidden
+  indivPages.forEach((p, idx) => {
+    const t = p.textContent;
+    assert.ok(
+      t.includes("ADITYA CNERGY") && t.includes("50200128113112") && t.includes("HDFC0001115"),
+      `Individual page ${idx + 1} must display Aditya Cnergy bank details`
+    );
+  });
+
+  // Hide Bank Details must hide bank details on individual pages too
+  if (hideBankEl) {
+    hideBankEl.checked = true;
+    document.getElementById("openSampleViewBtn").click();
+    const hiddenIndiv = Array.from(document.querySelectorAll("#pdfSampleViewPages .pdf-sample-page"))
+      .filter((p) => p.textContent.includes("Official Solar Proposal — Flat"));
+    assert.ok(!hiddenIndiv[0].textContent.includes("50200128113112"), "Bank details must hide on individual page when Hide Bank Details is checked");
+    hideBankEl.checked = false;
+  }
+
+  // Test Pre-Download Quality Check Dialog Gate on Download PDF button
+  document.getElementById("openSampleViewBtn").click();
+  const dlBtn = document.getElementById("sampleViewDownloadPdfBtn");
+  const qDialog = document.getElementById("pdfQualityCheckDialog");
+  const qList = document.getElementById("pdfQualityCheckList");
+  const qCb = document.getElementById("pdfQualityConfirmCheckbox");
+  const qConfirmBtn = document.getElementById("pdfQualityConfirmDownloadBtn");
+  const qCancelBtn = document.getElementById("pdfQualityCancelBtn");
+  assert.ok(qDialog && qList && qCb && qConfirmBtn && qCancelBtn, "Quality check dialog elements must exist");
+
+  dlBtn.click();
+  assert.ok(qDialog.open || qDialog.hasAttribute("open") || qDialog.style.display === "block", "Quality check dialog must open before download");
+  assert.equal(qCb.checked, false, "Confirmation checkbox must start unchecked");
+  assert.equal(qConfirmBtn.disabled, true, "Confirm & Download button must stay disabled until user checks confirmation");
+  const qText = qList.textContent;
+  assert.ok(qText.includes("PREPARED FOR") && qText.includes("✓ PASS"), "PREPARED FOR check must pass");
+  assert.ok(qText.includes("Total System Cost (Inc. GST) = Turnkey Project Value (Gross)"), "Total cost match check must appear");
+  assert.ok(qText.includes("Resident-Wise Allocation: Sum(Gross) = Gross Total"), "Building resident-wise sum check must appear");
+  assert.ok(!qText.includes("Mismatch:"), "All building quality checks must pass with exact match");
+
+  // Checking confirmation enables button
+  qCb.checked = true;
+  qCb.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(qConfirmBtn.disabled, false, "Confirm & Download button must enable after user checks confirmation");
+
+  // Cancel closes dialog without downloading
+  qCancelBtn.click();
+  assert.ok(!qDialog.open && !qDialog.hasAttribute("open"), "Cancel must close quality check dialog");
+
+  // Close sample view & restore state
+  const modal = document.getElementById("pdfSampleViewModal");
+  if (modal) modal.style.display = "none";
+  if (includeIndivEl) includeIndivEl.checked = prevIndiv;
+  const modeSingleBtn = document.getElementById("modeSingleBtn");
+  if (modeSingleBtn) modeSingleBtn.click();
+
+  console.log("✓ Individual Single-Pager Details & Pre-Download Quality Check Gate verified successfully!");
 }
 
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

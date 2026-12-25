@@ -4,7 +4,7 @@ import { buildLoanScheduleSummary } from "./loanEngine.js";
 import { parseMsebBillFile, parseMultipleMsebBillFiles } from "./billParser.js";
 import { isSupportedBillFile } from "./ocrExtractor.js";
 import { drawPanelArray, initRooftopCAD, getActiveRooftopCAD } from "./panelDiagram.js";
-import { openPdfSampleView, initPdfSampleView } from "./pdfSampleView.js";
+import { openPdfSampleView, initPdfSampleView, runProposalQualityChecks, openPdfQualityCheckDialog } from "./pdfSampleView.js";
 import {
   calculateBuildingLedger,
   generateBuildingCSVTemplate,
@@ -6509,7 +6509,16 @@ function setProposalMode(mode) {
         loanDownPaymentPct: $("loanDownPaymentPct")?.value || "10",
       };
     }
-    updateBuildingStudio();
+    const activeTierForBldg = normalizePanelCategory(state.selectedPanelCategory || $("selectedPanelCategory")?.value || "C");
+    const cfgForBldg = readConfig();
+    const bldgTierRate = getPanelTierRate(activeTierForBldg, true, cfgForBldg.pricing);
+    const bldgTierWp = getPanelTierWp(activeTierForBldg, cfgForBldg.pricing, Number($("ratesPanelWp")?.value) || Number($("panelWp")?.value) || 550);
+    if ($("panelRate")) $("panelRate").value = bldgTierRate;
+    if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = bldgTierRate;
+    if ($("panelWp")) $("panelWp").value = bldgTierWp;
+    if ($("ratesPanelWp")) $("ratesPanelWp").value = bldgTierWp;
+    if ($("buildingPanelWpInput")) $("buildingPanelWpInput").value = bldgTierWp;
+    updateBuildingStudio({ forceSyncFromLeft: true });
     switchWorkspaceTab("building");
   } else {
     if (cad && typeof cad.clearMultiCustomerDemarcation === "function") {
@@ -7982,7 +7991,6 @@ function attachEvents() {
     if (state.estimates || isBuilding) {
       const btn = $("sampleViewDownloadPdfBtn");
       const origText = btn?.innerHTML;
-      if (btn) { btn.innerHTML = "<span>⏳</span> <span>Generating...</span>"; btn.disabled = true; }
       const est = state.estimates || { input: {}, options: [], recommended: {} };
       const selectedOption = (state.selectedSystemIndex !== null && state.selectedSystemIndex >= 0 && est.options && state.selectedSystemIndex < est.options.length)
         ? est.options[state.selectedSystemIndex]
@@ -8017,18 +8025,25 @@ function attachEvents() {
         buildingData: isBuilding ? state.buildingData : null,
         includeIndividualSheets: isBuilding ? ($("includeIndividualSheets")?.checked || false) : false,
       };
-      import(`./reportGenerator.js?v=${Date.now()}`).then((module) => {
-        if (module && module.generateProposalPDF) {
-          module.generateProposalPDF(est, selectedOption, hideFlags);
-        } else if (window.generateProposalPDF) {
-          window.generateProposalPDF(est, selectedOption, hideFlags);
-        }
-      }).catch(err => {
-        console.error("Failed to generate PDF", err);
-        alert("Failed to generate PDF: " + err.message);
-      }).finally(() => {
-        if (btn) { btn.innerHTML = origText; btn.disabled = false; }
-      });
+
+      const executePdfDownload = () => {
+        if (btn) { btn.innerHTML = "<span>⏳</span> <span>Generating...</span>"; btn.disabled = true; }
+        import(`./reportGenerator.js?v=${Date.now()}`).then((module) => {
+          if (module && module.generateProposalPDF) {
+            module.generateProposalPDF(est, selectedOption, hideFlags);
+          } else if (window.generateProposalPDF) {
+            window.generateProposalPDF(est, selectedOption, hideFlags);
+          }
+        }).catch(err => {
+          console.error("Failed to generate PDF", err);
+          alert("Failed to generate PDF: " + err.message);
+        }).finally(() => {
+          if (btn) { btn.innerHTML = origText; btn.disabled = false; }
+        });
+      };
+
+      const qualityReport = runProposalQualityChecks(est, selectedOption, hideFlags);
+      openPdfQualityCheckDialog(qualityReport, executePdfDownload);
     }
   });
 
@@ -8136,7 +8151,16 @@ function attachEvents() {
       if ($("cadRoofBreadth")) $("cadRoofBreadth").value = b;
     }
 
-    updateBuildingStudio();
+    const activeTierForBldg = normalizePanelCategory(state.selectedPanelCategory || $("selectedPanelCategory")?.value || "C");
+    const cfgForBldg = readConfig();
+    const bldgTierRate = getPanelTierRate(activeTierForBldg, true, cfgForBldg.pricing);
+    const bldgTierWp = getPanelTierWp(activeTierForBldg, cfgForBldg.pricing, Number($("ratesPanelWp")?.value) || Number($("panelWp")?.value) || 550);
+    if ($("panelRate")) $("panelRate").value = bldgTierRate;
+    if ($("buildingPanelRateInput")) $("buildingPanelRateInput").value = bldgTierRate;
+    if ($("panelWp")) $("panelWp").value = bldgTierWp;
+    if ($("ratesPanelWp")) $("ratesPanelWp").value = bldgTierWp;
+    if ($("buildingPanelWpInput")) $("buildingPanelWpInput").value = bldgTierWp;
+    updateBuildingStudio({ forceSyncFromLeft: true });
     switchWorkspaceTab("building");
   }
   if (typeof window !== "undefined") window.applyConfirmedRoofDimensions = applyConfirmedRoofDimensions;

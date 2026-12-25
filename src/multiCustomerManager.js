@@ -585,6 +585,29 @@ export function calculateBuildingLedger({
     };
   });
 
+  // Reconcile per-flat rounding residual so Sum(Gross) === totalBuildingGrossCost exactly
+  if (flatLedger.length > 0 && totalBuildingGrossCost > 0) {
+    const rawGrossSum = flatLedger.reduce((s, f) => s + (Number(f.grossCost) || 0), 0);
+    const residual = totalBuildingGrossCost - rawGrossSum;
+    if (residual !== 0) {
+      let targetIdx = 0;
+      for (let i = 1; i < flatLedger.length; i++) {
+        if ((flatLedger[i].allocatedKw || 0) >= (flatLedger[targetIdx].allocatedKw || 0)) {
+          targetIdx = i;
+        }
+      }
+      const adj = flatLedger[targetIdx];
+      adj.grossCost = Math.max(0, adj.grossCost + residual);
+      adj.netCost = Math.max(0, adj.grossCost - adj.subsidy);
+      adj.paybackYears = adj.annualSavings > 0 && adj.netCost > 0
+        ? Math.round((adj.netCost / adj.annualSavings) * 10) / 10
+        : 0;
+      adj.roiPercent = adj.netCost > 0
+        ? Math.round((adj.annualSavings / adj.netCost) * 1000) / 10
+        : 0;
+    }
+  }
+
   // Cap total subsidies by maxBuildingSubsidy
   const effectiveTotalSubsidies = Math.min(totalSubsidiesSum, maxBuildingSubsidy);
   const effectiveTotalNetCost = Math.max(0, totalBuildingGrossCost - effectiveTotalSubsidies);
