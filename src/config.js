@@ -415,6 +415,108 @@ export const PAYMENT_BANK_DETAILS = {
   accountHolder: "ADITYA CNERGY",
 };
 
+export const DEFAULT_PARTNER_COMPANY = {
+  id: "default_aditya_cnergy",
+  name: "Aditya Cnergy",
+  groupHeading: "CNERGY GROUP",
+  entityType: "Partnership Firm",
+  role: "Execution, payments, banking & loans",
+  gstin: "27ABSFM7400P1ZJ",
+  address: "No. 45/1/2, Gharkul Lawns, D P Road, Karve Nagar, Pune",
+  email: "adityacnergy.p@gmail.com",
+  phone: "+91 8956340980",
+  bankName: PAYMENT_BANK_DETAILS.bankName,
+  accountHolder: PAYMENT_BANK_DETAILS.accountHolder,
+  accountNumber: PAYMENT_BANK_DETAILS.accountNumber,
+  ifscCode: PAYMENT_BANK_DETAILS.ifscCode,
+  stampUrl: "https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png",
+  isDefault: true,
+};
+
+/**
+ * Resolve an active partner company (defaulting to Aditya Cnergy / CNERGY GROUP).
+ * Returns normalized display strings for headers, cards, terms, bank blocks, stamps, and footers.
+ */
+export function resolvePartnerCompany(rawPartner = null) {
+  const isCustom = Boolean(
+    rawPartner &&
+    typeof rawPartner === "object" &&
+    !rawPartner.isDefault &&
+    rawPartner.id !== DEFAULT_PARTNER_COMPANY.id &&
+    String(rawPartner.name || "").trim().length > 0
+  );
+
+  if (!isCustom) {
+    const p = DEFAULT_PARTNER_COMPANY;
+    return {
+      ...p,
+      isDefault: true,
+      mainHeading: "CNERGY GROUP",
+      subHeading: "ADITYA CNERGY & DATLION CNERGY PVT. LTD.",
+      issuedByLabel: "ISSUED BY (CNERGY GROUP)",
+      proposalFromLabel: "PROPOSAL FROM (CNERGY GROUP):",
+      groupClauseName: "Cnergy Group",
+      footerSubLine: "Aditya Cnergy & Datlion Cnergy Pvt. Ltd. | Pune",
+      combinedEmail: `${p.email} | datlioncnergy@gmail.com`,
+      roleLine: `${p.name} (${p.entityType}): ${p.role}.`,
+      summaryLine: GROUP_ENTITIES.summaryLine,
+      stampLabel: `For ${p.name}`,
+      stampPendingLabel: "AC Stamp Pending",
+      bankDetails: {
+        bankName: p.bankName,
+        accountHolder: p.accountHolder,
+        accountNumber: p.accountNumber,
+        ifscCode: p.ifscCode,
+      },
+    };
+  }
+
+  const name = String(rawPartner.name || "").trim();
+  const entityType = String(rawPartner.entityType || "Partner Company").trim();
+  const role = String(rawPartner.role || "Execution, payments, banking & loans").trim();
+  const email = String(rawPartner.email || "").trim();
+  const bankName = String(rawPartner.bankName || "").trim();
+  const accountHolder = String(rawPartner.accountHolder || name.toUpperCase()).trim();
+  const accountNumber = String(rawPartner.accountNumber || "").trim();
+  const ifscCode = String(rawPartner.ifscCode || "").trim();
+  const mainHeading = name.toUpperCase();
+
+  return {
+    id: String(rawPartner.id || `partner_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`),
+    name,
+    groupHeading: mainHeading,
+    entityType,
+    role,
+    gstin: String(rawPartner.gstin || "").trim(),
+    address: String(rawPartner.address || "").trim(),
+    email,
+    phone: String(rawPartner.phone || "+91 8956340980").trim(),
+    bankName,
+    accountHolder,
+    accountNumber,
+    ifscCode,
+    stampUrl: String(rawPartner.stampUrl || "").trim(),
+    isDefault: false,
+    mainHeading,
+    subHeading: `${mainHeading} & DATLION CNERGY PVT. LTD.`,
+    issuedByLabel: `ISSUED BY (${mainHeading})`,
+    proposalFromLabel: `PROPOSAL FROM (${mainHeading}):`,
+    groupClauseName: name,
+    footerSubLine: `${name} & Datlion Cnergy Pvt. Ltd. | Pune`,
+    combinedEmail: email ? `${email} | datlioncnergy@gmail.com` : "datlioncnergy@gmail.com",
+    roleLine: `${name} (${entityType}): ${role}.`,
+    summaryLine: `${name} (${entityType.toLowerCase()}) handles ${role.toLowerCase()}, while Datlion Cnergy Pvt. Ltd. handles subsidies, MNRE registrations, DISCOM docs & legal agreements. Together, both execute your solar order.`,
+    stampLabel: `For ${name}`,
+    stampPendingLabel: "Partner Stamp",
+    bankDetails: {
+      bankName,
+      accountHolder,
+      accountNumber,
+      ifscCode,
+    },
+  };
+}
+
 export const PAYMENT_SCHEDULE_PHASES = [
   { phase: "Phase 1", pct: 30, description: "Advance" },
   { phase: "Phase 2", pct: 60, description: "After Installation" },

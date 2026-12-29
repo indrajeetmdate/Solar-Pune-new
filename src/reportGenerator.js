@@ -1,4 +1,4 @@
-import { getPanelSpecificationText, GROUP_ENTITIES, PAYMENT_BANK_DETAILS, calculatePaymentSchedule } from "./config.js";
+import { getPanelSpecificationText, GROUP_ENTITIES, PAYMENT_BANK_DETAILS, calculatePaymentSchedule, resolvePartnerCompany } from "./config.js";
 
 // Helper to load image and get compact base64 data (keeps PDF well under 1 MB)
 const loadImage = (url, maxDim = 400, format = 'JPEG', quality = 0.74) => {
@@ -365,26 +365,69 @@ export const PROPOSAL_TERMS_CATEGORIES = [
   }
 ];
 
-export function getProposalTermsCategories(costBreakup = {}, { hideBankDetails = false } = {}) {
+export function getProposalTermsCategories(costBreakup = {}, { hideBankDetails = false, partnerCompany = null } = {}) {
+  const partner = resolvePartnerCompany(partnerCompany);
   const hasCabling = Boolean(costBreakup && costBreakup.includeCabling);
   const acLen = Number(costBreakup?.acCableLengthM) || 0;
   const dcLen = Number(costBreakup?.dcCableLengthM) || 0;
-  if (!hasCabling && !hideBankDetails) return PROPOSAL_TERMS_CATEGORIES;
+  const isCustomPartner = !partner.isDefault;
+  if (!hasCabling && !hideBankDetails && !isCustomPartner) return PROPOSAL_TERMS_CATEGORIES;
+  const partnerRef = isCustomPartner ? partner.name : "Aditya Cnergy (Cnergy Group)";
+  const groupOrPartner = isCustomPartner ? partner.name : "Cnergy Group";
+  const bank = partner.bankDetails || PAYMENT_BANK_DETAILS;
   return PROPOSAL_TERMS_CATEGORIES.map((cat) => {
-    if (!cat.categoryTitle.startsWith("C.")) return cat;
     return {
       ...cat,
       terms: cat.terms.map((t) => {
-        if (hideBankDetails && t.title.startsWith("1.")) {
+        if (cat.categoryTitle.startsWith("B.") && isCustomPartner && t.title.startsWith("2.")) {
           return {
             title: t.title,
-            desc: "Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. All payments are handled by Aditya Cnergy (Cnergy Group)."
+            desc: `${partnerRef} employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.`
           };
         }
-        if (hasCabling && t.title.startsWith("2.")) {
+        if (cat.categoryTitle.startsWith("C.") && t.title.startsWith("1.")) {
+          const bankClause = hideBankDetails
+            ? ""
+            : ` Bank Details: ${bank.accountHolder}, ${bank.bankName}${bank.bankName ? " Bank" : ""}, A/c ${bank.accountNumber}, IFSC ${bank.ifscCode}.`;
+          return {
+            title: t.title,
+            desc: `Pricing is valid for 15 days from issue date. Payment Schedule: Phase 1 — 30% Advance, Phase 2 — 60% After Installation, Phase 3 — 10% After Commissioning. All payments are handled by ${partnerRef}.${bankClause}`
+          };
+        }
+        if (cat.categoryTitle.startsWith("C.") && hasCabling && t.title.startsWith("2.")) {
           return {
             title: "2. Cabling, Wiring & Civil Works:",
             desc: `Specified AC (${acLen}m, 2 Core 4 sq mm) and DC (${dcLen}m, 4 sq mm Red & Black) solar cabling is included in this proposal. Any additional cabling length beyond the included allowance will be billed at actual measured site length.`
+          };
+        }
+        if (cat.categoryTitle.startsWith("D.") && isCustomPartner && t.title.startsWith("1.")) {
+          return {
+            title: t.title,
+            desc: `Central subsidy under PM Surya Ghar applies strictly to Capex mode (self-funded or loan financed) and is credited directly to the consumer's bank account via National Portal DBT. RESCO and off-grid configurations are strictly excluded (Rs 0 CFA). Sizing follows pro-rata slabs (0 to 2 kWp: Rs 30,000/kWp / >2 to 3 kWp: Rs 18,000/kWp / >3 kWp: Rs 0 additional; max CFA cap of Rs 78,000 per consumer). Maharashtra falls under General/Standard Category States (eligible DISCOMs: MSEDCL, BEST, Adani Electricity, Tata Power). Datlion Cnergy Pvt. Ltd. handles subsidies, MNRE registrations, DISCOM documentation & legal agreements; payments to ${partner.name} remain independent of DBT processing.`
+          };
+        }
+        if (cat.categoryTitle.startsWith("E.") && isCustomPartner && t.title.startsWith("2.")) {
+          return {
+            title: t.title,
+            desc: `${partnerRef} handles order banking and loan coordination, while Datlion Cnergy Pvt. Ltd. handles required registrations and legal documentation. Project milestone payments proceed in coordination with bank disbursement schedules.`
+          };
+        }
+        if (cat.categoryTitle.startsWith("F.") && isCustomPartner && t.title.startsWith("1.")) {
+          return {
+            title: t.title,
+            desc: `Solar panels (12-year manufacturer's product / 30-year manufacturer's performance warranty), inverters (8-10 year manufacturer's warranty), and switchgear/components carry direct manufacturer's warranties. ${groupOrPartner} acts solely as your single-point facilitator for manufacturer's warranty claims and RMA processing.`
+          };
+        }
+        if (cat.categoryTitle.startsWith("F.") && isCustomPartner && t.title.startsWith("2.")) {
+          return {
+            title: t.title,
+            desc: `All product warranties for components not made by ${groupOrPartner} are original equipment manufacturer (OEM) pass-through manufacturer's warranties. Standard manufacturer's warranty remains valid when the system is operated within rated electrical parameters, cleaned regularly with soft water, and serviced by authorized personnel.`
+          };
+        }
+        if (cat.categoryTitle.startsWith("G.") && isCustomPartner && t.title.startsWith("1.")) {
+          return {
+            title: t.title,
+            desc: `To the extent permitted by law, the total cumulative aggregate liability of ${partner.name} & Datlion Cnergy Pvt. Ltd. for any claim or dispute arising under this proposal shall be subject to a Limitation of EPC Liability (Capped at 5%) of the total contract value actually received, excluding indirect or consequential downtime losses.`
           };
         }
         return t;
@@ -461,6 +504,8 @@ export async function generateBuildingProposalPDF({
   const hideBankDetails = Boolean(hideFlags.hideBankDetails);
   const hideDcLogo = Boolean(hideFlags.hideDcLogo);
   const hideOtherPanelCategories = Boolean(hideFlags.hideOtherPanelCategories);
+  const partner = resolvePartnerCompany(hideFlags.partnerCompany);
+  const partnerBank = partner.bankDetails || PAYMENT_BANK_DETAILS;
   const showCadDiagram = hideFlags.showCadDiagram !== undefined 
     ? Boolean(hideFlags.showCadDiagram) 
     : (hideFlags.hideCadDiagram !== undefined ? !hideFlags.hideCadDiagram : true);
@@ -484,12 +529,12 @@ export async function generateBuildingProposalPDF({
     doc.setFontSize(10.5);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(COLORS.primary);
-    doc.text("CNERGY GROUP", textStartX, 11);
+    doc.text(partner.mainHeading, textStartX, 11);
 
     doc.setFontSize(7.2);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(COLORS.textLight);
-    doc.text("ADITYA CNERGY & DATLION CNERGY PVT. LTD.", textStartX, 15.5);
+    doc.text(partner.subHeading, textStartX, 15.5);
 
     doc.setFontSize(8.5);
     doc.setFont("helvetica", "bold");
@@ -529,19 +574,19 @@ export async function generateBuildingProposalPDF({
   doc.setFontSize(7.2);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(2, 132, 199);
-  doc.text("ISSUED BY (CNERGY GROUP)", margin + 4.5, bFromY);
+  doc.text(partner.issuedByLabel, margin + 4.5, bFromY);
   bFromY += 4.6;
 
   doc.setFontSize(9.5);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(15, 23, 42);
-  doc.text("CNERGY GROUP", margin + 4.5, bFromY);
+  doc.text(partner.mainHeading, margin + 4.5, bFromY);
   bFromY += 3.8;
 
   doc.setFontSize(6.5);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(30, 64, 175);
-  const bRole1 = doc.splitTextToSize("Aditya Cnergy (Partnership Firm): Execution, payments, banking & loans.", colW - 9);
+  const bRole1 = doc.splitTextToSize(partner.roleLine, colW - 9);
   doc.text(bRole1, margin + 4.5, bFromY);
   bFromY += bRole1.length * 2.8 + 0.6;
   const bRole2 = doc.splitTextToSize("Datlion Cnergy Pvt. Ltd.: Subsidies, MNRE, DISCOM docs & legal agreements.", colW - 9);
@@ -551,18 +596,18 @@ export async function generateBuildingProposalPDF({
   doc.setFontSize(6.8);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(71, 85, 105);
-  const bAddr = doc.splitTextToSize("No. 45/1/2, Gharkul Lawns, D P Road, Karve Nagar, Pune", colW - 9);
+  const bAddr = doc.splitTextToSize(partner.address || "—", colW - 9);
   doc.text(bAddr, margin + 4.5, bFromY);
   bFromY += bAddr.length * 3.0 + 0.8;
   doc.setFont("helvetica", "bold");
   doc.setTextColor(15, 23, 42);
-  doc.text("GSTIN: 27ABSFM7400P1ZJ", margin + 4.5, bFromY);
+  doc.text(`GSTIN: ${partner.gstin || "—"}`, margin + 4.5, bFromY);
   bFromY += 3.1;
   doc.setFont("helvetica", "normal");
   doc.setTextColor(71, 85, 105);
-  doc.text("adityacnergy.p@gmail.com | datlioncnergy@gmail.com", margin + 4.5, bFromY);
+  doc.text(partner.combinedEmail, margin + 4.5, bFromY);
   bFromY += 3.0;
-  doc.text("Phone: +91 8956340980 | www.cnergy.co.in", margin + 4.5, bFromY);
+  doc.text(`Phone: ${partner.phone || "—"} | www.cnergy.co.in`, margin + 4.5, bFromY);
 
   // TO CARD (Building / Society)
   const toX = margin + colW + 8;
@@ -755,19 +800,19 @@ export async function generateBuildingProposalPDF({
       doc.setFont("helvetica", "normal");
       doc.text("A/c Name: ", rx + 4.5, yPos + 9.0);
       doc.setFont("helvetica", "bold");
-      doc.text(PAYMENT_BANK_DETAILS.accountHolder, rx + 18.5, yPos + 9.0);
+      doc.text(partnerBank.accountHolder, rx + 18.5, yPos + 9.0);
       doc.setFont("helvetica", "normal");
       doc.text("Bank: ", rx + 4.5, yPos + 13.2);
       doc.setFont("helvetica", "bold");
-      doc.text(PAYMENT_BANK_DETAILS.bankName, rx + 18.5, yPos + 13.2);
+      doc.text(partnerBank.bankName, rx + 18.5, yPos + 13.2);
       doc.setFont("helvetica", "normal");
       doc.text("A/c: ", rx + 4.5, yPos + 17.4);
       doc.setFont("helvetica", "bold");
-      doc.text(PAYMENT_BANK_DETAILS.accountNumber, rx + 18.5, yPos + 17.4);
+      doc.text(partnerBank.accountNumber, rx + 18.5, yPos + 17.4);
       doc.setFont("helvetica", "normal");
       doc.text("IFSC: ", rx + 4.5, yPos + 21.6);
       doc.setFont("helvetica", "bold");
-      doc.text(PAYMENT_BANK_DETAILS.ifscCode, rx + 18.5, yPos + 21.6);
+      doc.text(partnerBank.ifscCode, rx + 18.5, yPos + 21.6);
     }
 
     yPos += boxH + 5;
@@ -1287,10 +1332,10 @@ export async function generateBuildingProposalPDF({
           doc.setFontSize(6.4);
           doc.setTextColor(15, 23, 42);
           doc.setFont("helvetica", "normal");
-          doc.text(`A/c Name: ${PAYMENT_BANK_DETAILS.accountHolder}`, iBankX + 3, iyPos + 8.6);
-          doc.text(`Bank: ${PAYMENT_BANK_DETAILS.bankName}`, iBankX + 3, iyPos + 12.2);
-          doc.text(`A/c: ${PAYMENT_BANK_DETAILS.accountNumber}`, iBankX + 3, iyPos + 15.8);
-          doc.text(`IFSC: ${PAYMENT_BANK_DETAILS.ifscCode}`, iBankX + 3, iyPos + 19.2);
+          doc.text(`A/c Name: ${partnerBank.accountHolder}`, iBankX + 3, iyPos + 8.6);
+          doc.text(`Bank: ${partnerBank.bankName}`, iBankX + 3, iyPos + 12.2);
+          doc.text(`A/c: ${partnerBank.accountNumber}`, iBankX + 3, iyPos + 15.8);
+          doc.text(`IFSC: ${partnerBank.ifscCode}`, iBankX + 3, iyPos + 19.2);
         }
         iyPos += iBoxH + 4;
       }
@@ -1407,12 +1452,12 @@ export async function generateBuildingProposalPDF({
         if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([], 0);
         doc.setFontSize(5);
         doc.setTextColor(100, 116, 139);
-        doc.text("AC Stamp Pending", iAcX + iStampW / 2, iStampY + 7.2, { align: "center" });
+        doc.text(partner.stampPendingLabel, iAcX + iStampW / 2, iStampY + 7.2, { align: "center" });
       }
       doc.setFont("helvetica", "bold");
       doc.setFontSize(5.8);
       doc.setTextColor(51, 65, 85);
-      doc.text("For Aditya Cnergy", iAcX + iStampW / 2, iStampY + iStampSize + 3, { align: "center" });
+      doc.text(partner.stampLabel, iAcX + iStampW / 2, iStampY + iStampSize + 3, { align: "center" });
 
       if (dcStampResult && dcStampResult.data) {
         try {
@@ -1515,7 +1560,7 @@ export async function generateBuildingProposalPDF({
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(COLORS.textLight);
-  const termsIntro = GROUP_ENTITIES.summaryLine;
+  const termsIntro = partner.summaryLine;
   const splitTermsIntro = doc.splitTextToSize(termsIntro, pageWidth - margin * 2);
   doc.text(splitTermsIntro, margin, tyPos);
   tyPos += splitTermsIntro.length * 3.2 + 3;
@@ -1576,7 +1621,7 @@ export async function generateBuildingProposalPDF({
     });
   };
 
-  renderBuildingTermsGroup(getProposalTermsCategories(summary?.costBreakup, { hideBankDetails }));
+  renderBuildingTermsGroup(getProposalTermsCategories(summary?.costBreakup, { hideBankDetails, partnerCompany: partner }));
 
   // Client Acceptance & Signature Block (single-line client signature + date, right-aligned stamps, system-generated note)
   ensureBuildingVerticalSpace(56, "Proposal Acceptance & Sign-Off");
@@ -1619,12 +1664,12 @@ export async function generateBuildingProposalPDF({
     if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([], 0);
     doc.setFontSize(5.5);
     doc.setTextColor(100, 116, 139);
-    doc.text("AC Stamp Pending", bAcX + bStampW / 2, bStampY + 8.5, { align: "center" });
+    doc.text(partner.stampPendingLabel, bAcX + bStampW / 2, bStampY + 8.5, { align: "center" });
   }
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.2);
   doc.setTextColor(51, 65, 85);
-  doc.text("For Aditya Cnergy", bAcX + bStampW / 2, bStampY + bStampSize + 3.5, { align: "center" });
+  doc.text(partner.stampLabel, bAcX + bStampW / 2, bStampY + bStampSize + 3.5, { align: "center" });
 
   if (dcStampResult && dcStampResult.data) {
     try {
@@ -1667,8 +1712,8 @@ export async function generateBuildingProposalPDF({
     doc.text("www.cnergy.co.in", footTextX, footerY);
     doc.text(`Page ${i} of ${totalPages}  |  Ref: ${proposalSerialNo}`, pageWidth / 2, footerY, { align: "center" });
     doc.setFontSize(7.5);
-    doc.text("CNERGY GROUP", pageWidth - margin, footerY - 4, { align: "right" });
-    doc.text("Aditya Cnergy & Datlion Cnergy Pvt. Ltd. | Pune", pageWidth - margin, footerY, { align: "right" });
+    doc.text(partner.mainHeading, pageWidth - margin, footerY - 4, { align: "right" });
+    doc.text(partner.footerSubLine, pageWidth - margin, footerY, { align: "right" });
   }
 
   const cleanSerial = String(proposalSerialNo || "")
@@ -1703,16 +1748,20 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   }
 
   try {
+    const partner = resolvePartnerCompany(hideFlags.partnerCompany);
+    const partnerBank = partner.bankDetails || PAYMENT_BANK_DETAILS;
     // Load logo, stamps, and system differences image in parallel
     const [logoResultInitial, sysDiffResult, dcStampInitial, acStampInitial] = await Promise.all([
       hideFlags.hideDcLogo ? Promise.resolve(null) : loadImage("https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png", 240, "JPEG", 0.78),
       loadImage("https://solarcalculator.cnergy.co.in/src/system_differences.png", 1100, "JPEG", 0.72),
       loadImage("src/assets/DC_Stamp.png", 240, "JPEG", 0.75),
-      loadImage("https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_stamp.png", 240, "JPEG", 0.75),
+      partner.stampUrl ? loadImage(partner.stampUrl, 240, "JPEG", 0.75) : Promise.resolve(null),
     ]);
     const logoResult = hideFlags.hideDcLogo ? null : (logoResultInitial || await loadImage("logo.png", 240, "JPEG", 0.78));
     const dcStampResult = dcStampInitial || await loadImage("https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png", 240, "JPEG", 0.75);
-    const acStampResult = acStampInitial || await loadImage("src/assets/AC_Stamp.png", 240, "JPEG", 0.75);
+    const acStampResult = partner.isDefault
+      ? (acStampInitial || await loadImage("src/assets/AC_Stamp.png", 240, "JPEG", 0.75))
+      : acStampInitial;
 
   const doc = new jsPDF({ compress: true });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -1797,12 +1846,12 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setTextColor(30, 41, 59); // Slate-800 (#1e293b)
     doc.setFont("helvetica", "bold");
     doc.setFontSize(13);
-    doc.text("CNERGY GROUP", textStartX, 11.5);
+    doc.text(partner.mainHeading, textStartX, 11.5);
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(6.5);
     doc.setTextColor(COLORS.primary);
-    doc.text("ADITYA CNERGY & DATLION CNERGY PVT. LTD.", textStartX, 15.5);
+    doc.text(partner.subHeading, textStartX, 15.5);
 
     // Top Right: Section Title & Proposal Reference
     doc.setFont("helvetica", "bold");
@@ -1861,19 +1910,19 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7.2);
   doc.setTextColor(COLORS.primary);
-  doc.text("PROPOSAL FROM (CNERGY GROUP):", leftCardX + 4, fromY);
+  doc.text(partner.proposalFromLabel, leftCardX + 4, fromY);
   fromY += 4.2;
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.2);
   doc.setTextColor(COLORS.black);
-  doc.text("CNERGY GROUP", leftCardX + 4, fromY);
+  doc.text(partner.mainHeading, leftCardX + 4, fromY);
   fromY += 3.4;
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(6.3);
   doc.setTextColor(30, 64, 175);
-  const sRole1 = doc.splitTextToSize("Aditya Cnergy (Partnership Firm): Execution, payments, banking & loans.", cardWidth - 8);
+  const sRole1 = doc.splitTextToSize(partner.roleLine, cardWidth - 8);
   doc.text(sRole1, leftCardX + 4, fromY);
   fromY += sRole1.length * 2.6 + 0.6;
   const sRole2 = doc.splitTextToSize("Datlion Cnergy Pvt. Ltd.: Subsidies, MNRE, DISCOM docs & legal agreements.", cardWidth - 8);
@@ -1883,21 +1932,21 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFont("helvetica", "normal");
   doc.setFontSize(6.5);
   doc.setTextColor(COLORS.text);
-  const companyAddr = "No. 45/1/2, Gharkul Lawns, D P Road, Karve Nagar, Pune";
+  const companyAddr = partner.address || "—";
   const splitCompAddr = doc.splitTextToSize(companyAddr, cardWidth - 8);
   doc.text(splitCompAddr, leftCardX + 4, fromY);
   fromY += splitCompAddr.length * 2.6 + 1.0;
 
   doc.setFont("helvetica", "bold");
   doc.setTextColor(COLORS.black);
-  doc.text("GSTIN: 27ABSFM7400P1ZJ", leftCardX + 4, fromY);
+  doc.text(`GSTIN: ${partner.gstin || "—"}`, leftCardX + 4, fromY);
   fromY += 2.9;
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(COLORS.textLight);
-  doc.text("adityacnergy.p@gmail.com | datlioncnergy@gmail.com", leftCardX + 4, fromY);
+  doc.text(partner.combinedEmail, leftCardX + 4, fromY);
   fromY += 2.7;
-  doc.text("Phone: +91 8956340980 | www.cnergy.co.in", leftCardX + 4, fromY);
+  doc.text(`Phone: ${partner.phone || "—"} | www.cnergy.co.in`, leftCardX + 4, fromY);
 
   // Right Card: TO (Customer)
   doc.setFillColor(240, 253, 244);
@@ -2437,8 +2486,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       ? option.panelTierOptions.find((t) => (t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault)))
       : null;
     const totalCostLabel = selectedTierObj
-      ? `Total System Cost (Inc. GST) (as payable to Aditya Cnergy) [${selectedTierObj.label}]`
-      : "Total System Cost (Inc. GST) (as payable to Aditya Cnergy)";
+      ? `Total System Cost (Inc. GST) (as payable to ${partner.name}) [${selectedTierObj.label}]`
+      : `Total System Cost (Inc. GST) (as payable to ${partner.name})`;
     costData.push([totalCostLabel, formatCurrency(option.totalPreSubsidy)]);
     if (hasCablingPdf) {
       costData.push([`  Includes AC (${acLenPdf}m 2C 4 sq mm) & DC (${dcLenPdf}m 4 sq mm Red+Black) Solar Cabling`, "Included"]);
@@ -2528,7 +2577,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
       doc.setFontSize(6.9);
       doc.setTextColor(30, 64, 175);
       doc.text(
-        `Banking Details  |  A/c Name: ${PAYMENT_BANK_DETAILS.accountHolder}  |  Bank: ${PAYMENT_BANK_DETAILS.bankName}  |  A/c: ${PAYMENT_BANK_DETAILS.accountNumber}  |  IFSC: ${PAYMENT_BANK_DETAILS.ifscCode}`,
+        `Banking Details  |  A/c Name: ${partnerBank.accountHolder}  |  Bank: ${partnerBank.bankName}  |  A/c: ${partnerBank.accountNumber}  |  IFSC: ${partnerBank.ifscCode}`,
         margin + 4.5,
         yPos + 4.9
       );
@@ -2541,7 +2590,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setTextColor(COLORS.textLight);
     doc.text("* GST: 70% goods @ 5% + 30% services @ 18% = 8.9% effective rate.", margin, yPos);
     yPos += 3.8;
-    const validityNote = "* Quotation validity: 15 days. Full contract value is payable to Aditya Cnergy (Cnergy Group) regardless of central subsidy disbursement.";
+    const validityNote = `* Quotation validity: 15 days. Full contract value is payable to ${partner.isDefault ? "Aditya Cnergy (Cnergy Group)" : partner.name} regardless of central subsidy disbursement.`;
     const splitValidityNote = doc.splitTextToSize(validityNote, pageWidth - margin * 2 - 14);
     splitValidityNote.forEach((line) => {
       doc.text(line, margin, yPos);
@@ -3078,7 +3127,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     doc.setFont("helvetica", "italic");
     doc.setFontSize(7.5);
     doc.setTextColor(COLORS.textLight);
-    const loanNote = "* Note: Loan approval, interest rates, and final terms are governed exclusively by the lending bank. Financing delays or rejections do not alter payment milestone obligations to Aditya Cnergy (Cnergy Group).";
+    const loanNote = `* Note: Loan approval, interest rates, and final terms are governed exclusively by the lending bank. Financing delays or rejections do not alter payment milestone obligations to ${partner.isDefault ? "Aditya Cnergy (Cnergy Group)" : partner.name}.`;
     const splitLoanNote = doc.splitTextToSize(loanNote, pageWidth - margin * 2 - 14);
     splitLoanNote.forEach((line) => {
       doc.text(line, margin + 2, yPos);
@@ -3165,7 +3214,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.8);
   doc.setTextColor(COLORS.textLight);
-  const termsIntro = GROUP_ENTITIES.summaryLine;
+  const termsIntro = partner.summaryLine;
   const splitTermsIntro = doc.splitTextToSize(termsIntro, pageWidth - margin * 2);
   doc.text(splitTermsIntro, margin, yPos);
   yPos += splitTermsIntro.length * 3.6 + 3;
@@ -3228,7 +3277,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     });
   };
 
-  renderTermsGroup(getProposalTermsCategories(option?.costBreakup, { hideBankDetails }));
+  renderTermsGroup(getProposalTermsCategories(option?.costBreakup, { hideBankDetails, partnerCompany: partner }));
 
   // Client Acceptance & Signature Block (single-line client signature + date, right-aligned stamps, system-generated note)
   ensureVerticalSpace(58, "Proposal Acceptance & Sign-Off");
@@ -3272,12 +3321,12 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
     if (typeof doc.setLineDashPattern === "function") doc.setLineDashPattern([], 0);
     doc.setFontSize(5.8);
     doc.setTextColor(100, 116, 139);
-    doc.text("AC Stamp Pending", sAcX + sStampW / 2, sStampY + 9, { align: "center" });
+    doc.text(partner.stampPendingLabel, sAcX + sStampW / 2, sStampY + 9, { align: "center" });
   }
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.4);
   doc.setTextColor(51, 65, 85);
-  doc.text("For Aditya Cnergy", sAcX + sStampW / 2, sStampY + sStampSize + 3.6, { align: "center" });
+  doc.text(partner.stampLabel, sAcX + sStampW / 2, sStampY + sStampSize + 3.6, { align: "center" });
 
   if (dcStampResult && dcStampResult.data) {
     try {
@@ -3385,8 +3434,8 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
 
     // Right: Company Name & Location
     doc.setFontSize(7.5);
-    doc.text("CNERGY GROUP", pageWidth - margin, footerY - 4, { align: "right" });
-    doc.text("Aditya Cnergy & Datlion Cnergy Pvt. Ltd. | Pune", pageWidth - margin, footerY, { align: "right" });
+    doc.text(partner.mainHeading, pageWidth - margin, footerY - 4, { align: "right" });
+    doc.text(partner.footerSubLine, pageWidth - margin, footerY, { align: "right" });
   }
 
   // Dynamic PDF naming based on proposal serial number (slashes sanitized to dashes)

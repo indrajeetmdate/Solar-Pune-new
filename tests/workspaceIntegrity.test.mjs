@@ -2351,4 +2351,97 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Separate Individual Proposal Panel Count, Sanctioned Load & Daily Gen/kW verified successfully!");
 }
 
+// =========================================================================
+// TEST 27: Partner Companies — Save, Replace Aditya Cnergy & CNERGY GROUP, Restore Default
+// =========================================================================
+{
+  console.log("\nTesting Partner Companies Manager & Full Branding Replacement...");
+  const { getProposalTermsCategories } = await import("../src/reportGenerator.js");
+  const partnerSelect = document.getElementById("partnerCompanySelect");
+  const manageBtn = document.getElementById("managePartnerCompaniesBtn");
+  assert.ok(partnerSelect && manageBtn, "Partner selector and + Partners button must exist");
+  assert.equal(document.getElementById("issuedByHeading").textContent.trim(), "CNERGY GROUP", "Default heading must be CNERGY GROUP");
+
+  // Open dialog and add a custom partner company
+  manageBtn.click();
+  document.getElementById("partnerNameInput").value = "SunPeak Energy LLP";
+  document.getElementById("partnerEntityTypeInput").value = "LLP";
+  document.getElementById("partnerRoleInput").value = "Execution, billing & banking";
+  document.getElementById("partnerGstinInput").value = "27ZZZSP9999K1Z1";
+  document.getElementById("partnerAddressInput").value = "Plot 12, Baner Road, Pune 411045";
+  document.getElementById("partnerEmailInput").value = "sales@sunpeak.in";
+  document.getElementById("partnerPhoneInput").value = "+91 9876543210";
+  document.getElementById("partnerBankNameInput").value = "ICICI";
+  document.getElementById("partnerAccountHolderInput").value = "SUNPEAK ENERGY LLP";
+  document.getElementById("partnerAccountNumberInput").value = "003405009988";
+  document.getElementById("partnerIfscInput").value = "ICIC0000034";
+  document.getElementById("partnerStampUrlInput").value = "";
+  document.getElementById("partnerCompanyForm").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  document.getElementById("partnerDialogCloseBtn").click();
+
+  const activePartner = window.getActivePartnerCompany();
+  assert.equal(activePartner.name, "SunPeak Energy LLP");
+  assert.equal(activePartner.mainHeading, "SUNPEAK ENERGY LLP");
+  assert.equal(activePartner.isDefault, false);
+
+  // Verify Proposal Issued By card & Financials Bank card updated
+  assert.equal(document.getElementById("issuedByHeading").textContent.trim(), "SUNPEAK ENERGY LLP", "Issued By heading must show partner company name");
+  assert.ok(document.getElementById("issuedByPartnerLine").textContent.includes("SunPeak Energy LLP"));
+  assert.equal(document.getElementById("issuedByGstin").textContent.trim(), "27ZZZSP9999K1Z1");
+  assert.equal(document.getElementById("issuedByAddress").textContent.trim(), "Plot 12, Baner Road, Pune 411045");
+  assert.ok(document.getElementById("issuedByEmail").textContent.includes("sales@sunpeak.in"));
+  assert.equal(document.getElementById("bankCardAccountHolder").textContent.trim(), "SUNPEAK ENERGY LLP");
+  assert.equal(document.getElementById("bankCardBankName").textContent.trim(), "ICICI");
+  assert.equal(document.getElementById("bankCardAccountNumber").textContent.trim(), "003405009988");
+  assert.equal(document.getElementById("bankCardIfscCode").textContent.trim(), "ICIC0000034");
+
+  // Verify getProposalTermsCategories replaces Aditya Cnergy / Cnergy Group / bank across B, C, D, E, F, G
+  const partnerTermsText = JSON.stringify(getProposalTermsCategories({}, { partnerCompany: activePartner }));
+  assert.ok(!partnerTermsText.includes("Aditya Cnergy"), "Terms must not reference Aditya Cnergy when custom partner selected");
+  assert.ok(!partnerTermsText.includes("Cnergy Group"), "Terms must not reference Cnergy Group when custom partner selected");
+  assert.ok(!partnerTermsText.includes("50200128113112"), "Terms must not reference Aditya Cnergy bank account");
+  assert.ok(partnerTermsText.includes("SunPeak Energy LLP") && partnerTermsText.includes("003405009988"), "Terms must reference partner company and its bank details");
+  assert.ok(partnerTermsText.includes("Datlion Cnergy Pvt. Ltd."), "Datlion Cnergy Pvt. Ltd. must remain for subsidies/MNRE/DISCOM");
+
+  // Verify Single-Customer Sample PDF View
+  const modeSingleBtn = document.getElementById("modeSingleBtn");
+  if (modeSingleBtn) modeSingleBtn.click();
+  document.getElementById("openSampleViewBtn").click();
+  const singlePartnerHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(singlePartnerHtml.includes("SUNPEAK ENERGY LLP"), "Single Sample PDF must show SUNPEAK ENERGY LLP as main heading");
+  assert.ok(!singlePartnerHtml.includes("CNERGY GROUP"), "Single Sample PDF must NOT show CNERGY GROUP when custom partner selected");
+  assert.ok(!singlePartnerHtml.includes("Aditya Cnergy"), "Single Sample PDF must NOT show Aditya Cnergy when custom partner selected");
+  assert.ok(!singlePartnerHtml.includes("50200128113112"), "Single Sample PDF must NOT show Aditya Cnergy bank A/c");
+  assert.ok(!singlePartnerHtml.includes("AC_stamp.png"), "Single Sample PDF must NOT show Aditya Cnergy stamp for custom partner");
+  assert.ok(!singlePartnerHtml.includes("27ABSFM7400P1ZJ"), "Single Sample PDF must NOT show Aditya Cnergy GSTIN");
+  assert.ok(singlePartnerHtml.includes("003405009988") && singlePartnerHtml.includes("ICIC0000034"), "Single Sample PDF must show partner bank details");
+  assert.ok(singlePartnerHtml.includes("For SunPeak Energy LLP") && singlePartnerHtml.includes("For Datlion Cnergy Pvt. Ltd."));
+  const modal = document.getElementById("pdfSampleViewModal");
+  if (modal) modal.style.display = "none";
+
+  // Verify Multi-Building Sample PDF View & Separate Individual Proposals inherit partner
+  const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+  if (modeMultiBtn) modeMultiBtn.click();
+  window.updateBuildingStudio({ forceSyncFromLeft: true });
+  document.getElementById("openSampleViewBtn").click();
+  const bldgPartnerHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(bldgPartnerHtml.includes("SUNPEAK ENERGY LLP") && !bldgPartnerHtml.includes("CNERGY GROUP") && !bldgPartnerHtml.includes("Aditya Cnergy") && !bldgPartnerHtml.includes("AC_stamp.png"), "Building Sample PDF must fully switch to custom partner");
+  if (modal) modal.style.display = "none";
+
+  document.getElementById("downloadSeparateProposalsBtn").click();
+  document.querySelector("#sepPropsTableBody .sep-prop-preview-btn[data-flat-idx=\"0\"]").click();
+  const sepPartnerHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(sepPartnerHtml.includes("SUNPEAK ENERGY LLP") && !sepPartnerHtml.includes("CNERGY GROUP") && !sepPartnerHtml.includes("Aditya Cnergy") && !sepPartnerHtml.includes("AC_stamp.png"), "Separate Individual Proposal must fully switch to custom partner");
+  if (modal) modal.style.display = "none";
+
+  // Switch back to Aditya Cnergy default and clean up saved custom partner
+  manageBtn.click();
+  document.querySelector(".partner-delete-btn")?.click();
+  document.getElementById("partnerDialogCloseBtn").click();
+  assert.equal(document.getElementById("issuedByHeading").textContent.trim(), "CNERGY GROUP", "Deleting active partner must restore CNERGY GROUP default");
+  assert.equal(document.getElementById("bankCardAccountNumber").textContent.trim(), "50200128113112", "Restoring default must restore Aditya Cnergy bank A/c");
+  if (modeSingleBtn) modeSingleBtn.click();
+  console.log("✓ Partner Companies Manager & Full Branding Replacement verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

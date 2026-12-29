@@ -1491,10 +1491,10 @@
               <div id="bankingDetailsCard" style="background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #2563eb; border-radius: 8px; padding: 10px 12px;">
                 <div style="font-size: 12px; font-weight: 700; color: #1e40af; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.03em;">Banking Details for Payment</div>
                 <div style="font-size: 12px; color: #0f172a; line-height: 1.55;">
-                  <div><span style="color: #475569;">A/c Name:</span> <strong>ADITYA CNERGY</strong></div>
-                  <div><span style="color: #475569;">Bank:</span> <strong>HDFC</strong></div>
-                  <div><span style="color: #475569;">A/c:</span> <strong style="font-family: monospace; font-size: 12.5px;">50200128113112</strong></div>
-                  <div><span style="color: #475569;">IFSC:</span> <strong style="font-family: monospace; font-size: 12.5px;">HDFC0001115</strong></div>
+                  <div><span style="color: #475569;">A/c Name:</span> <strong id="bankCardAccountHolder">ADITYA CNERGY</strong></div>
+                  <div><span style="color: #475569;">Bank:</span> <strong id="bankCardBankName">HDFC</strong></div>
+                  <div><span style="color: #475569;">A/c:</span> <strong id="bankCardAccountNumber" style="font-family: monospace; font-size: 12.5px;">50200128113112</strong></div>
+                  <div><span style="color: #475569;">IFSC:</span> <strong id="bankCardIfscCode" style="font-family: monospace; font-size: 12.5px;">HDFC0001115</strong></div>
                 </div>
               </div>
             </div>
@@ -1694,19 +1694,27 @@
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 14px;">
               <!-- FROM CARD -->
               <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px;">
-                <div style="font-size: 11px; font-weight: 700; color: #0284c7; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">Issued By (Cnergy Group)</div>
-                <div style="font-size: 13.5px; font-weight: 700; color: #0f172a; margin-bottom: 4px;">CNERGY GROUP</div>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px;">
+                  <div id="issuedByBadge" style="font-size: 11px; font-weight: 700; color: #0284c7; text-transform: uppercase; letter-spacing: 0.5px;">Issued By (Cnergy Group)</div>
+                  <div style="display: flex; align-items: center; gap: 4px;">
+                    <select id="partnerCompanySelect" title="Select Partner Company" style="padding: 2px 6px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 11px; font-weight: 600; color: #0f172a; background: #ffffff; cursor: pointer; max-width: 170px;">
+                      <option value="default_aditya_cnergy">Aditya Cnergy (Default)</option>
+                    </select>
+                    <button id="managePartnerCompaniesBtn" type="button" style="background: #ffffff; border: 1px solid #93c5fd; color: #1d4ed8; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 4px; cursor: pointer; white-space: nowrap;">+ Partners</button>
+                  </div>
+                </div>
+                <div id="issuedByHeading" style="font-size: 13.5px; font-weight: 700; color: #0f172a; margin-bottom: 4px;">CNERGY GROUP</div>
                 <div style="font-size: 11px; color: #334155; line-height: 1.45; margin-bottom: 6px; background: #eff6ff; border-left: 3px solid #2563eb; padding: 5px 8px; border-radius: 4px;">
-                  <div><strong>Aditya Cnergy</strong> (Partnership Firm): Execution, payments, banking &amp; loans.</div>
+                  <div id="issuedByPartnerLine"><strong>Aditya Cnergy</strong> (Partnership Firm): Execution, payments, banking &amp; loans.</div>
                   <div><strong>Datlion Cnergy Pvt. Ltd.:</strong> Subsidies, MNRE, DISCOM docs &amp; legal agreements.</div>
                 </div>
-                <div style="font-size: 11.5px; color: #475569; line-height: 1.4; margin-bottom: 6px;">
+                <div id="issuedByAddress" style="font-size: 11.5px; color: #475569; line-height: 1.4; margin-bottom: 6px;">
                   No. 45/1/2, Gharkul Lawns, D P Road, Karve Nagar, Pune
                 </div>
                 <div style="font-size: 11.5px; color: #334155; line-height: 1.5;">
-                  <div><strong>GSTIN:</strong> 27ABSFM7400P1ZJ</div>
-                  <div><strong>Email:</strong> adityacnergy.p@gmail.com | datlioncnergy@gmail.com</div>
-                  <div><strong>Phone:</strong> +91 8956340980</div>
+                  <div><strong>GSTIN:</strong> <span id="issuedByGstin">27ABSFM7400P1ZJ</span></div>
+                  <div><strong>Email:</strong> <span id="issuedByEmail">adityacnergy.p@gmail.com | datlioncnergy@gmail.com</span></div>
+                  <div><strong>Phone:</strong> <span id="issuedByPhone">+91 8956340980</span></div>
                 </div>
               </div>
 
@@ -3030,6 +3038,89 @@
         <button type="button" id="newProposalIframeCloseBtn" style="background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); color: #ffffff; border-radius: 6px; padding: 5px 10px; font-size: 13px; cursor: pointer; font-weight: 700;">✕ Close</button>
       </div>
       <iframe id="newProposalEssentialsIframe" title="Required Proposal Essentials Form" style="display: block; width: 100%; height: 74vh; min-height: 460px; border: 0; background: #f8fafc;"></iframe>
+    </dialog>
+
+    <!-- Partner Companies Manager Dialog -->
+    <dialog id="partnerCompaniesDialog" style="padding: 0; border: none; border-radius: 12px; width: min(760px, 95vw); max-height: 92vh; box-shadow: 0 25px 50px rgba(15,23,42,0.35); overflow: auto;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #ffffff;">
+        <div>
+          <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #93c5fd;">Partner Branding &amp; Banking</div>
+          <div style="font-size: 15px; font-weight: 800;">Manage Partner Companies</div>
+        </div>
+        <button type="button" id="partnerDialogCloseBtn" style="background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); color: #ffffff; border-radius: 6px; padding: 5px 10px; font-size: 13px; cursor: pointer; font-weight: 700;">✕ Close</button>
+      </div>
+      <div style="padding: 16px; background: #ffffff;">
+        <p style="margin: 0 0 12px; font-size: 12px; color: #475569; line-height: 1.45;">
+          Save partner company details to replace <strong>Aditya Cnergy</strong> &amp; the <strong>CNERGY GROUP</strong> main heading across proposals, payment schedules, banking details, terms, stamps, and footers. Datlion Cnergy Pvt. Ltd. remains listed for subsidies, MNRE &amp; DISCOM documentation.
+        </p>
+
+        <div id="savedPartnersList" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px;"></div>
+
+        <form id="partnerCompanyForm" style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <strong id="partnerFormHeading" style="font-size: 13.5px; color: #0f172a;">Add New Partner Company</strong>
+            <button type="button" id="partnerFormResetBtn" style="display: none; background: #ffffff; border: 1px solid #cbd5e1; color: #475569; font-size: 11px; padding: 3px 8px; border-radius: 4px; cursor: pointer;">Cancel Edit</button>
+          </div>
+          <input type="hidden" id="partnerEditId" value="">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;">
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              Company Name *
+              <input id="partnerNameInput" type="text" required placeholder="e.g. SunPeak Energy LLP" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              Entity Type
+              <input id="partnerEntityTypeInput" type="text" placeholder="e.g. Partnership Firm / Pvt. Ltd." value="Partnership Firm" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              Role Description
+              <input id="partnerRoleInput" type="text" value="Execution, payments, banking &amp; loans" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              GSTIN
+              <input id="partnerGstinInput" type="text" placeholder="e.g. 27ABCDE1234F1Z5" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px; text-transform: uppercase;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155; grid-column: 1 / -1;">
+              Address
+              <input id="partnerAddressInput" type="text" placeholder="Full registered office address" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              Email
+              <input id="partnerEmailInput" type="email" placeholder="partner@company.com" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              Phone
+              <input id="partnerPhoneInput" type="text" placeholder="+91 98XXXXXXXX" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              Bank Name
+              <input id="partnerBankNameInput" type="text" placeholder="e.g. HDFC / ICICI / SBI" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              A/c Holder Name
+              <input id="partnerAccountHolderInput" type="text" placeholder="Leave blank to use Company Name" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              Account Number
+              <input id="partnerAccountNumberInput" type="text" placeholder="e.g. 502001XXXXXXXX" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              IFSC Code
+              <input id="partnerIfscInput" type="text" placeholder="e.g. HDFC0001234" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px; text-transform: uppercase;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              Stamp Image URL (optional)
+              <input id="partnerStampUrlInput" type="text" placeholder="https://... or upload image below" style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12.5px;">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-weight: 600; color: #334155;">
+              Upload Stamp Image (optional)
+              <input id="partnerStampFileInput" type="file" accept="image/*" style="font-size: 11.5px; padding: 4px 0;">
+            </label>
+          </div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px;">
+            <button type="submit" id="partnerSaveBtn" class="primary-button" style="padding: 8px 16px; font-size: 12.5px; font-weight: 700;">💾 Save &amp; Select Partner</button>
+          </div>
+        </form>
+      </div>
     </dialog>
 
     <footer class="app-footer">

@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG, TARIFF_PROFILES, PANEL_LABELS, STRUCTURE_LABELS, SYSTEM_LABELS, getPanelSpecificationText, INVERTER_PRICE_CATALOG, findPanelMakePreset, calculatePaymentSchedule } from "./config.js";
+import { DEFAULT_CONFIG, TARIFF_PROFILES, PANEL_LABELS, STRUCTURE_LABELS, SYSTEM_LABELS, getPanelSpecificationText, INVERTER_PRICE_CATALOG, findPanelMakePreset, calculatePaymentSchedule, DEFAULT_PARTNER_COMPANY, resolvePartnerCompany } from "./config.js";
 import { calculateEstimate, calculateSolarFinancing, getPanelConfigurations, calculateSingleMeterSubsidy, distributeCapacityAcrossMeters, calculateLifetimeSavings, calculatePerformanceFactor, findInverterForCapacity, calculatePanelTierOptions, getPanelTierRate, getPanelTierWp, normalizePanelCategory } from "./calculator.js";
 import { buildLoanScheduleSummary } from "./loanEngine.js";
 import { parseMsebBillFile, parseMultipleMsebBillFiles } from "./billParser.js";
@@ -8469,6 +8469,7 @@ const handleOpenPdfProposal = () => {
         hideBankDetails: Boolean($("hideBankDetails")?.checked),
         hideDcLogo: Boolean($("hideDcLogo")?.checked),
         hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
+        partnerCompany: getActivePartnerCompany(),
         solarInstalled: $("solarInstalled")?.checked || false,
         proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
         customerAddress: isBuilding ? (state.buildingConfig?.buildingAddress || "Pune, Maharashtra") : ($("customerAddress")?.value || "Pune, Maharashtra"),
@@ -8557,6 +8558,7 @@ const handleOpenPdfProposal = () => {
     hideBankDetails: Boolean($("hideBankDetails")?.checked),
     hideDcLogo: Boolean($("hideDcLogo")?.checked),
     hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
+    partnerCompany: getActivePartnerCompany(),
     panelMake: $("panelMake")?.value || state.buildingConfig?.panelMake || "",
     solarInstalled: $("solarInstalled")?.checked || false,
     proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
@@ -8740,6 +8742,7 @@ const handleOpenPdfProposal = () => {
         hideBankDetails: Boolean($("hideBankDetails")?.checked),
         hideDcLogo: Boolean($("hideDcLogo")?.checked),
         hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
+        partnerCompany: getActivePartnerCompany(),
         solarInstalled: $("solarInstalled")?.checked || false,
         proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
         customerAddress: isBuilding ? (state.buildingConfig?.buildingAddress || "Pune, Maharashtra") : ($("customerAddress")?.value || "Pune, Maharashtra"),
@@ -9946,6 +9949,8 @@ function buildProposalSnapshot() {
     hideBankDetails: $("hideBankDetails")?.checked || false,
     hideDcLogo: $("hideDcLogo")?.checked || false,
     hideOtherPanelCategories: $("hideOtherPanelCategories")?.checked || false,
+    partnerCompany: getActivePartnerCompany(),
+    selectedPartnerId: getActivePartnerCompany().id,
     solarInstalled: $("solarInstalled")?.checked || false,
     proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
     customerAddress: $("customerAddress")?.value || "Pune, Maharashtra",
@@ -10919,6 +10924,21 @@ window.loadProposalState = function(data) {
           el.value = sData.reportDisplay[key] || "";
         }
       });
+      if (sData.reportDisplay.partnerCompany && typeof sData.reportDisplay.partnerCompany === "object") {
+        const savedP = sData.reportDisplay.partnerCompany;
+        if (!savedP.isDefault && savedP.id && savedP.name) {
+          const existingList = loadSavedPartnerCompanies();
+          if (!existingList.some((x) => x.id === savedP.id)) {
+            savePartnerCompaniesList([savedP, ...existingList]);
+          }
+          setSelectedPartnerId(savedP.id);
+        } else {
+          setSelectedPartnerId(DEFAULT_PARTNER_COMPANY.id);
+        }
+      } else if (sData.reportDisplay.selectedPartnerId) {
+        setSelectedPartnerId(sData.reportDisplay.selectedPartnerId);
+      }
+      applyPartnerCompanyToUI();
     }
     syncCadPdfBtnVisual();
 
@@ -11237,6 +11257,294 @@ window.syncCustomerDataToSavedProposals = syncCustomerDataToSavedProposals;
 window.openCustomerSiteVisitModal = openCustomerSiteVisitModal;
 window.closeCustomerSiteVisitModal = closeCustomerSiteVisitModal;
 window.submitCustomerSiteVisitRequest = submitCustomerSiteVisitRequest;
+// ================= PARTNER COMPANIES MANAGEMENT =================
+const PARTNER_COMPANIES_STORAGE_KEY = "solar_partner_companies";
+const SELECTED_PARTNER_STORAGE_KEY = "solar_selected_partner_id";
+
+function loadSavedPartnerCompanies() {
+  try {
+    const raw = localStorage.getItem(PARTNER_COMPANIES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((p) => p && p.id && p.name) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function savePartnerCompaniesList(list) {
+  try {
+    localStorage.setItem(PARTNER_COMPANIES_STORAGE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch (_) {}
+}
+
+function getSelectedPartnerId() {
+  try {
+    return localStorage.getItem(SELECTED_PARTNER_STORAGE_KEY) || DEFAULT_PARTNER_COMPANY.id;
+  } catch (_) {
+    return DEFAULT_PARTNER_COMPANY.id;
+  }
+}
+
+function setSelectedPartnerId(id) {
+  const cleanId = String(id || DEFAULT_PARTNER_COMPANY.id);
+  try {
+    localStorage.setItem(SELECTED_PARTNER_STORAGE_KEY, cleanId);
+  } catch (_) {}
+  if (state) state.selectedPartnerId = cleanId;
+}
+
+function getActivePartnerCompany() {
+  const selId = state?.selectedPartnerId || getSelectedPartnerId();
+  if (!selId || selId === DEFAULT_PARTNER_COMPANY.id) {
+    return resolvePartnerCompany(DEFAULT_PARTNER_COMPANY);
+  }
+  const found = loadSavedPartnerCompanies().find((p) => p.id === selId);
+  return resolvePartnerCompany(found || DEFAULT_PARTNER_COMPANY);
+}
+
+function syncPartnerSelectDropdown() {
+  const sel = $("partnerCompanySelect");
+  if (!sel) return;
+  const saved = loadSavedPartnerCompanies();
+  const activeId = getActivePartnerCompany().id;
+  sel.innerHTML = [
+    `<option value="${DEFAULT_PARTNER_COMPANY.id}">Aditya Cnergy (Default)</option>`,
+    ...saved.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`),
+  ].join("");
+  sel.value = saved.some((p) => p.id === activeId) ? activeId : DEFAULT_PARTNER_COMPANY.id;
+}
+
+function applyPartnerCompanyToUI() {
+  const partner = getActivePartnerCompany();
+  syncPartnerSelectDropdown();
+
+  // Update Issued By / From card in Proposal tab
+  if ($("issuedByBadge")) $("issuedByBadge").textContent = partner.isDefault ? "Issued By (Cnergy Group)" : partner.issuedByLabel;
+  if ($("issuedByHeading")) $("issuedByHeading").textContent = partner.mainHeading;
+  if ($("issuedByPartnerLine")) {
+    $("issuedByPartnerLine").innerHTML = `<strong>${escapeHtml(partner.name)}</strong> (${escapeHtml(partner.entityType)}): ${escapeHtml(partner.role)}.`;
+  }
+  if ($("issuedByAddress")) $("issuedByAddress").textContent = partner.address || "—";
+  if ($("issuedByGstin")) $("issuedByGstin").textContent = partner.gstin || "—";
+  if ($("issuedByEmail")) $("issuedByEmail").textContent = partner.combinedEmail;
+  if ($("issuedByPhone")) $("issuedByPhone").textContent = partner.phone || "—";
+
+  // Update Banking Details for Payment card in Financials & Savings
+  const bank = partner.bankDetails || {};
+  if ($("bankCardAccountHolder")) $("bankCardAccountHolder").textContent = bank.accountHolder || "—";
+  if ($("bankCardBankName")) $("bankCardBankName").textContent = bank.bankName || "—";
+  if ($("bankCardAccountNumber")) $("bankCardAccountNumber").textContent = bank.accountNumber || "—";
+  if ($("bankCardIfscCode")) $("bankCardIfscCode").textContent = bank.ifscCode || "—";
+}
+
+function resetPartnerForm() {
+  if ($("partnerEditId")) $("partnerEditId").value = "";
+  if ($("partnerNameInput")) $("partnerNameInput").value = "";
+  if ($("partnerEntityTypeInput")) $("partnerEntityTypeInput").value = "Partnership Firm";
+  if ($("partnerRoleInput")) $("partnerRoleInput").value = "Execution, payments, banking & loans";
+  if ($("partnerGstinInput")) $("partnerGstinInput").value = "";
+  if ($("partnerAddressInput")) $("partnerAddressInput").value = "";
+  if ($("partnerEmailInput")) $("partnerEmailInput").value = "";
+  if ($("partnerPhoneInput")) $("partnerPhoneInput").value = "";
+  if ($("partnerBankNameInput")) $("partnerBankNameInput").value = "";
+  if ($("partnerAccountHolderInput")) $("partnerAccountHolderInput").value = "";
+  if ($("partnerAccountNumberInput")) $("partnerAccountNumberInput").value = "";
+  if ($("partnerIfscInput")) $("partnerIfscInput").value = "";
+  if ($("partnerStampUrlInput")) $("partnerStampUrlInput").value = "";
+  if ($("partnerStampFileInput")) $("partnerStampFileInput").value = "";
+  if ($("partnerFormHeading")) $("partnerFormHeading").textContent = "Add New Partner Company";
+  if ($("partnerFormResetBtn")) $("partnerFormResetBtn").style.display = "none";
+}
+
+function populatePartnerFormForEdit(partner) {
+  if (!partner) return;
+  if ($("partnerEditId")) $("partnerEditId").value = partner.id || "";
+  if ($("partnerNameInput")) $("partnerNameInput").value = partner.name || "";
+  if ($("partnerEntityTypeInput")) $("partnerEntityTypeInput").value = partner.entityType || "Partnership Firm";
+  if ($("partnerRoleInput")) $("partnerRoleInput").value = partner.role || "Execution, payments, banking & loans";
+  if ($("partnerGstinInput")) $("partnerGstinInput").value = partner.gstin || "";
+  if ($("partnerAddressInput")) $("partnerAddressInput").value = partner.address || "";
+  if ($("partnerEmailInput")) $("partnerEmailInput").value = partner.email || "";
+  if ($("partnerPhoneInput")) $("partnerPhoneInput").value = partner.phone || "";
+  if ($("partnerBankNameInput")) $("partnerBankNameInput").value = partner.bankName || "";
+  if ($("partnerAccountHolderInput")) $("partnerAccountHolderInput").value = partner.accountHolder || "";
+  if ($("partnerAccountNumberInput")) $("partnerAccountNumberInput").value = partner.accountNumber || "";
+  if ($("partnerIfscInput")) $("partnerIfscInput").value = partner.ifscCode || "";
+  if ($("partnerStampUrlInput")) $("partnerStampUrlInput").value = partner.stampUrl || "";
+  if ($("partnerFormHeading")) $("partnerFormHeading").textContent = `Edit Partner: ${partner.name}`;
+  if ($("partnerFormResetBtn")) $("partnerFormResetBtn").style.display = "inline-block";
+}
+
+function renderSavedPartnersList() {
+  const container = $("savedPartnersList");
+  if (!container) return;
+  const saved = loadSavedPartnerCompanies();
+  const activeId = getActivePartnerCompany().id;
+
+  const defaultRow = `
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border: 1.5px solid ${activeId === DEFAULT_PARTNER_COMPANY.id ? "#2563eb" : "#e2e8f0"}; background: ${activeId === DEFAULT_PARTNER_COMPANY.id ? "#eff6ff" : "#ffffff"}; border-radius: 8px;">
+      <div style="min-width: 0;">
+        <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">Aditya Cnergy <span style="font-size: 10px; font-weight: 700; color: #1d4ed8; background: #dbeafe; padding: 1px 6px; border-radius: 99px; margin-left: 4px;">Default · CNERGY GROUP</span></div>
+        <div style="font-size: 11px; color: #64748b;">GSTIN: ${DEFAULT_PARTNER_COMPANY.gstin} · HDFC ${DEFAULT_PARTNER_COMPANY.accountNumber} (${DEFAULT_PARTNER_COMPANY.ifscCode})</div>
+      </div>
+      <button type="button" class="partner-use-btn" data-partner-id="${DEFAULT_PARTNER_COMPANY.id}" style="padding: 4px 10px; font-size: 11px; font-weight: 700; border-radius: 5px; border: 1px solid #93c5fd; background: ${activeId === DEFAULT_PARTNER_COMPANY.id ? "#2563eb" : "#ffffff"}; color: ${activeId === DEFAULT_PARTNER_COMPANY.id ? "#ffffff" : "#1d4ed8"}; cursor: pointer;">
+        ${activeId === DEFAULT_PARTNER_COMPANY.id ? "✓ Active" : "Use"}
+      </button>
+    </div>`;
+
+  const customRows = saved.map((p) => {
+    const isAct = p.id === activeId;
+    return `
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border: 1.5px solid ${isAct ? "#16a34a" : "#e2e8f0"}; background: ${isAct ? "#f0fdf4" : "#ffffff"}; border-radius: 8px;">
+        <div style="min-width: 0;">
+          <div style="font-size: 12.5px; font-weight: 700; color: #0f172a;">${escapeHtml(p.name)} <span style="font-size: 10px; font-weight: 600; color: #475569;">(${escapeHtml(p.entityType || "Partner")})</span></div>
+          <div style="font-size: 11px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            ${p.gstin ? `GSTIN: ${escapeHtml(p.gstin)}` : "No GSTIN"}${p.bankName || p.accountNumber ? ` · ${escapeHtml(p.bankName || "")} ${escapeHtml(p.accountNumber || "")} ${p.ifscCode ? `(${escapeHtml(p.ifscCode)})` : ""}` : ""}
+          </div>
+        </div>
+        <div style="display: flex; gap: 4px; flex-shrink: 0;">
+          <button type="button" class="partner-use-btn" data-partner-id="${escapeHtml(p.id)}" style="padding: 4px 10px; font-size: 11px; font-weight: 700; border-radius: 5px; border: 1px solid #86efac; background: ${isAct ? "#16a34a" : "#ffffff"}; color: ${isAct ? "#ffffff" : "#166534"}; cursor: pointer;">${isAct ? "✓ Active" : "Use"}</button>
+          <button type="button" class="partner-edit-btn" data-partner-id="${escapeHtml(p.id)}" style="padding: 4px 8px; font-size: 11px; font-weight: 600; border-radius: 5px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">Edit</button>
+          <button type="button" class="partner-delete-btn" data-partner-id="${escapeHtml(p.id)}" style="padding: 4px 8px; font-size: 11px; font-weight: 600; border-radius: 5px; border: 1px solid #fecaca; background: #ffffff; color: #dc2626; cursor: pointer;">🗑️</button>
+        </div>
+      </div>`;
+  }).join("");
+
+  container.innerHTML = defaultRow + customRows;
+
+  container.querySelectorAll(".partner-use-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setSelectedPartnerId(btn.dataset.partnerId);
+      applyPartnerCompanyToUI();
+      renderSavedPartnersList();
+    });
+  });
+
+  container.querySelectorAll(".partner-edit-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = loadSavedPartnerCompanies().find((x) => x.id === btn.dataset.partnerId);
+      if (target) populatePartnerFormForEdit(target);
+    });
+  });
+
+  container.querySelectorAll(".partner-delete-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.dataset.partnerId;
+      const list = loadSavedPartnerCompanies().filter((x) => x.id !== targetId);
+      savePartnerCompaniesList(list);
+      if (getSelectedPartnerId() === targetId) {
+        setSelectedPartnerId(DEFAULT_PARTNER_COMPANY.id);
+      }
+      applyPartnerCompanyToUI();
+      renderSavedPartnersList();
+    });
+  });
+}
+
+function savePartnerCompany(rawData = {}) {
+  const name = String(rawData.name || "").trim();
+  if (!name) return null;
+  const list = loadSavedPartnerCompanies();
+  const editId = String(rawData.id || "").trim();
+  const newId = editId || `partner_${Date.now()}_${name.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 24)}`;
+  const entry = {
+    id: newId,
+    name,
+    entityType: String(rawData.entityType || "Partnership Firm").trim(),
+    role: String(rawData.role || "Execution, payments, banking & loans").trim(),
+    gstin: String(rawData.gstin || "").trim().toUpperCase(),
+    address: String(rawData.address || "").trim(),
+    email: String(rawData.email || "").trim(),
+    phone: String(rawData.phone || "").trim(),
+    bankName: String(rawData.bankName || "").trim(),
+    accountHolder: String(rawData.accountHolder || name.toUpperCase()).trim(),
+    accountNumber: String(rawData.accountNumber || "").trim(),
+    ifscCode: String(rawData.ifscCode || "").trim().toUpperCase(),
+    stampUrl: String(rawData.stampUrl || "").trim(),
+    isDefault: false,
+  };
+  const existingIdx = list.findIndex((p) => p.id === newId);
+  const updated = existingIdx >= 0
+    ? list.map((p, i) => (i === existingIdx ? entry : p))
+    : [entry, ...list];
+  savePartnerCompaniesList(updated);
+  setSelectedPartnerId(newId);
+  applyPartnerCompanyToUI();
+  renderSavedPartnersList();
+  return entry;
+}
+
+function openPartnerCompaniesDialog() {
+  renderSavedPartnersList();
+  resetPartnerForm();
+  const d = $("partnerCompaniesDialog");
+  if (!d) return;
+  if (typeof d.showModal === "function") {
+    if (!d.open) d.showModal();
+  } else {
+    d.setAttribute("open", "");
+    d.style.display = "block";
+  }
+}
+
+function closePartnerCompaniesDialog() {
+  const d = $("partnerCompaniesDialog");
+  if (!d) return;
+  if (typeof d.close === "function" && d.open) d.close();
+  else {
+    d.removeAttribute("open");
+    d.style.display = "none";
+  }
+}
+
+function initPartnerCompaniesUI() {
+  applyPartnerCompanyToUI();
+  $("partnerCompanySelect")?.addEventListener("change", (e) => {
+    setSelectedPartnerId(e.target.value);
+    applyPartnerCompanyToUI();
+  });
+  $("managePartnerCompaniesBtn")?.addEventListener("click", openPartnerCompaniesDialog);
+  $("partnerDialogCloseBtn")?.addEventListener("click", closePartnerCompaniesDialog);
+  $("partnerFormResetBtn")?.addEventListener("click", resetPartnerForm);
+  $("partnerStampFileInput")?.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file || typeof FileReader === "undefined") return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if ($("partnerStampUrlInput") && typeof reader.result === "string") {
+        $("partnerStampUrlInput").value = reader.result;
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+  $("partnerCompanyForm")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const saved = savePartnerCompany({
+      id: $("partnerEditId")?.value || "",
+      name: $("partnerNameInput")?.value || "",
+      entityType: $("partnerEntityTypeInput")?.value || "Partnership Firm",
+      role: $("partnerRoleInput")?.value || "Execution, payments, banking & loans",
+      gstin: $("partnerGstinInput")?.value || "",
+      address: $("partnerAddressInput")?.value || "",
+      email: $("partnerEmailInput")?.value || "",
+      phone: $("partnerPhoneInput")?.value || "",
+      bankName: $("partnerBankNameInput")?.value || "",
+      accountHolder: $("partnerAccountHolderInput")?.value || "",
+      accountNumber: $("partnerAccountNumberInput")?.value || "",
+      ifscCode: $("partnerIfscInput")?.value || "",
+      stampUrl: $("partnerStampUrlInput")?.value || "",
+    });
+    if (saved) resetPartnerForm();
+  });
+}
+
+initPartnerCompaniesUI();
+
+window.getActivePartnerCompany = getActivePartnerCompany;
+window.openPartnerCompaniesDialog = openPartnerCompaniesDialog;
+window.savePartnerCompany = savePartnerCompany;
+
 window.switchSidebarCategory = switchSidebarCategory;
 window.applySidebarSubFilter = applySidebarSubFilter;
 window.checkCustomerVisitorGate = checkCustomerVisitorGate;
