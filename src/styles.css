@@ -3097,6 +3097,7 @@ tr:hover td {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  flex-shrink: 0;
   border-bottom: 2px solid #63923e;
   padding-bottom: 8px;
   margin-bottom: 12px;
@@ -3134,15 +3135,17 @@ tr:hover td {
 
 .pdf-page-body {
   flex: 1;
+  min-height: 0;
 }
 
 .pdf-page-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-shrink: 0;
   border-top: 1px solid #cbd5e1;
   padding-top: 6px;
-  margin-top: 12px;
+  margin-top: 10px;
   font-size: 8pt;
   color: #64748b;
 }
@@ -3402,6 +3405,21 @@ tr:hover td {
   box-sizing: border-box;
   word-wrap: break-word;
   overflow-wrap: break-word;
+}
+
+/* Compact 15-row Warranty & Details table so Sections A & B + footer never clip on A4 */
+.pdf-table.pdf-warranty-table {
+  font-size: 6.7pt !important;
+  line-height: 1.22 !important;
+}
+
+.pdf-table.pdf-warranty-table th {
+  padding: 2.5px 4px !important;
+  font-size: 6.8pt !important;
+}
+
+.pdf-table.pdf-warranty-table td {
+  padding: 2px 4px !important;
 }
 
 .pdf-table tr:nth-child(even) {

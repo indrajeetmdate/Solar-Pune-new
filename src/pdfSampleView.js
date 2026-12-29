@@ -797,19 +797,19 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
         </p>
 
         <!-- Product Warranty Table -->
-        <table class="pdf-table" style="margin-bottom: 2mm; font-size: 7.5pt; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
+        <table class="pdf-table pdf-warranty-table" style="margin-bottom: 1.5mm; font-size: 6.7pt; line-height: 1.22; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
           <colgroup>
-            <col style="width: 8%;">
+            <col style="width: 7%;">
             <col style="width: 22%;">
-            <col style="width: 45%;">
+            <col style="width: 46%;">
             <col style="width: 25%;">
           </colgroup>
           <thead>
             <tr style="background-color: #63923e; color: white;">
-              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1.5mm; border-color: #4d7c2a;">Sr. No.</th>
-              <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm; border-color: #4d7c2a;">Product</th>
-              <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm; border-color: #4d7c2a;">Make &amp; Specification</th>
-              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1.5mm; border-color: #4d7c2a;">Manufacturer's Warranty</th>
+              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1mm; border-color: #4d7c2a;">Sr. No.</th>
+              <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1mm; border-color: #4d7c2a;">Product</th>
+              <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1mm; border-color: #4d7c2a;">Make &amp; Specification</th>
+              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1mm; border-color: #4d7c2a;">Manufacturer's Warranty</th>
             </tr>
           </thead>
           <tbody>
@@ -817,36 +817,36 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
             <tr><td style="text-align: center; font-weight: 700;">${sr}</td><td><strong>${prod}</strong></td><td>${spec}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">${warr.replace(/\n/g, "<br>")}</td></tr>`).join("")}
           </tbody>
         </table>
-        <div style="font-size: 6.8pt; font-style: italic; color: #64748b; margin-bottom: 3mm;">
+        <div style="font-size: 6.3pt; font-style: italic; color: #64748b; margin-bottom: 1.8mm;">
           * Note: Other component warranties not mentioned above are manufacturer's warranties and will be added later / as per project BOM.
         </div>
 
-        <div style="font-size: 8.5pt; font-weight: 700; color: #000000; margin-bottom: 1mm;">
+        <div style="font-size: 8pt; font-weight: 700; color: #000000; margin-bottom: 0.8mm;">
           Terms and Conditions for Manufacturer's Warranty, System Design, Installation &amp; Commercials
         </div>
-        <div style="font-size: 7.2pt; color: #475569; margin-bottom: 2mm;">
+        <div style="font-size: 6.6pt; color: #475569; line-height: 1.25; margin-bottom: 1.5mm;">
           ${partner.summaryLine}
         </div>
 
         <!-- Section A -->
-        <div class="pdf-card" style="background: #f1f5f9; border-color: #cbd5e1; padding: 1.5mm 3mm; font-size: 7.5pt; font-weight: 700; color: #63923e; margin-bottom: 1.5mm;">
+        <div class="pdf-card" style="background: #f1f5f9; border-color: #cbd5e1; padding: 1.1mm 2.5mm; font-size: 7.1pt; font-weight: 700; color: #63923e; margin-bottom: 1mm;">
           A. System Design &amp; Generation Feasibility Terms
         </div>
-        <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
+        <div style="font-size: 6.4pt; color: #334155; line-height: 1.26; margin-bottom: 1.6mm;">
           <div><strong>1. Simulated Solar Generation &amp; Yield Engineering:</strong> Projections and carbon offsets are computer-simulated engineering estimations based on standard test conditions (STC) and historical Pune irradiance data (NASA/Meteonorm). Actual yield reflects real-time sunlight, seasonal weather, grid availability, and routine module washing.</div>
-          <div style="margin-top: 1mm;"><strong>2. Grid Synchronization &amp; Statutory Anti-Islanding:</strong> As mandated by Central Electricity Authority (CEA) and MSEDCL safety regulations, on-grid inverters automatically disconnect during utility power cuts or voltage/frequency trips (anti-islanding protection). Standby during utility outages is a regulatory safety feature.</div>
-          <div style="margin-top: 1mm;"><strong>3. Future Shading Obstructions &amp; Property Alterations:</strong> Array design is optimized for site conditions at the time of survey. Subsequent construction, foliage growth, or architectural changes on adjoining properties that cast shade are beyond the installer's scope.</div>
+          <div style="margin-top: 0.7mm;"><strong>2. Grid Synchronization &amp; Statutory Anti-Islanding:</strong> As mandated by Central Electricity Authority (CEA) and MSEDCL safety regulations, on-grid inverters automatically disconnect during utility power cuts or voltage/frequency trips (anti-islanding protection). Standby during utility outages is a regulatory safety feature.</div>
+          <div style="margin-top: 0.7mm;"><strong>3. Future Shading Obstructions &amp; Property Alterations:</strong> Array design is optimized for site conditions at the time of survey. Subsequent construction, foliage growth, or architectural changes on adjoining properties that cast shade are beyond the installer's scope.</div>
         </div>
 
         <!-- Section B -->
-        <div class="pdf-card" style="background: #f1f5f9; border-color: #cbd5e1; padding: 1.5mm 3mm; font-size: 7.5pt; font-weight: 700; color: #63923e; margin-bottom: 1.5mm;">
+        <div class="pdf-card" style="background: #f1f5f9; border-color: #cbd5e1; padding: 1.1mm 2.5mm; font-size: 7.1pt; font-weight: 700; color: #63923e; margin-bottom: 1mm;">
           B. Rooftop Layout, Civil &amp; Structural Responsibilities
         </div>
-        <div style="font-size: 6.8pt; color: #334155; line-height: 1.35;">
+        <div style="font-size: 6.4pt; color: #334155; line-height: 1.26;">
           <div><strong>1. Roof Structural Soundness &amp; Load Capacity:</strong> Mounting structures are engineered for wind speeds up to 150 km/h. The client confirms the roof slab or support structure possesses adequate structural load-bearing capacity for the solar installation.</div>
-          <div style="margin-top: 1mm;"><strong>2. Fastener Sealing &amp; Roof Water Ingress:</strong> ${partnerRef} employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.</div>
-          <div style="margin-top: 1mm;"><strong>3. Rooftop Access &amp; Routine Module Washing:</strong> The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains manufacturer's warranties.</div>
-          <div style="margin-top: 1mm;"><strong>4. Indicative Blueprint &amp; Site Adaptations:</strong> The CAD layout is an indicative engineering blueprint. Minor string routing or walkway adjustments may be made during physical installation to best accommodate site conduits without reducing contracted DC capacity.</div>
+          <div style="margin-top: 0.7mm;"><strong>2. Fastener Sealing &amp; Roof Water Ingress:</strong> ${partnerRef} employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.</div>
+          <div style="margin-top: 0.7mm;"><strong>3. Rooftop Access &amp; Routine Module Washing:</strong> The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains manufacturer's warranties.</div>
+          <div style="margin-top: 0.7mm;"><strong>4. Indicative Blueprint &amp; Site Adaptations:</strong> The CAD layout is an indicative engineering blueprint. Minor string routing or walkway adjustments may be made during physical installation to best accommodate site conduits without reducing contracted DC capacity.</div>
         </div>
       </div>
       ${createPageFooter(warrantyPageNum, totalPagesCount)}
@@ -1591,19 +1591,19 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         </p>
 
         <!-- Product Warranty Table -->
-        <table class="pdf-table" style="margin-bottom: 2mm; font-size: 7.5pt; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
+        <table class="pdf-table pdf-warranty-table" style="margin-bottom: 1.5mm; font-size: 6.7pt; line-height: 1.22; width: 100% !important; min-width: 0 !important; table-layout: fixed;">
           <colgroup>
-            <col style="width: 8%;">
+            <col style="width: 7%;">
             <col style="width: 22%;">
-            <col style="width: 45%;">
+            <col style="width: 46%;">
             <col style="width: 25%;">
           </colgroup>
           <thead>
             <tr style="background-color: #63923e; color: white;">
-              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1.5mm; border-color: #4d7c2a;">Sr. No.</th>
-              <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm; border-color: #4d7c2a;">Product</th>
-              <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1.5mm; border-color: #4d7c2a;">Make &amp; Specification</th>
-              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1.5mm; border-color: #4d7c2a;">Manufacturer's Warranty</th>
+              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1mm; border-color: #4d7c2a;">Sr. No.</th>
+              <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1mm; border-color: #4d7c2a;">Product</th>
+              <th style="background-color: #63923e !important; color: #ffffff !important; padding: 1mm; border-color: #4d7c2a;">Make &amp; Specification</th>
+              <th style="background-color: #63923e !important; color: #ffffff !important; text-align: center; padding: 1mm; border-color: #4d7c2a;">Manufacturer's Warranty</th>
             </tr>
           </thead>
           <tbody>
@@ -1611,36 +1611,36 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
             <tr><td style="text-align: center; font-weight: 700;">${sr}</td><td><strong>${prod}</strong></td><td>${spec}</td><td style="text-align: center; color: #16a34a; font-weight: 700;">${warr.replace(/\n/g, "<br>")}</td></tr>`).join("")}
           </tbody>
         </table>
-        <div style="font-size: 6.8pt; font-style: italic; color: #64748b; margin-bottom: 3mm;">
+        <div style="font-size: 6.3pt; font-style: italic; color: #64748b; margin-bottom: 1.8mm;">
           * Note: Other component warranties not mentioned above are manufacturer's warranties and will be added later / as per project BOM.
         </div>
 
-        <div style="font-size: 8.5pt; font-weight: 700; color: #000000; margin-bottom: 1mm;">
+        <div style="font-size: 8pt; font-weight: 700; color: #000000; margin-bottom: 0.8mm;">
           Terms and Conditions for Manufacturer's Warranty, System Design, Installation &amp; Commercials
         </div>
-        <div style="font-size: 7.2pt; color: #475569; margin-bottom: 2mm;">
+        <div style="font-size: 6.6pt; color: #475569; line-height: 1.25; margin-bottom: 1.5mm;">
           ${partner.summaryLine}
         </div>
 
         <!-- Section A -->
-        <div class="pdf-card" style="background: #f1f5f9; border-color: #cbd5e1; padding: 1.5mm 3mm; font-size: 7.5pt; font-weight: 700; color: #63923e; margin-bottom: 1.5mm;">
+        <div class="pdf-card" style="background: #f1f5f9; border-color: #cbd5e1; padding: 1.1mm 2.5mm; font-size: 7.1pt; font-weight: 700; color: #63923e; margin-bottom: 1mm;">
           A. System Design &amp; Generation Feasibility Terms
         </div>
-        <div style="font-size: 6.8pt; color: #334155; line-height: 1.35; margin-bottom: 2.5mm;">
+        <div style="font-size: 6.4pt; color: #334155; line-height: 1.26; margin-bottom: 1.6mm;">
           <div><strong>1. Simulated Solar Generation &amp; Yield Engineering:</strong> Projections and carbon offsets are computer-simulated engineering estimations based on standard test conditions (STC) and historical Pune irradiance data (NASA/Meteonorm). Actual yield reflects real-time sunlight, seasonal weather, grid availability, and routine module washing.</div>
-          <div style="margin-top: 1mm;"><strong>2. Grid Synchronization &amp; Statutory Anti-Islanding:</strong> As mandated by Central Electricity Authority (CEA) and MSEDCL safety regulations, on-grid inverters automatically disconnect during utility power cuts or voltage/frequency trips (anti-islanding protection). Standby during utility outages is a regulatory safety feature.</div>
-          <div style="margin-top: 1mm;"><strong>3. Future Shading Obstructions &amp; Property Alterations:</strong> Array design is optimized for site conditions at the time of survey. Subsequent construction, foliage growth, or architectural changes on adjoining properties that cast shade are beyond the installer's scope.</div>
+          <div style="margin-top: 0.7mm;"><strong>2. Grid Synchronization &amp; Statutory Anti-Islanding:</strong> As mandated by Central Electricity Authority (CEA) and MSEDCL safety regulations, on-grid inverters automatically disconnect during utility power cuts or voltage/frequency trips (anti-islanding protection). Standby during utility outages is a regulatory safety feature.</div>
+          <div style="margin-top: 0.7mm;"><strong>3. Future Shading Obstructions &amp; Property Alterations:</strong> Array design is optimized for site conditions at the time of survey. Subsequent construction, foliage growth, or architectural changes on adjoining properties that cast shade are beyond the installer's scope.</div>
         </div>
 
         <!-- Section B -->
-        <div class="pdf-card" style="background: #f1f5f9; border-color: #cbd5e1; padding: 1.5mm 3mm; font-size: 7.5pt; font-weight: 700; color: #63923e; margin-bottom: 1.5mm;">
+        <div class="pdf-card" style="background: #f1f5f9; border-color: #cbd5e1; padding: 1.1mm 2.5mm; font-size: 7.1pt; font-weight: 700; color: #63923e; margin-bottom: 1mm;">
           B. Rooftop Layout, Civil &amp; Structural Responsibilities
         </div>
-        <div style="font-size: 6.8pt; color: #334155; line-height: 1.35;">
+        <div style="font-size: 6.4pt; color: #334155; line-height: 1.26;">
           <div><strong>1. Roof Structural Soundness &amp; Load Capacity:</strong> Mounting structures are engineered for wind speeds up to 150 km/h. The client confirms the roof slab or support structure possesses adequate structural load-bearing capacity for the solar installation.</div>
-          <div style="margin-top: 1mm;"><strong>2. Fastener Sealing &amp; Roof Water Ingress:</strong> ${partnerRef} employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.</div>
-          <div style="margin-top: 1mm;"><strong>3. Rooftop Access &amp; Routine Module Washing:</strong> The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains manufacturer's warranties.</div>
-          <div style="margin-top: 1mm;"><strong>4. Indicative Blueprint &amp; Site Adaptations:</strong> The CAD layout is an indicative engineering blueprint. Minor string routing or walkway adjustments may be made during physical installation to best accommodate site conduits without reducing contracted DC capacity.</div>
+          <div style="margin-top: 0.7mm;"><strong>2. Fastener Sealing &amp; Roof Water Ingress:</strong> ${partnerRef} employs standard chemical anchoring and weatherproofing sealant at base fixings. General roof slab waterproofing and structural maintenance remain the client's responsibility.</div>
+          <div style="margin-top: 0.7mm;"><strong>3. Rooftop Access &amp; Routine Module Washing:</strong> The client provides safe roof access and a soft-water tap connection. Fortnightly module washing with clean, non-abrasive water preserves peak power output and maintains manufacturer's warranties.</div>
+          <div style="margin-top: 0.7mm;"><strong>4. Indicative Blueprint &amp; Site Adaptations:</strong> The CAD layout is an indicative engineering blueprint. Minor string routing or walkway adjustments may be made during physical installation to best accommodate site conduits without reducing contracted DC capacity.</div>
         </div>
       </div>
       ${createPageFooter(warrantyPageNum, totalPages)}
