@@ -5177,6 +5177,11 @@ function renderCrmLeadsTable(leads) {
             : `<span style="font-size: 11px; color: #94a3b8;">None</span>`}
         </td>
         <td style="text-align: right; white-space: nowrap;">
+          ${lead.status === "won" ? `
+            <button type="button" class="crm-payment-status-btn crm-btn-action" data-lead-id="${lead.id}" title="View &amp; track Phase 1/2/3 payment status" style="padding: 5px 9px; font-size: 11px; font-weight: 700; color: #047857; background: #ecfdf5; border-color: #6ee7b7; margin-right: 2px;">
+              💰 Payments
+            </button>
+          ` : ""}
           ${lead.proposal_serial_no ? `
             <button type="button" class="crm-edit-proposal-btn crm-btn-action crm-btn-primary" data-lead-id="${lead.id}" data-proposal-serial="${escapeHtml(lead.proposal_serial_no)}" title="Open & Edit proposal in Proposal Screen" style="padding: 5px 9px; font-size: 11.5px; font-weight: 600;">
               ✏️ Edit Proposal
@@ -5216,6 +5221,10 @@ function renderCrmLeadsTable(leads) {
 
   tbody.querySelectorAll(".crm-open-notes-btn").forEach(btn => {
     btn.addEventListener("click", () => openCrmNotesModal(btn.dataset.leadId));
+  });
+
+  tbody.querySelectorAll(".crm-payment-status-btn").forEach(btn => {
+    btn.addEventListener("click", () => openCrmPaymentStatusModal(btn.dataset.leadId));
   });
 
   tbody.querySelectorAll(".crm-edit-proposal-btn").forEach(btn => {
@@ -11540,6 +11549,334 @@ function initPartnerCompaniesUI() {
 }
 
 initPartnerCompaniesUI();
+
+// ================= CRM WON LEAD PAYMENT STATUS IFRAME VIEW =================
+const CRM_PAYMENT_STATUS_KEY = "solar_crm_payment_status";
+
+function loadCrmPaymentStatusMap() {
+  try {
+    const raw = localStorage.getItem(CRM_PAYMENT_STATUS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveCrmPaymentStatusMap(map) {
+  try {
+    localStorage.setItem(CRM_PAYMENT_STATUS_KEY, JSON.stringify(map && typeof map === "object" ? map : {}));
+  } catch (_) {}
+}
+
+function getLeadPaymentKey(lead) {
+  return String(lead?.proposal_serial_no || lead?.id || "").trim();
+}
+
+function buildLeadPaymentRows(lead = {}, proposalObj = null) {
+  let sData = proposalObj?.stateData || proposalObj?.state_data || null;
+  if (typeof sData === "string") {
+    try { sData = JSON.parse(sData); } catch (_) { sData = null; }
+  }
+  const bldgFlats = sData?.buildingData?.flatLedger || sData?.state?.buildingData?.flatLedger || null;
+  if (Array.isArray(bldgFlats) && bldgFlats.length > 0) {
+    return bldgFlats.map((f, idx) => {
+      const flatNo = String(f.flatNo || idx + 1);
+      const customerName = String(f.customerName || `Resident ${flatNo}`);
+      const gross = Math.max(0, Math.round(Number(f.grossCost) || 0));
+      const sched = calculatePaymentSchedule(gross);
+      return {
+        rowKey: `flat:${flatNo}`,
+        flatNo,
+        customerName,
+        totalAmount: gross,
+        phase1Amount: sched[0].amount,
+        phase2Amount: sched[1].amount,
+        phase3Amount: sched[2].amount,
+      };
+    });
+  }
+
+  const propTotal = Number(
+    sData?.state?.estimates?.recommended?.totalPreSubsidy ??
+    sData?.state?.estimates?.recommended?.netCost ??
+    proposalObj?.totalCost ??
+    proposalObj?.total_cost ??
+    lead?.estimated_cost ??
+    0
+  );
+  const total = Math.max(0, Math.round(Number.isFinite(propTotal) ? propTotal : 0));
+  const sched = calculatePaymentSchedule(total);
+  return [{
+    rowKey: "flat:single",
+    flatNo: "—",
+    customerName: String(lead?.customer_name || proposalObj?.customerName || proposalObj?.customer_name || "Customer"),
+    totalAmount: total,
+    phase1Amount: sched[0].amount,
+    phase2Amount: sched[1].amount,
+    phase3Amount: sched[2].amount,
+  }];
+}
+
+function saveCrmPaymentStatus(leadId, leadKey, statuses = {}) {
+  const key = String(leadKey || leadId || "").trim();
+  if (!key) return false;
+  const all = loadCrmPaymentStatusMap();
+  all[key] = {
+    leadId: leadId || "",
+    updatedAt: new Date().toISOString(),
+    rows: statuses && typeof statuses === "object" ? statuses : {},
+  };
+  saveCrmPaymentStatusMap(all);
+  return true;
+}
+
+function buildPaymentStatusIframeHtml(lead, rows, savedRows = {}) {
+  const leadKey = getLeadPaymentKey(lead);
+  const payload = JSON.stringify({
+    leadId: lead?.id || "",
+    leadKey,
+    leadName: lead?.customer_name || "Customer",
+    serialNo: lead?.proposal_serial_no || "",
+    rows,
+    savedRows,
+  }).replace(/</g, "\\u003c");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; padding: 14px 16px; }
+  .kpi-row { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .kpi { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; }
+  .kpi-label { font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi-val { font-size: 15px; font-weight: 800; margin-top: 2px; }
+  .progress-wrap { height: 7px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin-bottom: 12px; }
+  .progress-bar { height: 100%; background: linear-gradient(90deg, #10b981, #047857); width: 0%; transition: width 0.2s ease; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .toolbar input { flex: 1; min-width: 180px; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
+  .btn { border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .btn-primary { background: #047857; border-color: #047857; color: #ffffff; }
+  .table-wrap { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; overflow: auto; max-height: calc(100vh - 185px); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th { position: sticky; top: 0; background: #0f172a; color: #ffffff; text-align: left; padding: 8px 10px; font-size: 11px; white-space: nowrap; z-index: 1; }
+  tbody td { padding: 7px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+  tbody tr:nth-child(even) { background: #f8fafc; }
+  tfoot td { padding: 8px 10px; background: #ecfdf5; border-top: 2px solid #047857; font-weight: 800; font-size: 12px; }
+  .phase-cell { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; white-space: nowrap; }
+  .phase-amt { font-weight: 700; color: #0f172a; }
+  .badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 99px; }
+  .badge-paid { background: #dcfce7; color: #166534; }
+  .badge-pending { background: #fef3c7; color: #92400e; }
+  .toast { font-size: 11.5px; font-weight: 700; color: #047857; margin-left: 6px; }
+  @media print { .toolbar { display: none; } .table-wrap { max-height: none; overflow: visible; } }
+</style>
+</head>
+<body>
+  <div class="kpi-row">
+    <div class="kpi"><div class="kpi-label">Total Contract</div><div class="kpi-val" id="kpiTotal">₹0</div></div>
+    <div class="kpi"><div class="kpi-label">Collected</div><div class="kpi-val" id="kpiCollected" style="color:#047857;">₹0</div></div>
+    <div class="kpi"><div class="kpi-label">Pending</div><div class="kpi-val" id="kpiPending" style="color:#b45309;">₹0</div></div>
+    <div class="kpi"><div class="kpi-label">Collection %</div><div class="kpi-val" id="kpiPct">0%</div></div>
+  </div>
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+  <div class="toolbar">
+    <input id="filterInput" type="search" placeholder="Filter by Flat No or Customer Name...">
+    <div>
+      <button type="button" class="btn" id="printBtn">🖨️ Print</button>
+      <button type="button" class="btn btn-primary" id="saveBtn">💾 Save Payment Status</button>
+      <span class="toast" id="saveToast"></span>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>FlatNo</th>
+          <th>CustomerName</th>
+          <th>Phase 1: 30% Advance</th>
+          <th>Phase 2: 60% After Installation</th>
+          <th>Phase 3: 10% After Commissioning</th>
+        </tr>
+      </thead>
+      <tbody id="payBody"></tbody>
+      <tfoot id="payFoot"></tfoot>
+    </table>
+  </div>
+<script>
+const DATA = ${payload};
+const stateMap = JSON.parse(JSON.stringify(DATA.savedRows || {}));
+const fmt = (n) => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
+const esc = (s) => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const getRowState = (rk) => {
+  if (!stateMap[rk]) stateMap[rk] = { phase1: false, phase2: false, phase3: false };
+  return stateMap[rk];
+};
+function postSave(silent) {
+  try {
+    window.parent.postMessage({ type: "crm-payment-status-save", leadId: DATA.leadId, leadKey: DATA.leadKey, statuses: stateMap, silent: !!silent }, "*");
+  } catch (_) {}
+}
+function renderSummary() {
+  let total = 0, collected = 0, p1 = 0, p2 = 0, p3 = 0;
+  for (const r of DATA.rows) {
+    const st = getRowState(r.rowKey);
+    total += (r.phase1Amount + r.phase2Amount + r.phase3Amount);
+    p1 += r.phase1Amount; p2 += r.phase2Amount; p3 += r.phase3Amount;
+    if (st.phase1) collected += r.phase1Amount;
+    if (st.phase2) collected += r.phase2Amount;
+    if (st.phase3) collected += r.phase3Amount;
+  }
+  const pending = Math.max(0, total - collected);
+  const pct = total > 0 ? Math.round((collected / total) * 100) : 0;
+  document.getElementById("kpiTotal").textContent = fmt(total);
+  document.getElementById("kpiCollected").textContent = fmt(collected);
+  document.getElementById("kpiPending").textContent = fmt(pending);
+  document.getElementById("kpiPct").textContent = pct + "%";
+  document.getElementById("progressBar").style.width = pct + "%";
+  document.getElementById("payFoot").innerHTML =
+    "<tr><td colspan='2'>Total (" + DATA.rows.length + " " + (DATA.rows.length === 1 ? "Customer" : "Flats") + ")</td>" +
+    "<td>" + fmt(p1) + "</td><td>" + fmt(p2) + "</td><td>" + fmt(p3) + "</td></tr>";
+}
+function phaseHtml(r, phaseKey, amt) {
+  const checked = !!getRowState(r.rowKey)[phaseKey];
+  return "<label class='phase-cell'><input type='checkbox' data-rk='" + esc(r.rowKey) + "' data-pk='" + phaseKey + "' " + (checked ? "checked" : "") + ">" +
+    "<span class='phase-amt'>" + fmt(amt) + "</span>" +
+    "<span class='badge " + (checked ? "badge-paid'>Paid" : "badge-pending'>Pending") + "</span></label>";
+}
+function renderTable(q) {
+  const filter = String(q || "").trim().toLowerCase();
+  const list = DATA.rows.filter((r) => !filter || r.flatNo.toLowerCase().includes(filter) || r.customerName.toLowerCase().includes(filter));
+  document.getElementById("payBody").innerHTML = list.map((r) =>
+    "<tr><td><strong>" + esc(r.flatNo) + "</strong></td><td>" + esc(r.customerName) + "</td>" +
+    "<td>" + phaseHtml(r, "phase1", r.phase1Amount) + "</td>" +
+    "<td>" + phaseHtml(r, "phase2", r.phase2Amount) + "</td>" +
+    "<td>" + phaseHtml(r, "phase3", r.phase3Amount) + "</td></tr>"
+  ).join("");
+  document.querySelectorAll("input[type='checkbox'][data-rk]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      const st = getRowState(cb.dataset.rk);
+      st[cb.dataset.pk] = cb.checked;
+      const badge = cb.parentElement.querySelector(".badge");
+      if (badge) {
+        badge.className = "badge " + (cb.checked ? "badge-paid" : "badge-pending");
+        badge.textContent = cb.checked ? "Paid" : "Pending";
+      }
+      renderSummary();
+      postSave(true);
+    });
+  });
+  renderSummary();
+}
+document.getElementById("filterInput").addEventListener("input", (e) => renderTable(e.target.value));
+document.getElementById("printBtn").addEventListener("click", () => window.print());
+document.getElementById("saveBtn").addEventListener("click", () => {
+  postSave(false);
+  const t = document.getElementById("saveToast");
+  t.textContent = "✓ Saved";
+  setTimeout(() => { t.textContent = ""; }, 2000);
+});
+renderTable("");
+</script>
+</body>
+</html>`;
+}
+
+async function openCrmPaymentStatusModal(leadId) {
+  const leads = await fetchCrmLeads();
+  const lead = leads.find((l) => l.id === leadId) || (crmState.leads || []).find((l) => l.id === leadId);
+  if (!lead) return;
+
+  const serial = lead.proposal_serial_no;
+  let foundProposal = null;
+  try {
+    const raw = localStorage.getItem("solar_saved_proposals");
+    if (raw) {
+      const list = JSON.parse(raw);
+      if (serial) {
+        foundProposal = list.find((p) =>
+          p.proposalSerialNo === serial ||
+          p.proposal_serial_no === serial ||
+          p.stateData?.reportDisplay?.proposalSerialNo === serial ||
+          p.state_data?.reportDisplay?.proposalSerialNo === serial
+        );
+      }
+      if (!foundProposal && lead.mobile_number) {
+        const cleanPhone = String(lead.mobile_number).replace(/\D/g, "");
+        if (cleanPhone.length >= 7) {
+          foundProposal = list.find((p) => p.mobileNumber && String(p.mobileNumber).replace(/\D/g, "") === cleanPhone);
+        }
+      }
+    }
+  } catch (_) {}
+
+  // Lazy-load single full proposal from server if not cached locally
+  if (!foundProposal && serial && typeof fetch === "function") {
+    try {
+      const res = await fetch("/api/load-proposals?serial=" + encodeURIComponent(serial));
+      if (res.ok) {
+        const json = await res.json();
+        const item = json?.item || (Array.isArray(json?.data) && json.data.length > 0 ? json.data[0] : null);
+        if (json && json.success && item) foundProposal = item;
+      }
+    } catch (_) {}
+  }
+
+  const rows = buildLeadPaymentRows(lead, foundProposal);
+  const leadKey = getLeadPaymentKey(lead);
+  const savedMap = loadCrmPaymentStatusMap();
+  const savedRows = savedMap[leadKey]?.rows || {};
+
+  const titleEl = $("crmPaymentDialogTitle");
+  if (titleEl) {
+    titleEl.textContent = `${lead.customer_name || "Customer"}${serial ? ` · ${serial}` : ""}`;
+  }
+  const iframe = $("crmPaymentStatusIframe");
+  if (iframe) {
+    iframe.setAttribute("srcdoc", buildPaymentStatusIframeHtml(lead, rows, savedRows));
+  }
+  const d = $("crmPaymentStatusDialog");
+  if (d) {
+    if (typeof d.showModal === "function") {
+      if (!d.open) d.showModal();
+    } else {
+      d.setAttribute("open", "");
+      d.style.display = "block";
+    }
+  }
+}
+
+function closeCrmPaymentStatusModal() {
+  const d = $("crmPaymentStatusDialog");
+  if (!d) return;
+  if (typeof d.close === "function" && d.open) d.close();
+  else {
+    d.removeAttribute("open");
+    d.style.display = "none";
+  }
+}
+
+function initCrmPaymentStatusUI() {
+  $("crmPaymentDialogCloseBtn")?.addEventListener("click", closeCrmPaymentStatusModal);
+  if (typeof window !== "undefined") {
+    window.addEventListener("message", (event) => {
+      const data = event?.data;
+      if (data && data.type === "crm-payment-status-save") {
+        saveCrmPaymentStatus(data.leadId, data.leadKey, data.statuses);
+      }
+    });
+  }
+}
+
+initCrmPaymentStatusUI();
+
+window.openCrmPaymentStatusModal = openCrmPaymentStatusModal;
+window.closeCrmPaymentStatusModal = closeCrmPaymentStatusModal;
+window.saveCrmPaymentStatus = saveCrmPaymentStatus;
+window.buildLeadPaymentRows = buildLeadPaymentRows;
 
 window.getActivePartnerCompany = getActivePartnerCompany;
 window.openPartnerCompaniesDialog = openPartnerCompaniesDialog;

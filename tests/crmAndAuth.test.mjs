@@ -907,4 +907,81 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
       globalThis.fetch = origFetch;
     }
   });
+
+  await t.test("10. CRM Won Lead Payment Status Iframe View (Single & Multi-Flat 30/60/10)", async () => {
+    const wonBldgSerial = "DC/2026-27/PROP-9200";
+    const wonSingleSerial = "DC/2026-27/PROP-9201";
+    const nonWonSerial = "DC/2026-27/PROP-9202";
+    const leads = [
+      { id: "won-bldg-1", customer_name: "Skyline Society", mobile_number: "9822001122", status: "won", proposal_serial_no: wonBldgSerial, estimated_cost: 300000, notes: [] },
+      { id: "won-single-1", customer_name: "Rahul Deshmukh", mobile_number: "9822003344", status: "won", proposal_serial_no: wonSingleSerial, estimated_cost: 200000, notes: [] },
+      { id: "lead-open-1", customer_name: "Open Lead", mobile_number: "9822005566", status: "lead", proposal_serial_no: nonWonSerial, estimated_cost: 150000, notes: [] },
+    ];
+    localStorage.setItem("solar_crm_leads", JSON.stringify(leads));
+    localStorage.setItem("solar_saved_proposals", JSON.stringify([
+      {
+        proposalSerialNo: wonBldgSerial,
+        customerName: "Skyline Society",
+        totalCost: 300000,
+        stateData: {
+          buildingData: {
+            flatLedger: [
+              { flatNo: "101", customerName: "Amit Joshi", grossCost: 100000 },
+              { flatNo: "102", customerName: "Sneha Rao", grossCost: 200000 },
+            ]
+          }
+        }
+      },
+      {
+        proposalSerialNo: wonSingleSerial,
+        customerName: "Rahul Deshmukh",
+        totalCost: 200000,
+        stateData: { state: { estimates: { recommended: { totalPreSubsidy: 200000 } } } }
+      }
+    ]));
+
+    await window.renderCrmDashboard("all", "", "all");
+    const tbody = document.getElementById("crmLeadsTableBody");
+    const wonBldgRow = tbody.querySelector('tr[data-lead-id="won-bldg-1"]');
+    const nonWonRow = tbody.querySelector('tr[data-lead-id="lead-open-1"]');
+    assert.ok(wonBldgRow?.querySelector(".crm-payment-status-btn"), "Won lead must show Payments button");
+    assert.equal(nonWonRow?.querySelector(".crm-payment-status-btn"), null, "Non-won lead must NOT show Payments button");
+
+    // Multi-flat won lead -> exact 5 columns & exact 30/60/10 math per flat
+    await window.openCrmPaymentStatusModal("won-bldg-1");
+    const dialog = document.getElementById("crmPaymentStatusDialog");
+    const iframe = document.getElementById("crmPaymentStatusIframe");
+    assert.ok(dialog && (dialog.open || dialog.hasAttribute("open")), "Payment status dialog must open");
+    const srcdoc = iframe.getAttribute("srcdoc") || "";
+    assert.ok(srcdoc.includes("<th>FlatNo</th>"));
+    assert.ok(srcdoc.includes("<th>CustomerName</th>"));
+    assert.ok(srcdoc.includes("<th>Phase 1: 30% Advance</th>"));
+    assert.ok(srcdoc.includes("<th>Phase 2: 60% After Installation</th>"));
+    assert.ok(srcdoc.includes("<th>Phase 3: 10% After Commissioning</th>"));
+    assert.ok(srcdoc.includes("Amit Joshi") && srcdoc.includes("Sneha Rao"), "Building flats must appear inside payment iframe");
+
+    const bldgRows = window.buildLeadPaymentRows(leads[0], JSON.parse(localStorage.getItem("solar_saved_proposals"))[0]);
+    assert.equal(bldgRows.length, 2);
+    assert.equal(bldgRows[0].phase1Amount, 30000);
+    assert.equal(bldgRows[0].phase2Amount, 60000);
+    assert.equal(bldgRows[0].phase3Amount, 10000);
+    assert.equal(bldgRows[1].phase1Amount, 60000);
+    assert.equal(bldgRows[1].phase2Amount, 120000);
+    assert.equal(bldgRows[1].phase3Amount, 20000);
+
+    // Persist status and verify it reloads on reopen
+    window.saveCrmPaymentStatus("won-bldg-1", wonBldgSerial, { "flat:101": { phase1: true, phase2: false, phase3: false } });
+    await window.openCrmPaymentStatusModal("won-bldg-1");
+    const reloadedSrcdoc = iframe.getAttribute("srcdoc") || "";
+    assert.ok(reloadedSrcdoc.includes('"flat:101":{"phase1":true,"phase2":false,"phase3":false}'), "Saved payment status must reload in iframe");
+    window.closeCrmPaymentStatusModal();
+
+    // Single-customer won lead row
+    const singleRows = window.buildLeadPaymentRows(leads[1], JSON.parse(localStorage.getItem("solar_saved_proposals"))[1]);
+    assert.equal(singleRows.length, 1);
+    assert.equal(singleRows[0].customerName, "Rahul Deshmukh");
+    assert.equal(singleRows[0].phase1Amount, 60000);
+    assert.equal(singleRows[0].phase2Amount, 120000);
+    assert.equal(singleRows[0].phase3Amount, 20000);
+  });
 });
