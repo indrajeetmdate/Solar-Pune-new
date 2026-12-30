@@ -983,5 +983,48 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
     assert.equal(singleRows[0].phase1Amount, 60000);
     assert.equal(singleRows[0].phase2Amount, 120000);
     assert.equal(singleRows[0].phase3Amount, 20000);
+
+    // Saved multi-building proposal using buildProposalSnapshot() format (buildingFlats + buildingConfig, NO flatLedger)
+    const savedSnapshotProp = {
+      proposalSerialNo: "DC/2026-27/PROP-9205",
+      customerName: "Orchid Heights CHS",
+      stateData: {
+        proposalMode: "multi_building",
+        buildingConfig: { buildingName: "Orchid Heights CHS", roofArea: 1500, panelWp: 550, selectedPanelCategory: "C" },
+        buildingFlats: [
+          { flatNo: "201", customerName: "Kiran Kulkarni", sanctionedLoad: 4, category: "LT-I", monthlyUnits: 250, monthlyBill: 2800 },
+          { flatNo: "202", customerName: "Meena Sharma", sanctionedLoad: 5, category: "LT-I", monthlyUnits: 376, monthlyBill: 4512 },
+        ],
+      },
+    };
+    const recomputedRows = window.buildLeadPaymentRows({ id: "won-snap", customer_name: "Orchid Heights CHS", status: "won" }, savedSnapshotProp);
+    assert.equal(recomputedRows.length, 2, "Saved buildingFlats proposal must expand into individual flat rows");
+    assert.equal(recomputedRows[0].flatNo, "201");
+    assert.equal(recomputedRows[0].customerName, "Kiran Kulkarni");
+    assert.equal(recomputedRows[0].phase1Amount + recomputedRows[0].phase2Amount + recomputedRows[0].phase3Amount, recomputedRows[0].totalAmount);
+    assert.equal(recomputedRows[1].flatNo, "202");
+    assert.equal(recomputedRows[1].customerName, "Meena Sharma");
+    assert.ok(recomputedRows[1].totalAmount > 0);
+
+    // Multi-meter proposal format (state.meters)
+    const multiMeterProp = {
+      proposalSerialNo: "DC/2026-27/PROP-9206",
+      totalCost: 400000,
+      stateData: {
+        state: {
+          meters: [
+            { label: "Flat A-1", monthlyUnits: 100 },
+            { label: "Flat A-2", monthlyUnits: 300 },
+          ],
+          estimates: { recommended: { totalPreSubsidy: 400000 } },
+        },
+      },
+    };
+    const meterRows = window.buildLeadPaymentRows({ id: "won-mm", customer_name: "Twin Meter Bungalow", status: "won" }, multiMeterProp);
+    assert.equal(meterRows.length, 2, "Multi-meter proposal must expand into individual meter/flat rows");
+    assert.equal(meterRows[0].flatNo, "Flat A-1");
+    assert.equal(meterRows[0].totalAmount, 100000);
+    assert.equal(meterRows[1].flatNo, "Flat A-2");
+    assert.equal(meterRows[1].totalAmount, 300000);
   });
 });

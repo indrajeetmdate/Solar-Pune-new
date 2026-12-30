@@ -11700,11 +11700,13 @@ function buildLeadPaymentRows(lead = {}, proposalObj = null) {
   if (typeof sData === "string") {
     try { sData = JSON.parse(sData); } catch (_) { sData = null; }
   }
-  const bldgFlats = sData?.buildingData?.flatLedger || sData?.state?.buildingData?.flatLedger || null;
-  if (Array.isArray(bldgFlats) && bldgFlats.length > 0) {
-    return bldgFlats.map((f, idx) => {
-      const flatNo = String(f.flatNo || idx + 1);
-      const customerName = String(f.customerName || `Resident ${flatNo}`);
+
+  // 1. Direct pre-computed buildingData.flatLedger
+  const directFlats = sData?.buildingData?.flatLedger || sData?.state?.buildingData?.flatLedger || null;
+  if (Array.isArray(directFlats) && directFlats.length > 0) {
+    return directFlats.map((f, idx) => {
+      const flatNo = String(f.flatNo || f.flat_no || idx + 1);
+      const customerName = String(f.customerName || f.name || f.residentName || `Resident ${flatNo}`);
       const gross = Math.max(0, Math.round(Number(f.grossCost) || 0));
       const sched = calculatePaymentSchedule(gross);
       return {
@@ -11719,6 +11721,55 @@ function buildLeadPaymentRows(lead = {}, proposalObj = null) {
     });
   }
 
+  // 2. Real saved Multi-Customer Building proposal format (buildingFlats + buildingConfig + config)
+  const savedFlats = sData?.buildingFlats || sData?.state?.buildingFlats || null;
+  const isMultiBldg = sData?.proposalMode === "multi_building" || (Array.isArray(savedFlats) && savedFlats.length > 0);
+  if (isMultiBldg && Array.isArray(savedFlats) && savedFlats.length > 0) {
+    try {
+      const bc = sData?.buildingConfig || sData?.state?.buildingConfig || {};
+      const cfg = sData?.config || DEFAULT_CONFIG;
+      const computed = calculateBuildingLedger({
+        buildingName: bc.buildingName || lead?.customer_name || "Building Solar Project",
+        buildingAddress: bc.buildingAddress || lead?.customer_address || "Pune, Maharashtra",
+        roofAreaSqft: Number(bc.roofArea || bc.roofAreaSqft) || 1500,
+        panelMake: bc.panelMake || sData?.formValues?.panelMake || "Tata Power Solar",
+        panelType: bc.panelType || sData?.formValues?.panelType || "dcr",
+        panelRate: Number(bc.panelRate) > 0 ? Number(bc.panelRate) : null,
+        selectedPanelCategory: bc.selectedPanelCategory || sData?.sizing?.selectedPanelCategory || sData?.state?.selectedPanelCategory || "C",
+        panelWp: Number(bc.panelWp || sData?.formValues?.panelWp) || 550,
+        structureType: bc.structureType || sData?.formValues?.structureType || "hotDip",
+        isSpecialCategoryState: Boolean(bc.isSpecialCategoryState),
+        loanInterestRate: Number(bc.loanRate ?? sData?.loans?.loanInterestRate ?? 7),
+        loanDownPaymentPct: Number(bc.loanUpfront ?? sData?.loans?.loanDownPaymentPct ?? 10),
+        includeCabling: Boolean(sData?.formValues?.includeCabling ?? sData?.input?.includeCabling),
+        acCableLengthM: Number(sData?.formValues?.acCableLength ?? sData?.input?.acCableLengthM) || 0,
+        dcCableLengthM: Number(sData?.formValues?.dcCableLength ?? sData?.input?.dcCableLengthM) || 0,
+        flats: savedFlats,
+        config: cfg,
+      });
+      if (Array.isArray(computed?.flatLedger) && computed.flatLedger.length > 0) {
+        return computed.flatLedger.map((f, idx) => {
+          const flatNo = String(f.flatNo || idx + 1);
+          const customerName = String(f.customerName || `Resident ${flatNo}`);
+          const gross = Math.max(0, Math.round(Number(f.grossCost) || 0));
+          const sched = calculatePaymentSchedule(gross);
+          return {
+            rowKey: `flat:${flatNo}`,
+            flatNo,
+            customerName,
+            totalAmount: gross,
+            phase1Amount: sched[0].amount,
+            phase2Amount: sched[1].amount,
+            phase3Amount: sched[2].amount,
+          };
+        });
+      }
+    } catch (err) {
+      console.warn("Could not recompute building flat ledger for payment status:", err);
+    }
+  }
+
+  // 3. Multi-Meter proposal format (state.meters / input.meters)
   const propTotal = Number(
     sData?.state?.estimates?.recommended?.totalPreSubsidy ??
     sData?.state?.estimates?.recommended?.netCost ??
@@ -11728,6 +11779,35 @@ function buildLeadPaymentRows(lead = {}, proposalObj = null) {
     0
   );
   const total = Math.max(0, Math.round(Number.isFinite(propTotal) ? propTotal : 0));
+  const meters = (Array.isArray(sData?.state?.meters) && sData.state.meters.length > 1)
+    ? sData.state.meters
+    : (Array.isArray(sData?.input?.meters) && sData.input.meters.length > 1)
+      ? sData.input.meters
+      : null;
+  if (meters && meters.length > 1) {
+    const totalWeight = meters.reduce((s, m) => s + (Number(m.monthlyUnits || m.units || m.sanctionedLoad || m.load) || 1), 0);
+    let assigned = 0;
+    return meters.map((m, idx) => {
+      const w = Number(m.monthlyUnits || m.units || m.sanctionedLoad || m.load) || 1;
+      const isLast = idx === meters.length - 1;
+      const share = isLast ? Math.max(0, total - assigned) : Math.round((total * w) / (totalWeight || meters.length));
+      assigned += share;
+      const flatNo = String(m.flatNo || m.flat_no || m.meterNo || m.meterNumber || m.label || `M-${idx + 1}`);
+      const customerName = String(m.customerName || m.name || m.ownerName || m.label || `${lead?.customer_name || "Customer"} (${flatNo})`);
+      const sched = calculatePaymentSchedule(share);
+      return {
+        rowKey: `flat:${flatNo}`,
+        flatNo,
+        customerName,
+        totalAmount: share,
+        phase1Amount: sched[0].amount,
+        phase2Amount: sched[1].amount,
+        phase3Amount: sched[2].amount,
+      };
+    });
+  }
+
+  // 4. Single-customer fallback
   const sched = calculatePaymentSchedule(total);
   return [{
     rowKey: "flat:single",
@@ -11934,8 +12014,9 @@ async function openCrmPaymentStatusModal(leadId) {
     }
   } catch (_) {}
 
-  // Lazy-load single full proposal from server if not cached locally
-  if (!foundProposal && serial && typeof fetch === "function") {
+  // Lazy-load single full proposal from server if not cached locally or missing stateData
+  const hasLocalState = Boolean(foundProposal && (foundProposal.stateData || foundProposal.state_data));
+  if (!hasLocalState && serial && typeof fetch === "function") {
     try {
       const res = await fetch("/api/load-proposals?serial=" + encodeURIComponent(serial));
       if (res.ok) {
