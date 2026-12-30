@@ -8865,6 +8865,122 @@ const handleOpenPdfProposal = () => {
     document.body.removeChild(link);
   });
 
+  function buildFinancialsCSV() {
+    const csvCell = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const row = (section, item, value, notes = "") => [csvCell(section), csvCell(item), csvCell(value), csvCell(notes)].join(",");
+    const isBldg = state.proposalMode === "multi_building" && Boolean(state.buildingData?.summary);
+    const bSum = isBldg ? state.buildingData.summary : null;
+    const est = state.estimates || {};
+    const opt = (state.selectedSystemIndex !== null && est.options?.[state.selectedSystemIndex]) || est.recommended || {};
+    const cb = (isBldg && bSum?.costBreakup) ? bSum.costBreakup : (opt.costBreakup || {});
+    const totalGross = Math.round(Number(isBldg ? bSum.totalBuildingGrossCost : opt.totalPreSubsidy) || 0);
+    const subsidy = Math.round(Number(isBldg ? bSum.totalSubsidy : opt.subsidy) || 0);
+    const netCost = Math.round(Number(isBldg ? bSum.totalNetCost : opt.netCost) || Math.max(0, totalGross - subsidy));
+    const capKw = Number(isBldg ? bSum.totalBuildingCapacityKw : opt.dcCapacityKw) || 0;
+    const costPerW = capKw > 0 ? (totalGross / (capKw * 1000)).toFixed(2) : "0.00";
+    const sched = calculatePaymentSchedule(totalGross);
+    const partner = getActivePartnerCompany();
+    const serialNo = $("proposalSerialNo")?.value || state.currentProposalSerialNo || "";
+    const customerName = isBldg
+      ? (state.buildingConfig?.buildingName || $("buildingNameInput")?.value || "Building Project")
+      : ($("customerName")?.value || est.input?.customerName || "Customer");
+    const activeCat = normalizePanelCategory(
+      (isBldg ? bSum?.selectedPanelCategory : opt.selectedPanelCategory) || state.selectedPanelCategory || "C"
+    );
+    const panelWp = Number(isBldg ? bSum?.panelWp : (est.panelLayout?.panelWp || $("panelWp")?.value)) || 550;
+    const panelMake = (isBldg ? bSum?.panelMake : $("panelMake")?.value) || "";
+    const monthlyGen = Math.round(Number(isBldg ? bSum.monthlyGenerationTotal : opt.monthlyGeneration) || 0);
+    const annualGen = Math.round(Number(isBldg ? bSum.annualGenerationTotal : (opt.annualGeneration ?? monthlyGen * 12)) || 0);
+    const dailyGen = isBldg
+      ? (Math.round((monthlyGen / 30) * 10) / 10)
+      : (Number(opt.dailyGeneration) || Math.round((monthlyGen / 30) * 10) / 10);
+    const monthlySavings = Math.round(Number(isBldg ? bSum.totalMonthlySavings : opt.monthlySavings) || 0);
+    const annualSavings = Math.round(Number(isBldg ? bSum.totalAnnualSavings : opt.annualSavings) || (monthlySavings * 12));
+    const lifetimeSavings = Math.round(Number(isBldg ? bSum.totalLifetimeSavings : opt.lifetimeSavings) || (annualSavings * 25));
+    const paybackYears = isBldg ? (bSum.buildingPaybackYears ?? 0) : (opt.paybackYears ?? 0);
+    const roiPct = netCost > 0 ? ((annualSavings / netCost) * 100).toFixed(1) : "0.0";
+
+    const lines = [
+      ["Section", "Item", "Value", "Notes"].map(csvCell).join(","),
+      row("Proposal Info", "Proposal Serial No", serialNo),
+      row("Proposal Info", "Customer / Society Name", customerName),
+      row("Proposal Info", "Proposal Mode", isBldg ? "Multi-Customer Building" : "Single Customer"),
+      row("Proposal Info", "Partner Company", `${partner.name} (${partner.mainHeading})`),
+      row("Proposal Info", "System Capacity (kWp)", capKw),
+      row("Proposal Info", "Selected Panel Category", `Category ${activeCat}`),
+      row("Proposal Info", "Panel Make & Wattage", `${panelMake} (${panelWp} Wp)`),
+      row("Summary", "Total System Cost (Inc. GST & Margin)", totalGross, `₹${costPerW}/W`),
+      row("Summary", "Govt. Subsidy", subsidy),
+      row("Summary", "Net Payable Amount", netCost),
+      row("Payment Schedule", "Phase 1 (30% Advance)", sched[0].amount, sched[0].description),
+      row("Payment Schedule", "Phase 2 (60% After Installation)", sched[1].amount, sched[1].description),
+      row("Payment Schedule", "Phase 3 (10% After Commissioning)", sched[2].amount, sched[2].description),
+      row("Cost Breakdown", "Solar Panels", Math.round(Number(cb.panels) || 0)),
+      row("Cost Breakdown", "Mounting Structure", Math.round(Number(cb.structure) || 0)),
+      row("Cost Breakdown", "Inverter", Math.round(Number(cb.inverter) || 0)),
+      row("Cost Breakdown", "Backup Inverter", Math.round(Number(cb.backupInverter) || 0)),
+      row("Cost Breakdown", "Battery", Math.round(Number(cb.battery) || 0)),
+      row("Cost Breakdown", "Safety & Earthing", Math.round(Number(cb.safetyAndEarthing) || 0)),
+      row("Cost Breakdown", "Wiring (excl. AC/DC cable)", Math.round(Number(cb.wiringExcludingCable ?? cb.wiring) || 0)),
+      row("Cost Breakdown", "AC & DC Solar Cabling", Math.round(Number(cb.cabling) || 0), cb.includeCabling ? `AC ${cb.acCableLengthM || 0}m / DC ${cb.dcCableLengthM || 0}m` : "Not included"),
+      row("Cost Breakdown", "Installation", Math.round(Number(cb.installation) || 0)),
+      row("Cost Breakdown", "Consultancy", Math.round(Number(cb.consultancy) || 0)),
+      row("Cost Breakdown", "Transport", Math.round(Number(cb.transport) || 0)),
+      row("Cost Breakdown", "Contingency", Math.round(Number(cb.contingency) || 0)),
+      row("Cost Breakdown", "Cost Before Margin (Pre-Tax)", Math.round(Number(cb.costBeforeMargin) || 0)),
+      row("Cost Breakdown", `Margin (${cb.marginRate ?? 0}%)`, Math.round(Number(cb.margin) || 0)),
+      row("Cost Breakdown", "Taxable Amount", Math.round(Number(cb.taxableAmount) || 0)),
+      row("Cost Breakdown", `GST (${cb.effectiveGstRate ?? 8.9}% effective)`, Math.round(Number(cb.gst) || 0), "70% goods @ 5% + 30% services @ 18%"),
+      row("Cost Breakdown", "Total (Inc. GST & Margin)", totalGross),
+      row("Cost Breakdown", "Less: Govt. Subsidy", -subsidy),
+      row("Cost Breakdown", "Net Customer Cost", netCost),
+    ];
+
+    const tierList = Array.isArray(isBldg ? bSum?.panelTierOptions : opt.panelTierOptions)
+      ? (isBldg ? bSum.panelTierOptions : opt.panelTierOptions)
+      : [];
+    tierList.forEach((t) => {
+      const isSel = t.isSelected !== undefined ? Boolean(t.isSelected) : Boolean(t.isDefault);
+      lines.push(row(
+        "Panel Category Options",
+        `${t.label}${isSel ? " (Selected)" : ""}`,
+        Math.round(Number(t.totalPreSubsidy) || 0),
+        `${t.brands}${t.panelWp ? ` (${t.panelWp} Wp)` : ""} | Net: ₹${Math.round(Number(t.netCost) || Math.max(0, (Number(t.totalPreSubsidy) || 0) - subsidy)).toLocaleString("en-IN")}`
+      ));
+    });
+
+    lines.push(
+      row("Generation & Savings", "Daily Solar Generation (kWh)", dailyGen),
+      row("Generation & Savings", "Monthly Solar Generation (kWh)", monthlyGen),
+      row("Generation & Savings", "Annual Solar Generation (kWh)", annualGen),
+      row("Generation & Savings", "Monthly Savings (₹)", monthlySavings),
+      row("Generation & Savings", "Annual Savings (₹)", annualSavings),
+      row("Generation & Savings", "Lifetime Savings - 25 Yrs (₹)", lifetimeSavings),
+      row("Generation & Savings", "Payback Period (Years)", paybackYears),
+      row("Generation & Savings", "ROI (%)", roiPct)
+    );
+
+    return lines.join("\n");
+  }
+  window.buildFinancialsCSV = buildFinancialsCSV;
+
+  $("exportFinancialsCsvBtn")?.addEventListener("click", () => {
+    const csvContent = buildFinancialsCSV();
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    const rawName = (state.proposalMode === "multi_building"
+      ? (state.buildingConfig?.buildingName || $("buildingNameInput")?.value || "building")
+      : ($("customerName")?.value || "customer")).trim();
+    const cleanSerial = String($("proposalSerialNo")?.value || "").trim().replace(/[^a-zA-Z0-9_-]/g, "-");
+    link.download = `${(cleanSerial || rawName || "solar").replace(/\s+/g, "_")}_financials.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    if (typeof URL.revokeObjectURL === "function") setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
   function applyConfirmedRoofDimensions(lengthFt, breadthFt) {
     const l = Math.max(5, Math.round((Number(lengthFt) || 50) * 10) / 10);
     const b = Math.max(5, Math.round((Number(breadthFt) || 40) * 10) / 10);

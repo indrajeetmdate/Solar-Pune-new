@@ -2444,4 +2444,34 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Partner Companies Manager & Full Branding Replacement verified successfully!");
 }
 
+// =========================================================================
+// TEST 28: Financials & Savings Export CSV
+// =========================================================================
+{
+  console.log("\nTesting Financials & Savings Export CSV...");
+  const btn = document.getElementById("exportFinancialsCsvBtn");
+  assert.ok(btn, "#exportFinancialsCsvBtn must exist in Financials & Savings tab");
+  assert.equal(typeof window.buildFinancialsCSV, "function", "window.buildFinancialsCSV must be exposed");
+
+  const modeSingleBtn = document.getElementById("modeSingleBtn");
+  if (modeSingleBtn) modeSingleBtn.click();
+  const singleCsv = window.buildFinancialsCSV();
+  assert.ok(singleCsv.startsWith('"Section","Item","Value","Notes"'), "CSV must have expected header row");
+  assert.ok(singleCsv.includes("Total System Cost (Inc. GST & Margin)"), "CSV must include Total System Cost");
+  assert.ok(singleCsv.includes("Govt. Subsidy") && singleCsv.includes("Net Payable Amount"), "CSV must include Subsidy & Net Payable");
+  assert.ok(singleCsv.includes("Phase 1 (30% Advance)") && singleCsv.includes("Phase 2 (60% After Installation)") && singleCsv.includes("Phase 3 (10% After Commissioning)"), "CSV must include Payment Schedule");
+  assert.ok(singleCsv.includes("Solar Panels") && singleCsv.includes("Transport") && singleCsv.includes("GST ("), "CSV must include full cost breakdown");
+  assert.ok(singleCsv.includes("Panel Category Options"), "CSV must include Panel Category A/B/C options");
+  assert.ok(singleCsv.includes("Monthly Solar Generation") && singleCsv.includes("Lifetime Savings - 25 Yrs") && singleCsv.includes("Payback Period (Years)"), "CSV must include Generation & Savings");
+
+  const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+  if (modeMultiBtn) modeMultiBtn.click();
+  window.updateBuildingStudio({ forceSyncFromLeft: true });
+  const bldgCsv = window.buildFinancialsCSV();
+  assert.ok(bldgCsv.includes("Multi-Customer Building"), "Building mode CSV must mark Multi-Customer Building mode");
+  assert.ok(bldgCsv.includes(String(window.appState.buildingData.summary.totalBuildingGrossCost)), "Building CSV must match totalBuildingGrossCost");
+  if (modeSingleBtn) modeSingleBtn.click();
+  console.log("✓ Financials & Savings Export CSV verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");
