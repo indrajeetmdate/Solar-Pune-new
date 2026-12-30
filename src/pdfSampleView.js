@@ -1,4 +1,48 @@
-import { getPanelSpecificationText, GROUP_ENTITIES, PAYMENT_BANK_DETAILS, calculatePaymentSchedule, resolvePartnerCompany } from "./config.js";
+import { getPanelSpecificationText, GROUP_ENTITIES, PAYMENT_BANK_DETAILS, calculatePaymentSchedule, resolvePartnerCompany, buildDistributedFinancialBreakup } from "./config.js";
+
+function renderDistributedBreakupHtml(costBreakup, totalPreSubsidy, formatCurrency) {
+  const fb = buildDistributedFinancialBreakup(costBreakup, totalPreSubsidy);
+  if (!fb.rows.length) return "";
+  const pairRows = [];
+  for (let i = 0; i < fb.rows.length; i += 2) {
+    const l = fb.rows[i];
+    const r = fb.rows[i + 1];
+    pairRows.push(`<tr>
+      <td style="padding: 0.7mm 1.8mm;">${l.label}</td>
+      <td style="padding: 0.7mm 1.8mm; text-align: right; font-weight: 700;">${formatCurrency(l.amount)}</td>
+      <td style="padding: 0.7mm 1.8mm;">${r ? r.label : ""}</td>
+      <td style="padding: 0.7mm 1.8mm; text-align: right; font-weight: 700;">${r ? formatCurrency(r.amount) : ""}</td>
+    </tr>`);
+  }
+  return `
+  <div style="margin-bottom: 2mm;">
+    <div style="font-size: 7.4pt; font-weight: 700; color: #0f172a; margin-bottom: 0.8mm;">Financial Breakup (Excl. GST, Turnkey Allocation):</div>
+    <table class="pdf-table" style="margin-bottom: 0; width: 100% !important; min-width: 0 !important; font-size: 6.4pt; line-height: 1.2; table-layout: fixed;">
+      <colgroup><col style="width: 34%;"><col style="width: 16%;"><col style="width: 34%;"><col style="width: 16%;"></colgroup>
+      <thead>
+        <tr style="background-color: #334155; color: #ffffff;">
+          <th style="background-color: #334155 !important; color: #ffffff !important; padding: 0.8mm 1.8mm; border-color: #1e293b;">Component</th>
+          <th style="background-color: #334155 !important; color: #ffffff !important; padding: 0.8mm 1.8mm; text-align: right; border-color: #1e293b;">Amount</th>
+          <th style="background-color: #334155 !important; color: #ffffff !important; padding: 0.8mm 1.8mm; border-color: #1e293b;">Component</th>
+          <th style="background-color: #334155 !important; color: #ffffff !important; padding: 0.8mm 1.8mm; text-align: right; border-color: #1e293b;">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${pairRows.join("")}
+        <tr style="background: #f1f5f9; font-weight: 700;">
+          <td style="padding: 0.7mm 1.8mm;">Subtotal (Excl. GST)</td>
+          <td style="padding: 0.7mm 1.8mm; text-align: right;">${formatCurrency(fb.taxableAmount)}</td>
+          <td style="padding: 0.7mm 1.8mm;">GST (${fb.effectiveGstRate}% eff.)</td>
+          <td style="padding: 0.7mm 1.8mm; text-align: right;">${formatCurrency(fb.gst)}</td>
+        </tr>
+        <tr style="background: #f0fdf4; font-weight: 800; color: #166534;">
+          <td colspan="3" style="padding: 0.8mm 1.8mm;">Total System Cost (Inc. GST)</td>
+          <td style="padding: 0.8mm 1.8mm; text-align: right;">${formatCurrency(fb.totalGross)}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>`;
+}
 
 function renderPartnerStampHtml(partner, { maxH = "16mm", maxW = "26mm", boxW = "26mm", boxH = "14mm", pendingFont = "5.5pt" } = {}) {
   const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -127,6 +171,7 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
   const hideBankDetails = Boolean(hideFlags.hideBankDetails);
   const hideDcLogo = Boolean(hideFlags.hideDcLogo);
   const hideOtherPanelCategories = Boolean(hideFlags.hideOtherPanelCategories);
+  const showFinancialBreakup = Boolean(hideFlags.showFinancialBreakup);
 
   const FLATS_PER_LEDGER_PAGE = 32;
   const ledgerPagesCount = Math.max(1, Math.ceil(flatLedger.length / FLATS_PER_LEDGER_PAGE));
@@ -272,6 +317,8 @@ export function buildBuildingSamplePdfPages(estimates, selectedOption, hideFlags
           </div>` : ""}
         </div>`;
         })()}
+
+        ${showFinancialBreakup ? renderDistributedBreakupHtml(summary?.costBreakup, summary?.totalBuildingGrossCost, formatCurrency) : ""}
 
         <div class="pdf-card" style="background: #ffffff; border: 1px solid #e2e8f0; padding: 2.5mm 3.5mm;">
           <div style="font-size: 8.5pt; font-weight: 700; color: #63923e; margin-bottom: 2mm;">Shared Technical System Architecture</div>
@@ -1001,6 +1048,7 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
   const hideBankDetails = Boolean(hideFlags.hideBankDetails);
   const hideDcLogo = Boolean(hideFlags.hideDcLogo);
   const hideOtherPanelCategories = Boolean(hideFlags.hideOtherPanelCategories);
+  const showFinancialBreakup = Boolean(hideFlags.showFinancialBreakup);
   const solarInstalled = Boolean(hideFlags.solarInstalled);
   const partner = resolvePartnerCompany(hideFlags.partnerCompany);
   const partnerBank = partner.bankDetails || PAYMENT_BANK_DETAILS;
@@ -1394,6 +1442,8 @@ export function buildSingleSamplePdfPages(estimates, selectedOption, hideFlags =
         </div>`;
         })() : ""}` : ""}
 
+        ${!hideCost && showFinancialBreakup ? renderDistributedBreakupHtml(option?.costBreakup, option?.totalPreSubsidy, formatCurrency) : ""}
+
         <!-- Side-by-Side MSEDCL Electricity Bill Comparison -->
         <div style="font-weight: 700; font-size: 8.2pt; color: #0f172a; margin-bottom: 1.5mm;">MSEDCL Electricity Bill Comparison &amp; Projected Savings:</div>
         <div class="pdf-grid-2" style="margin-bottom: 2.5mm; display: flex; gap: 3.5mm; width: 100%; box-sizing: border-box;">
@@ -1785,6 +1835,7 @@ export function buildSamplePdfPages(estimates, selectedOption, hideFlags = {}) {
     if (resolvedFlags.hideBankDetails === undefined) resolvedFlags.hideBankDetails = Boolean(document.getElementById("hideBankDetails")?.checked);
     if (resolvedFlags.hideDcLogo === undefined) resolvedFlags.hideDcLogo = Boolean(document.getElementById("hideDcLogo")?.checked);
     if (resolvedFlags.hideOtherPanelCategories === undefined) resolvedFlags.hideOtherPanelCategories = Boolean(document.getElementById("hideOtherPanelCategories")?.checked);
+    if (resolvedFlags.showFinancialBreakup === undefined) resolvedFlags.showFinancialBreakup = Boolean(document.getElementById("showFinancialBreakup")?.checked);
     if (resolvedFlags.solarInstalled === undefined) resolvedFlags.solarInstalled = Boolean(document.getElementById("solarInstalled")?.checked);
     if (resolvedFlags.partnerCompany === undefined && typeof window !== "undefined" && typeof window.getActivePartnerCompany === "function") {
       resolvedFlags.partnerCompany = window.getActivePartnerCompany();
@@ -2322,6 +2373,7 @@ export function initPdfSampleView() {
           hideBankDetails: Boolean(document.getElementById("hideBankDetails")?.checked),
           hideDcLogo: Boolean(document.getElementById("hideDcLogo")?.checked),
           hideOtherPanelCategories: Boolean(document.getElementById("hideOtherPanelCategories")?.checked),
+          showFinancialBreakup: Boolean(document.getElementById("showFinancialBreakup")?.checked),
           solarInstalled: Boolean(document.getElementById("solarAlreadyInstalled")?.checked),
           partnerCompany: (typeof window !== "undefined" && typeof window.getActivePartnerCompany === "function") ? window.getActivePartnerCompany() : null,
           customerAddress: (document.getElementById("customerAddress")?.value || "").trim(),

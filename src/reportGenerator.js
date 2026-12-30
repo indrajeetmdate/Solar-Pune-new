@@ -1,4 +1,4 @@
-import { getPanelSpecificationText, GROUP_ENTITIES, PAYMENT_BANK_DETAILS, calculatePaymentSchedule, resolvePartnerCompany } from "./config.js";
+import { getPanelSpecificationText, GROUP_ENTITIES, PAYMENT_BANK_DETAILS, calculatePaymentSchedule, resolvePartnerCompany, buildDistributedFinancialBreakup } from "./config.js";
 
 // Helper to load image and get compact base64 data (keeps PDF well under 1 MB)
 const loadImage = (url, maxDim = 400, format = 'JPEG', quality = 0.74) => {
@@ -504,6 +504,7 @@ export async function generateBuildingProposalPDF({
   const hideBankDetails = Boolean(hideFlags.hideBankDetails);
   const hideDcLogo = Boolean(hideFlags.hideDcLogo);
   const hideOtherPanelCategories = Boolean(hideFlags.hideOtherPanelCategories);
+  const showFinancialBreakup = Boolean(hideFlags.showFinancialBreakup);
   const partner = resolvePartnerCompany(hideFlags.partnerCompany);
   const partnerBank = partner.bankDetails || PAYMENT_BANK_DETAILS;
   const showCadDiagram = hideFlags.showCadDiagram !== undefined 
@@ -816,6 +817,48 @@ export async function generateBuildingProposalPDF({
     }
 
     yPos += boxH + 5;
+  }
+
+  // Optional Financial Breakup (Margin distributed equally across active headers)
+  if (showFinancialBreakup && doc.autoTable) {
+    const fb = buildDistributedFinancialBreakup(summary?.costBreakup, summary?.totalBuildingGrossCost);
+    if (fb.rows.length > 0) {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.2);
+      doc.setTextColor(COLORS.black);
+      doc.text("Financial Breakup (Excl. GST, Turnkey Allocation):", margin, yPos + 1.5);
+      yPos += 3.2;
+      const fbPairs = [];
+      for (let idx = 0; idx < fb.rows.length; idx += 2) {
+        const left = fb.rows[idx];
+        const right = fb.rows[idx + 1];
+        fbPairs.push([
+          left.label,
+          formatCurrency(left.amount),
+          right ? right.label : "",
+          right ? formatCurrency(right.amount) : "",
+        ]);
+      }
+      fbPairs.push(["Subtotal (Excl. GST)", formatCurrency(fb.taxableAmount), `GST (${fb.effectiveGstRate}% eff.)`, formatCurrency(fb.gst)]);
+      doc.autoTable({
+        startY: yPos,
+        head: [["Component", "Amount", "Component", "Amount"]],
+        body: fbPairs,
+        foot: [["Total System Cost (Inc. GST)", "", "", formatCurrency(fb.totalGross)]],
+        theme: "grid",
+        headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 6.7, cellPadding: 1.1 },
+        bodyStyles: { fontSize: 6.5, cellPadding: 1.0, textColor: [30, 41, 59] },
+        footStyles: { fillColor: [240, 253, 244], textColor: [22, 101, 52], fontStyle: "bold", fontSize: 6.9, cellPadding: 1.2 },
+        columnStyles: {
+          0: { cellWidth: 64 },
+          1: { cellWidth: 26, halign: "right", fontStyle: "bold" },
+          2: { cellWidth: 64 },
+          3: { cellWidth: 26, halign: "right", fontStyle: "bold" },
+        },
+        margin: { left: margin, right: margin },
+      });
+      yPos = (doc.lastAutoTable?.finalY || yPos + 22) + 4;
+    }
   }
 
   // Shared Technical Architecture Box
@@ -1783,7 +1826,7 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
   // Use the explicitly selected option (passed from UI), falling back to recommended
   const option = selectedOption || estimates.recommended;
 
-  const { hidePayback, hideAreaFit, hideSubsidy, hideCost, hideFinancing, hideBankDetails, hideDcLogo, hideOtherPanelCategories, solarInstalled } = hideFlags;
+  const { hidePayback, hideAreaFit, hideSubsidy, hideCost, hideFinancing, hideBankDetails, hideDcLogo, hideOtherPanelCategories, showFinancialBreakup, solarInstalled } = hideFlags;
   const proposalSerialNo = hideFlags.proposalSerialNo || 
                            option.proposalSerialNo || 
                            (typeof document !== "undefined" && document.getElementById("proposalSerialNo")?.value) || 
@@ -2648,6 +2691,49 @@ export async function generateProposalPDF(estimates, selectedOption, hideFlags =
         margin: { left: margin, right: margin },
       });
       yPos = doc.lastAutoTable.finalY + 3;
+    }
+
+    // Optional Financial Breakup (Margin distributed equally across active headers)
+    if (showFinancialBreakup && doc.autoTable) {
+      const fb = buildDistributedFinancialBreakup(option?.costBreakup, option?.totalPreSubsidy);
+      if (fb.rows.length > 0) {
+        ensureVerticalSpace(38, "Financial Quote (Contd.)");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(COLORS.black);
+        doc.text("Financial Breakup (Excl. GST, Turnkey Allocation):", margin, yPos + 1.5);
+        yPos += 3.5;
+        const fbPairs = [];
+        for (let idx = 0; idx < fb.rows.length; idx += 2) {
+          const left = fb.rows[idx];
+          const right = fb.rows[idx + 1];
+          fbPairs.push([
+            left.label,
+            formatCurrency(left.amount),
+            right ? right.label : "",
+            right ? formatCurrency(right.amount) : "",
+          ]);
+        }
+        fbPairs.push(["Subtotal (Excl. GST)", formatCurrency(fb.taxableAmount), `GST (${fb.effectiveGstRate}% eff.)`, formatCurrency(fb.gst)]);
+        doc.autoTable({
+          startY: yPos,
+          head: [["Component", "Amount", "Component", "Amount"]],
+          body: fbPairs,
+          foot: [["Total System Cost (Inc. GST)", "", "", formatCurrency(fb.totalGross)]],
+          theme: "grid",
+          headStyles: { fillColor: [51, 65, 85], textColor: [255, 255, 255], fontStyle: "bold", fontSize: 6.9, cellPadding: 1.2 },
+          bodyStyles: { fontSize: 6.7, cellPadding: 1.1, textColor: [30, 41, 59] },
+          footStyles: { fillColor: [240, 253, 244], textColor: [22, 101, 52], fontStyle: "bold", fontSize: 7.1, cellPadding: 1.3 },
+          columnStyles: {
+            0: { cellWidth: 64 },
+            1: { cellWidth: 26, halign: "right", fontStyle: "bold" },
+            2: { cellWidth: 64 },
+            3: { cellWidth: 26, halign: "right", fontStyle: "bold" },
+          },
+          margin: { left: margin, right: margin },
+        });
+        yPos = doc.lastAutoTable.finalY + 3;
+      }
     }
   } else {
     doc.addPage();

@@ -2474,4 +2474,65 @@ console.log("✓ Multi-Customer Building Solar Proposal Studio & Cross-Workspace
   console.log("✓ Financials & Savings Export CSV verified successfully!");
 }
 
+// =========================================================================
+// TEST 29: Proposal Show/Hide Financial Breakup with Equal Margin Distribution
+// =========================================================================
+{
+  console.log("\nTesting Show/Hide Financial Breakup (Margin Distributed Equally)...");
+  const { buildDistributedFinancialBreakup } = await import("../src/config.js");
+  const toggleEl = document.getElementById("showFinancialBreakup");
+  assert.ok(toggleEl, "#showFinancialBreakup toggle must exist in Proposal Export options");
+  assert.equal(toggleEl.checked, false, "#showFinancialBreakup must default to unchecked (hidden)");
+
+  // Exact equal margin distribution math check: 4 active headers, margin = 4000 (+1000 each), GST = 8.9%
+  const sampleFb = buildDistributedFinancialBreakup({
+    panels: 10000,
+    structure: 4000,
+    inverter: 3000,
+    transport: 3000,
+    margin: 4000,
+    taxableAmount: 24000,
+    gst: 2136,
+    effectiveGstRate: 8.9,
+  }, 26136);
+  assert.equal(sampleFb.rows.length, 4, "Only non-zero headers must appear");
+  assert.equal(sampleFb.rows[0].amount, 11000, "Panels must get base + equal 1000 margin share");
+  assert.equal(sampleFb.rows[1].amount, 5000, "Structure must get base + equal 1000 margin share");
+  assert.equal(sampleFb.rows[2].amount, 4000, "Inverter must get base + equal 1000 margin share");
+  assert.equal(sampleFb.rows[3].amount, 4000, "Transport must get base + equal 1000 margin share");
+  assert.equal(sampleFb.rows.reduce((s, r) => s + r.amount, 0), 24000, "Distributed headers must sum EXACTLY to taxableAmount");
+  assert.equal(sampleFb.taxableAmount + sampleFb.gst, 26136, "taxableAmount + GST must equal totalGross");
+
+  // Single Sample PDF View: hidden when unchecked, shown without separate Margin row when checked
+  const modeSingleBtn = document.getElementById("modeSingleBtn");
+  if (modeSingleBtn) modeSingleBtn.click();
+  toggleEl.checked = false;
+  document.getElementById("openSampleViewBtn").click();
+  const hiddenHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(!hiddenHtml.includes("Financial Breakup (Excl. GST, Turnkey Allocation):"), "Breakup must be hidden when unchecked");
+  const modal = document.getElementById("pdfSampleViewModal");
+  if (modal) modal.style.display = "none";
+
+  toggleEl.checked = true;
+  document.getElementById("openSampleViewBtn").click();
+  const shownHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(shownHtml.includes("Financial Breakup (Excl. GST, Turnkey Allocation):"), "Breakup must appear when checked");
+  assert.ok(shownHtml.includes("Subtotal (Excl. GST)") && shownHtml.includes("Solar Panels (PV Modules)"), "Breakup must display component headers & subtotal");
+  assert.ok(!shownHtml.includes(">Margin<"), "Separate Margin row must NEVER appear in proposal breakup");
+  if (modal) modal.style.display = "none";
+
+  // Building Sample PDF View
+  const modeMultiBtn = document.getElementById("modeMultiBuildingBtn");
+  if (modeMultiBtn) modeMultiBtn.click();
+  window.updateBuildingStudio({ forceSyncFromLeft: true });
+  document.getElementById("openSampleViewBtn").click();
+  const bldgShownHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+  assert.ok(bldgShownHtml.includes("Financial Breakup (Excl. GST, Turnkey Allocation):"), "Building proposal must show distributed breakup when checked");
+  if (modal) modal.style.display = "none";
+
+  toggleEl.checked = false;
+  if (modeSingleBtn) modeSingleBtn.click();
+  console.log("✓ Show/Hide Financial Breakup (Margin Distributed Equally) verified successfully!");
+}
+
 console.log("\nALL END-TO-END WORKSPACE & AUTO-CALCULATION TESTS PASSED! 🚀🎉");

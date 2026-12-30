@@ -535,3 +535,67 @@ export function calculatePaymentSchedule(totalAmount = 0) {
   ];
 }
 
+/**
+ * Build proposal-facing Financial Breakup rows with the margin distributed
+ * equally across all active (non-zero) component headers.
+ * Never exposes a separate margin line; sum(rows) === taxableAmount exactly,
+ * and taxableAmount + gst === totalGross.
+ */
+export function buildDistributedFinancialBreakup(costBreakup = {}, totalPreSubsidy = 0) {
+  const cb = costBreakup && typeof costBreakup === "object" ? costBreakup : {};
+  const candidates = [
+    { label: "Solar Panels (PV Modules)", base: Math.round(Number(cb.panels) || 0) },
+    { label: "Mounting Structure", base: Math.round(Number(cb.structure) || 0) },
+    { label: "Solar Inverter", base: Math.round(Number(cb.inverter) || 0) },
+    { label: "Backup Inverter", base: Math.round(Number(cb.backupInverter) || 0) },
+    { label: "Battery Storage", base: Math.round(Number(cb.battery) || 0) },
+    { label: "Safety & Earthing", base: Math.round(Number(cb.safetyAndEarthing) || 0) },
+    { label: "Wiring (excl. AC/DC Cable)", base: Math.round(Number(cb.wiringExcludingCable ?? cb.wiring) || 0) },
+    {
+      label: cb.includeCabling
+        ? `AC & DC Solar Cabling (AC ${cb.acCableLengthM || 0}m / DC ${cb.dcCableLengthM || 0}m)`
+        : "AC & DC Solar Cabling",
+      base: cb.includeCabling ? Math.round(Number(cb.cabling) || 0) : 0,
+    },
+    { label: "Installation & Commissioning", base: Math.round(Number(cb.installation) || 0) },
+    { label: "Design, Consultancy & Liaisoning", base: Math.round(Number(cb.consultancy) || 0) },
+    { label: "Transport & Logistics", base: Math.round(Number(cb.transport) || 0) },
+    { label: "Contingency Allowance", base: Math.round(Number(cb.contingency) || 0) },
+  ].filter((item) => item.base > 0);
+
+  const totalGross = Math.round(Number(totalPreSubsidy) || Number(cb.totalBuildingGrossCost) || 0);
+  const taxableAmount = Math.round(Number(cb.taxableAmount) || (totalGross > 0 ? totalGross / 1.089 : 0));
+  const gst = totalGross > 0
+    ? Math.max(0, totalGross - taxableAmount)
+    : Math.round(Number(cb.gst) || 0);
+  const effectiveGstRate = Number(cb.effectiveGstRate) || 8.9;
+
+  if (candidates.length === 0) {
+    return { rows: [], taxableAmount, gst, effectiveGstRate, totalGross, marginDistributed: 0 };
+  }
+
+  const baseSum = candidates.reduce((s, it) => s + it.base, 0);
+  const totalPool = taxableAmount - baseSum;
+  const perHeaderShare = Math.floor(totalPool / candidates.length);
+  const remainder = totalPool - perHeaderShare * candidates.length;
+
+  const rows = candidates.map((item, idx) => ({
+    label: item.label,
+    amount: Math.max(0, item.base + perHeaderShare + (idx === candidates.length - 1 ? remainder : 0)),
+  }));
+
+  const sumRows = rows.reduce((s, r) => s + r.amount, 0);
+  if (sumRows !== taxableAmount && rows.length > 0) {
+    rows[rows.length - 1].amount = Math.max(0, rows[rows.length - 1].amount + (taxableAmount - sumRows));
+  }
+
+  return {
+    rows,
+    taxableAmount,
+    gst,
+    effectiveGstRate,
+    totalGross: totalGross > 0 ? totalGross : (taxableAmount + gst),
+    marginDistributed: Math.round(Number(cb.margin) || Math.max(0, totalPool)),
+  };
+}
+

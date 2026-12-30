@@ -6928,6 +6928,7 @@ function createNewProposal() {
   if ($("hideBankDetails")) $("hideBankDetails").checked = false;
   if ($("hideDcLogo")) $("hideDcLogo").checked = false;
   if ($("hideOtherPanelCategories")) $("hideOtherPanelCategories").checked = false;
+  if ($("showFinancialBreakup")) $("showFinancialBreakup").checked = false;
   if ($("solarInstalled")) $("solarInstalled").checked = false;
   if ($("includeIndividualSheets")) $("includeIndividualSheets").checked = false;
   syncCadPdfBtnVisual();
@@ -7073,7 +7074,7 @@ function attachEvents() {
   });
 
   // Report Display hide toggles
-  ["hidePayback", "hideAreaFit", "hideSubsidy", "hideCost", "hideFinancing", "hideBankDetails", "hideDcLogo", "hideOtherPanelCategories", "solarInstalled", "showCadDiagram", "includeIndividualSheets"].forEach(id => {
+  ["hidePayback", "hideAreaFit", "hideSubsidy", "hideCost", "showFinancialBreakup", "hideFinancing", "hideBankDetails", "hideDcLogo", "hideOtherPanelCategories", "solarInstalled", "showCadDiagram", "includeIndividualSheets"].forEach(id => {
     $(id)?.addEventListener("change", render);
   });
 
@@ -8478,6 +8479,7 @@ const handleOpenPdfProposal = () => {
         hideBankDetails: Boolean($("hideBankDetails")?.checked),
         hideDcLogo: Boolean($("hideDcLogo")?.checked),
         hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
+        showFinancialBreakup: Boolean($("showFinancialBreakup")?.checked),
         partnerCompany: getActivePartnerCompany(),
         solarInstalled: $("solarInstalled")?.checked || false,
         proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
@@ -8567,6 +8569,7 @@ const handleOpenPdfProposal = () => {
     hideBankDetails: Boolean($("hideBankDetails")?.checked),
     hideDcLogo: Boolean($("hideDcLogo")?.checked),
     hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
+    showFinancialBreakup: Boolean($("showFinancialBreakup")?.checked),
     partnerCompany: getActivePartnerCompany(),
     panelMake: $("panelMake")?.value || state.buildingConfig?.panelMake || "",
     solarInstalled: $("solarInstalled")?.checked || false,
@@ -8751,6 +8754,7 @@ const handleOpenPdfProposal = () => {
         hideBankDetails: Boolean($("hideBankDetails")?.checked),
         hideDcLogo: Boolean($("hideDcLogo")?.checked),
         hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
+        showFinancialBreakup: Boolean($("showFinancialBreakup")?.checked),
         partnerCompany: getActivePartnerCompany(),
         solarInstalled: $("solarInstalled")?.checked || false,
         proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
@@ -10074,6 +10078,7 @@ function buildProposalSnapshot() {
     hideBankDetails: $("hideBankDetails")?.checked || false,
     hideDcLogo: $("hideDcLogo")?.checked || false,
     hideOtherPanelCategories: $("hideOtherPanelCategories")?.checked || false,
+    showFinancialBreakup: $("showFinancialBreakup")?.checked || false,
     partnerCompany: getActivePartnerCompany(),
     selectedPartnerId: getActivePartnerCompany().id,
     solarInstalled: $("solarInstalled")?.checked || false,
