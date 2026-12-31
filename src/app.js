@@ -5308,6 +5308,9 @@ function renderCrmLeadsTable(leads) {
             </button>
           ` : ""}
           ${lead.proposal_serial_no ? `
+            <button type="button" class="crm-view-proposal-btn crm-btn-action" data-lead-id="${lead.id}" data-proposal-serial="${escapeHtml(lead.proposal_serial_no)}" title="View saved proposal PDF preview" style="padding: 5px 9px; font-size: 11px; font-weight: 700; color: #1d4ed8; background: #eff6ff; border-color: #93c5fd; margin-right: 2px;">
+              👁️ View
+            </button>
             <button type="button" class="crm-edit-proposal-btn crm-btn-action crm-btn-primary" data-lead-id="${lead.id}" data-proposal-serial="${escapeHtml(lead.proposal_serial_no)}" title="Open & Edit proposal in Proposal Screen" style="padding: 5px 9px; font-size: 11.5px; font-weight: 600;">
               ✏️ Edit Proposal
             </button>
@@ -5393,6 +5396,10 @@ function renderCrmLeadsTable(leads) {
 
   tbody.querySelectorAll(".crm-docs-tracker-btn").forEach(btn => {
     btn.addEventListener("click", () => openCrmDocumentTrackerModal(btn.dataset.leadId));
+  });
+
+  tbody.querySelectorAll(".crm-view-proposal-btn").forEach(btn => {
+    btn.addEventListener("click", () => viewLeadProposal(btn.dataset.leadId, btn));
   });
 
   tbody.querySelectorAll(".crm-edit-proposal-btn").forEach(btn => {
@@ -6016,6 +6023,99 @@ async function openAndEditLeadProposal(leadId) {
 
   showLoadToast(`Proposal ${serial ? serial + ' ' : ''}loaded in Proposal Studio! ✏️`);
 }
+
+function buildCurrentProposalPdfPayload() {
+  const isBuilding = state.proposalMode === "multi_building";
+  if (isBuilding && !state.buildingData) {
+    updateBuildingStudio();
+  }
+  const est = state.estimates || { input: {}, options: [], recommended: {} };
+  const selectedOption = (state.selectedSystemIndex !== null && state.selectedSystemIndex >= 0 && est.options && state.selectedSystemIndex < est.options.length)
+    ? est.options[state.selectedSystemIndex]
+    : (est.recommended || {});
+
+  if (state.internalUnlocked && state.costBreakupList) {
+    selectedOption.costBreakupList = state.costBreakupList;
+  }
+  if (state.systemIncludesText && state.systemIncludesText[selectedOption.systemType]) {
+    selectedOption.systemIncludesText = state.systemIncludesText[selectedOption.systemType];
+  }
+  const activePayMode = state.internalUnlocked
+    ? ($("internalPaymentMode")?.value || $("paymentMode")?.value || "upfront")
+    : ($("paymentMode")?.value || "upfront");
+  const hideFlags = {
+    showCadDiagram: $("showCadDiagram")?.checked !== false,
+    hidePayback: $("hidePayback")?.checked || false,
+    hideAreaFit: $("hideAreaFit")?.checked || false,
+    hideSubsidy: $("hideSubsidy")?.checked || false,
+    hideCost: $("hideCost")?.checked || false,
+    hideFinancing: (activePayMode !== "loan") || ($("hideFinancing")?.checked || false) || ($("hideCost")?.checked || false),
+    hideBankDetails: Boolean($("hideBankDetails")?.checked),
+    hideDcLogo: Boolean($("hideDcLogo")?.checked),
+    hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
+    showFinancialBreakup: Boolean($("showFinancialBreakup")?.checked),
+    partnerCompany: getActivePartnerCompany(),
+    solarInstalled: $("solarInstalled")?.checked || false,
+    proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
+    customerAddress: isBuilding ? (state.buildingConfig?.buildingAddress || "Pune, Maharashtra") : ($("customerAddress")?.value || "Pune, Maharashtra"),
+    saveEnergyCharges: $("saveEnergyCharges")?.checked !== false,
+    saveElectricityDuty: $("saveElectricityDuty")?.checked !== false,
+    saveWheelingFac: $("saveWheelingFac")?.checked !== false,
+    saveTodRebate: $("saveTodRebate")?.checked !== false,
+    isBuildingProposal: isBuilding,
+    buildingData: isBuilding ? state.buildingData : null,
+    includeIndividualSheets: isBuilding ? ($("includeIndividualSheets")?.checked || false) : false,
+  };
+  return { isBuilding, est, selectedOption, hideFlags };
+}
+
+function viewProposalObjectInSampleView(proposalObj) {
+  if (!proposalObj) return false;
+  if (!state.internalUnlocked) {
+    openInternal();
+  }
+  if (typeof window.loadProposalState === "function") {
+    window.loadProposalState(proposalObj);
+  }
+  if (state.proposalMode === "multi_building") {
+    updateBuildingStudio();
+  } else if (!state.estimates) {
+    render();
+  }
+  const { est, selectedOption, hideFlags } = buildCurrentProposalPdfPayload();
+  openPdfSampleView(est, selectedOption, hideFlags);
+  return true;
+}
+
+async function viewLeadProposal(leadId, btn = null) {
+  let lead = (crmState.leads || []).find((l) => l.id === leadId) || null;
+  if (!lead) {
+    const leads = await fetchCrmLeads();
+    lead = leads.find((l) => l.id === leadId) || null;
+  }
+  if (!lead) return;
+
+  const origText = btn ? btn.textContent : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "⏳ Loading...";
+  }
+  try {
+    const foundProposal = await resolveProposalForLead(lead);
+    if (!foundProposal || !(foundProposal.stateData || foundProposal.state_data)) {
+      safeAlert(`No saved proposal found for "${lead.customer_name || "this lead"}"${lead.proposal_serial_no ? ` (${lead.proposal_serial_no})` : ""}.`);
+      return;
+    }
+    viewProposalObjectInSampleView(foundProposal);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
+}
+
+window.viewLeadProposal = viewLeadProposal;
 
 async function deleteLeadProposal(leadId) {
   const leads = await fetchCrmLeads();
@@ -8762,43 +8862,7 @@ const handleOpenPdfProposal = () => {
         }
       }
 
-      const est = state.estimates || { input: {}, options: [], recommended: {} };
-      const selectedOption = (state.selectedSystemIndex !== null && state.selectedSystemIndex >= 0 && est.options && state.selectedSystemIndex < est.options.length)
-        ? est.options[state.selectedSystemIndex]
-        : (est.recommended || {});
-        
-      if (state.internalUnlocked && state.costBreakupList) {
-        selectedOption.costBreakupList = state.costBreakupList;
-      }
-      if (state.systemIncludesText && state.systemIncludesText[selectedOption.systemType]) {
-        selectedOption.systemIncludesText = state.systemIncludesText[selectedOption.systemType];
-      }
-      const activePayMode = state.internalUnlocked
-        ? ($("internalPaymentMode")?.value || $("paymentMode")?.value || "upfront")
-        : ($("paymentMode")?.value || "upfront");
-      const hideFlags = {
-        showCadDiagram: $("showCadDiagram")?.checked !== false,
-        hidePayback: $("hidePayback")?.checked || false,
-        hideAreaFit: $("hideAreaFit")?.checked || false,
-        hideSubsidy: $("hideSubsidy")?.checked || false,
-        hideCost: $("hideCost")?.checked || false,
-        hideFinancing: (activePayMode !== "loan") || ($("hideFinancing")?.checked || false) || ($("hideCost")?.checked || false),
-        hideBankDetails: Boolean($("hideBankDetails")?.checked),
-        hideDcLogo: Boolean($("hideDcLogo")?.checked),
-        hideOtherPanelCategories: Boolean($("hideOtherPanelCategories")?.checked),
-        showFinancialBreakup: Boolean($("showFinancialBreakup")?.checked),
-        partnerCompany: getActivePartnerCompany(),
-        solarInstalled: $("solarInstalled")?.checked || false,
-        proposalSerialNo: $("proposalSerialNo")?.value || getNextProposalSerialNo(),
-        customerAddress: isBuilding ? (state.buildingConfig?.buildingAddress || "Pune, Maharashtra") : ($("customerAddress")?.value || "Pune, Maharashtra"),
-        saveEnergyCharges: $("saveEnergyCharges")?.checked !== false,
-        saveElectricityDuty: $("saveElectricityDuty")?.checked !== false,
-        saveWheelingFac: $("saveWheelingFac")?.checked !== false,
-        saveTodRebate: $("saveTodRebate")?.checked !== false,
-        isBuildingProposal: isBuilding,
-        buildingData: isBuilding ? state.buildingData : null,
-        includeIndividualSheets: isBuilding ? ($("includeIndividualSheets")?.checked || false) : false,
-      };
+      const { est, selectedOption, hideFlags } = buildCurrentProposalPdfPayload();
 
       // Open Sample View before printing/downloading
       openPdfSampleView(est, selectedOption, hideFlags);

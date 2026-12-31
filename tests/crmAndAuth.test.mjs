@@ -1060,4 +1060,59 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
       "ord-lost",
     ]);
   });
+
+  await t.test("12. CRM View Proposal Button Opens PDF Preview Directly", async () => {
+    const viewProp = {
+      proposalSerialNo: "DC/2026-27/PROP-9300",
+      customerName: "Ananya Deshmukh",
+      mobileNumber: "9822990011",
+      stateData: {
+        proposalMode: "single",
+        input: {
+          customerName: "Ananya Deshmukh",
+          customerAddress: "Baner, Pune",
+          mobileNumber: "9822990011",
+          monthlyUnits: 320,
+          monthlyBill: 3500,
+          sanctionedLoad: 4,
+          roofArea: 500,
+          panelType: "dcr",
+          panelWp: 550,
+          goal: "ongrid",
+        },
+        formValues: {
+          customerName: "Ananya Deshmukh",
+          monthlyUnits: 320,
+          monthlyBill: 3500,
+          sanctionedLoad: 4,
+          roofArea: 500,
+          panelType: "dcr",
+          panelWp: 550,
+        },
+        reportDisplay: {
+          proposalSerialNo: "DC/2026-27/PROP-9300",
+          customerAddress: "Baner, Pune",
+        },
+      },
+    };
+    const existingProps = JSON.parse(localStorage.getItem("solar_saved_proposals") || "[]");
+    localStorage.setItem("solar_saved_proposals", JSON.stringify([viewProp, ...existingProps]));
+    const existingLeads = JSON.parse(localStorage.getItem("solar_crm_leads") || "[]");
+    localStorage.setItem("solar_crm_leads", JSON.stringify([
+      { id: "lead-view-9300", customer_name: "Ananya Deshmukh", mobile_number: "9822990011", status: "won", proposal_serial_no: "DC/2026-27/PROP-9300", created_at: "2026-12-31T12:30:00Z" },
+      ...existingLeads,
+    ]));
+
+    await window.renderCrmDashboard("all", "", "all");
+    const row = document.querySelector('#crmLeadsTableBody tr[data-lead-id="lead-view-9300"]');
+    assert.ok(row, "Lead row with proposal must render");
+    const viewBtn = row.querySelector(".crm-view-proposal-btn");
+    assert.ok(viewBtn, "Lead row with proposal must include View Proposal button");
+
+    await window.viewLeadProposal("lead-view-9300", viewBtn);
+    const modal = document.getElementById("pdfSampleViewModal");
+    assert.equal(modal.style.display, "flex", "View Proposal must open the PDF sample view modal");
+    const pagesHtml = document.getElementById("pdfSampleViewPages").innerHTML;
+    assert.ok(pagesHtml.includes("Ananya Deshmukh"), "PDF preview must display the selected customer's proposal");
+  });
 });
