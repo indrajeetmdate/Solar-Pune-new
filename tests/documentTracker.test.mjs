@@ -16,12 +16,15 @@ import {
   validateUploadFile,
   buildStandardizedFilename,
   computeChecklistStats,
+  computeConsumerChecklistStats,
+  isConsumerVisibleDoc,
   checkLeadPaymentsComplete,
   generateDefaultAccessCode,
   normalizeAccessCode,
   buildWhatsAppShareUrl,
   buildZipUint8Array,
 } from "../src/documentCatalog.js";
+import { encodeGDriveRef, parseGDriveRef } from "../api/_gdriveApi.js";
 import { CRM_STATUS_MAP } from "../src/crm.js";
 import { archiveLeadDocumentsToGDrive } from "../api/_gdriveArchiver.js";
 import {
@@ -348,14 +351,24 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.equal(statusRes.body.requiresVerification, false);
 
     // Direct checklist access with valid 192-bit URL token (no password needed!)
+    // Consumer portal MUST ONLY show consumer-uploaded, non-system-generated docs (6 with loan, 4 without)
     const directChecklist = createMockRes();
     await publicHandler({ method: "GET", query: { action: "checklist", token: linkToken }, headers: {} }, directChecklist);
     assert.equal(directChecklist.statusCode, 200);
-    assert.equal(directChecklist.body.checklist.length, 19);
-    assert.equal(directChecklist.body.checklist[0].referenceUrl, CORE_SITE_DOCUMENTS[0].referenceUrl);
+    assert.deepEqual(
+      directChecklist.body.checklist.map((d) => d.code),
+      ["electricity_bill", "aadhaar_card", "pan_card", "bank_account_details", "property_tax_receipt", "it_return_3yr"]
+    );
+    assert.equal(directChecklist.body.checklist[0].referenceUrl, CORE_SITE_DOCUMENTS[3].referenceUrl);
+    assert.equal(computeConsumerChecklistStats([], false).total, 4);
+    assert.equal(computeConsumerChecklistStats([], true).total, 6);
+    assert.equal(isConsumerVisibleDoc(CORE_SITE_DOCUMENTS[0], true), false, "EToken (System Generated) must be hidden from consumer");
+    assert.equal(isConsumerVisibleDoc(CORE_SITE_DOCUMENTS[1], true), false, "Application Acknowledgement must be hidden");
+    assert.equal(isConsumerVisibleDoc(CORE_SITE_DOCUMENTS[2], true), false, "Net Metering Agreement must be hidden");
+    assert.equal(isConsumerVisibleDoc(CORE_SITE_DOCUMENTS[13], true), false, "Feasibility Document (Discom) must be hidden");
     const sessionToken = "";
 
-    // Consumer CANNOT upload Vendor doc
+    // Consumer CANNOT upload Vendor or System Generated doc
     const blockedUp = createMockRes();
     await publicHandler({
       method: "POST",
@@ -364,6 +377,14 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     }, blockedUp);
     assert.equal(blockedUp.statusCode, 403);
 
+    const blockedSysGen = createMockRes();
+    await publicHandler({
+      method: "POST",
+      headers: { "x-docs-session": sessionToken },
+      body: { action: "upload", token: linkToken, docCode: "etoken", filename: "etoken.pdf", mimeType: "application/pdf", fileBase64: SAMPLE_PDF_B64 },
+    }, blockedSysGen);
+    assert.equal(blockedSysGen.statusCode, 403);
+
     // Consumer CANNOT upload file > 300 KB
     const bigBuf = Buffer.alloc(MAX_DOCUMENT_BYTES + 100, 0x41);
     bigBuf.set(Buffer.from("%PDF-1.4"), 0);
@@ -371,13 +392,13 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     await publicHandler({
       method: "POST",
       headers: { "x-docs-session": sessionToken },
-      body: { action: "upload", token: linkToken, docCode: "etoken", filename: "huge.pdf", mimeType: "application/pdf", fileBase64: bigBuf.toString("base64") },
+      body: { action: "upload", token: linkToken, docCode: "electricity_bill", filename: "huge.pdf", mimeType: "application/pdf", fileBase64: bigBuf.toString("base64") },
     }, bigUp);
     assert.equal(bigUp.statusCode, 400);
     assert.match(bigUp.body.error, /300 KB/);
 
-    // Consumer uploads EToken (<= 300 KB) & Aadhaar & 3 Year IT Return
-    for (const code of ["etoken", "aadhaar_card", "it_return_3yr"]) {
+    // Consumer uploads Electricity Bill (<= 300 KB), Aadhaar & 3 Year IT Return
+    for (const code of ["electricity_bill", "aadhaar_card", "it_return_3yr"]) {
       const upRes = createMockRes();
       await publicHandler({
         method: "POST",
@@ -399,31 +420,46 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       assert.equal(vUp.statusCode, 200);
     }
 
-    // Consumer CAN download finalized Quotation, CANNOT download Vendor-only Photo of Solar PV Plant
+    // Consumer CAN download their own uploaded Electricity Bill, CANNOT download Vendor/Discom/System Generated docs
     const dlOk = createMockRes();
-    await publicHandler({ method: "GET", query: { action: "download", token: linkToken, docCode: "quotation_document" }, headers: { "x-docs-session": sessionToken } }, dlOk);
+    await publicHandler({ method: "GET", query: { action: "download", token: linkToken, docCode: "electricity_bill" }, headers: { "x-docs-session": sessionToken } }, dlOk);
     assert.equal(dlOk.statusCode, 200);
     assert.ok(dlOk.body.url.includes("sign/solar-site-documents"));
+
+    const dlVendorBlocked = createMockRes();
+    await publicHandler({ method: "GET", query: { action: "download", token: linkToken, docCode: "quotation_document" }, headers: { "x-docs-session": sessionToken } }, dlVendorBlocked);
+    assert.equal(dlVendorBlocked.statusCode, 403);
 
     const dlDenied = createMockRes();
     await publicHandler({ method: "GET", query: { action: "download", token: linkToken, docCode: "photo_solar_pv_plant" }, headers: { "x-docs-session": sessionToken } }, dlDenied);
     assert.equal(dlDenied.statusCode, 403);
 
-    // Vendor rejects EToken with reason -> consumer sees reason
+    // Vendor rejects Electricity Bill with reason -> consumer sees reason
     const rejRes = createMockRes();
     await vendorHandler({
       method: "POST",
       headers: { "x-vendor-token": vendorToken },
-      body: { action: "review", leadId: "lead-bldg-1", flatKey: "101", docCode: "etoken", status: "Rejected", rejectionReason: "Blurry scan" },
+      body: { action: "review", leadId: "lead-bldg-1", flatKey: "101", docCode: "electricity_bill", status: "Rejected", rejectionReason: "Blurry scan" },
     }, rejRes);
     assert.equal(rejRes.statusCode, 200);
     assert.equal(rejRes.body.document.status, "Rejected");
 
     const checkAfterRej = createMockRes();
     await publicHandler({ method: "GET", query: { action: "checklist", token: linkToken }, headers: { "x-docs-session": sessionToken } }, checkAfterRej);
-    const etokenItem = checkAfterRej.body.checklist.find((d) => d.code === "etoken");
-    assert.equal(etokenItem.status, "Rejected");
-    assert.equal(etokenItem.rejectionReason, "Blurry scan");
+    const billItem = checkAfterRej.body.checklist.find((d) => d.code === "electricity_bill");
+    assert.equal(billItem.status, "Rejected");
+    assert.equal(billItem.rejectionReason, "Blurry scan");
+
+    // Verify Google Drive ref encoding/decoding roundtrip
+    const encoded = encodeGDriveRef({
+      fileId: "1abcXYZ_fileId",
+      webViewLink: "https://drive.google.com/file/d/1abcXYZ_fileId/view",
+      folderPath: "gdrive://Solar_Site_Documents/PROP_1201/101/file.pdf",
+    });
+    const parsed = parseGDriveRef(encoded);
+    assert.equal(parsed.fileId, "1abcXYZ_fileId");
+    assert.equal(parsed.webViewLink, "https://drive.google.com/file/d/1abcXYZ_fileId/view");
+    assert.equal(parsed.folderPath, "gdrive://Solar_Site_Documents/PROP_1201/101/file.pdf");
 
     // Vendor uploads & downloads blank template
     const tplUp = createMockRes();
@@ -459,7 +495,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     await publicHandler({
       method: "POST",
       headers: { "x-docs-session": sessionToken },
-      body: { action: "upload", token: linkToken, docCode: "etoken", filename: "reupload.pdf", mimeType: "application/pdf", fileBase64: SAMPLE_PDF_B64 },
+      body: { action: "upload", token: linkToken, docCode: "electricity_bill", filename: "reupload.pdf", mimeType: "application/pdf", fileBase64: SAMPLE_PDF_B64 },
     }, lockedUp);
     assert.equal(lockedUp.statusCode, 403);
     assert.equal(lockedUp.body.isLocked, true);

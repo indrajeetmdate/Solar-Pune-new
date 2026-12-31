@@ -308,9 +308,9 @@ function renderRows(docs, dimInactive) {
     const rej = d.status === "Rejected" && d.rejectionReason
       ? '<div class="reject-txt">Reason: ' + esc(d.rejectionReason) + "</div>"
       : (d.archiveError ? '<div class="reject-txt">Drive archive error: ' + esc(d.archiveError) + "</div>" : "");
-    const dlBtn = d.hasFile && d.storageBackend !== "gdrive"
-      ? '<button type="button" class="btn" data-dl-code="' + esc(d.code) + '">↓</button>'
-      : (d.storageBackend === "gdrive" ? '<span class="pill" style="background:#ccfbf1; color:#0f766e;">On Drive</span>' : "");
+    const dlBtn = d.hasFile && (d.storageBackend !== "gdrive" || d.gdriveFileId)
+      ? '<button type="button" class="btn" data-dl-code="' + esc(d.code) + '" title="Download">↓</button>'
+      : (d.storageBackend === "gdrive" ? (d.gdriveWebViewLink ? '<a class="btn" href="' + esc(d.gdriveWebViewLink) + '" target="_blank" rel="noopener noreferrer">☁️ Drive</a>' : '<span class="pill" style="background:#ccfbf1; color:#0f766e;">On Drive</span>') : "");
     const approveBtn = d.hasFile && d.status !== "Approved"
       ? '<button type="button" class="btn btn-approve" data-approve-code="' + esc(d.code) + '" title="Approve document">✓</button>'
       : "";

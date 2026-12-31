@@ -2,14 +2,18 @@ import {
   STORAGE_BUCKET,
   DOCUMENT_CATALOG,
   getDocumentDefinition,
-  isDocActiveForLink,
+  isConsumerVisibleDoc,
   validateUploadFile,
   buildStandardizedFilename,
   sanitizeSlug,
-  computeChecklistStats,
-  resolveLinkAccessCode,
-  normalizeAccessCode,
+  computeConsumerChecklistStats,
 } from '../src/documentCatalog.js';
+import {
+  isGDriveApiConfigured,
+  uploadFileToGDrive,
+  downloadFileFromGDrive,
+  parseGDriveRef,
+} from './_gdriveApi.js';
 import {
   getDocsSupabase,
   constantTimeEqual,
@@ -46,11 +50,15 @@ function buildConsumerChecklist(docs = [], includeLoanDocs = false) {
   for (const row of Array.isArray(docs) ? docs : []) {
     if (row && row.doc_code) byCode.set(row.doc_code, row);
   }
+  // Strictly return ONLY consumer-uploaded, non-system-generated documents.
+  // Vendor docs, Discom docs, and System Generated docs are never exposed to consumers.
   return DOCUMENT_CATALOG
-    .filter((def) => isDocActiveForLink(def, includeLoanDocs))
+    .filter((def) => isConsumerVisibleDoc(def, includeLoanDocs))
     .map((def) => {
       const row = byCode.get(def.code) || null;
-      const hasFile = Boolean(row?.storage_path || row?.gdrive_path);
+      const gdriveRef = parseGDriveRef(row?.gdrive_path || '');
+      const hasFile = Boolean(row?.storage_path || gdriveRef.fileId || row?.gdrive_path);
+      const canDownloadNow = Boolean(row?.storage_path || gdriveRef.fileId);
       return {
         srNo: def.srNo,
         code: def.code,
@@ -60,15 +68,15 @@ function buildConsumerChecklist(docs = [], includeLoanDocs = false) {
         description: def.description,
         referenceUrl: def.referenceUrl || null,
         requiredFor: def.requiredFor || [],
-        consumerCanUpload: Boolean(def.consumerCanUpload),
-        consumerCanDownload: Boolean(def.consumerCanDownload),
+        consumerCanUpload: true,
+        consumerCanDownload: true,
         status: row?.status || 'Pending',
         rejectionReason: row?.status === 'Rejected' ? (row?.rejection_reason || null) : null,
         hasFile,
-        storageBackend: row?.storage_backend || (row?.gdrive_path ? 'gdrive' : 'supabase'),
-        canDownloadNow: Boolean(def.consumerCanDownload && row?.storage_path),
-        storedFilename: hasFile && def.consumerCanDownload ? (row?.stored_filename || null) : null,
-        sizeBytes: hasFile && def.consumerCanDownload ? (row?.size_bytes || null) : null,
+        storageBackend: row?.storage_backend || (gdriveRef.fileId ? 'gdrive' : 'supabase'),
+        canDownloadNow,
+        storedFilename: hasFile ? (row?.stored_filename || null) : null,
+        sizeBytes: hasFile ? (row?.size_bytes || null) : null,
         uploadedAt: row?.uploaded_at || null,
         uploadedBy: row?.uploaded_by || null,
       };
@@ -155,7 +163,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
           const { data: docs, error: docErr } = await fetchConsumerDocs(supabase, link.lead_id, link.flat_key);
           if (docErr) throw docErr;
           const checklist = buildConsumerChecklist(docs || [], Boolean(link.include_loan_docs));
-          const stats = computeChecklistStats(docs || [], Boolean(link.include_loan_docs));
+          const stats = computeConsumerChecklistStats(docs || [], Boolean(link.include_loan_docs));
           return res.status(200).json({
             success: true,
             site: {
@@ -173,20 +181,28 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
         if (action === 'download') {
           const docCode = String(query.docCode || '').trim();
           const docDef = getDocumentDefinition(docCode);
-          if (!docDef || !isDocActiveForLink(docDef, Boolean(link.include_loan_docs))) {
-            return res.status(400).json({ success: false, error: 'Invalid document code.' });
-          }
-          if (!docDef.consumerCanDownload) {
-            return res.status(403).json({ success: false, error: 'This document is for internal vendor processing only.' });
+          if (!docDef || !isConsumerVisibleDoc(docDef, Boolean(link.include_loan_docs))) {
+            return res.status(403).json({ success: false, error: 'This document is not accessible from the consumer upload portal.' });
           }
           const { data: row, error: rowErr } = await supabase
             .from('solar_site_documents')
-            .select('storage_path, stored_filename, mime_type, size_bytes')
+            .select('storage_path, storage_backend, gdrive_path, stored_filename, mime_type, size_bytes')
             .eq('lead_id', link.lead_id)
             .eq('flat_key', link.flat_key)
             .eq('doc_code', docCode)
             .maybeSingle();
           if (rowErr) throw rowErr;
+          const gdriveRef = parseGDriveRef(row?.gdrive_path || '');
+          if (row && (row.storage_backend === 'gdrive' || gdriveRef.fileId) && gdriveRef.fileId) {
+            const buf = await downloadFileFromGDrive(gdriveRef.fileId);
+            return res.status(200).json({
+              success: true,
+              filename: row.stored_filename || `${docCode}.pdf`,
+              mimeType: row.mime_type || 'application/pdf',
+              sizeBytes: buf.length,
+              dataUrl: `data:${row.mime_type || 'application/pdf'};base64,${buf.toString('base64')}`,
+            });
+          }
           if (!row || !row.storage_path) {
             return res.status(404).json({ success: false, error: 'Document has not been uploaded yet.' });
           }
@@ -239,7 +255,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
 
           const sessionToken = createConsumerSessionToken(link);
           const checklist = buildConsumerChecklist(docs || [], Boolean(link.include_loan_docs));
-          const stats = computeChecklistStats(docs || [], Boolean(link.include_loan_docs));
+          const stats = computeConsumerChecklistStats(docs || [], Boolean(link.include_loan_docs));
 
           return res.status(200).json({
             success: true,
@@ -267,13 +283,10 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
 
           const docCode = String(body.docCode || '').trim();
           const docDef = getDocumentDefinition(docCode);
-          if (!docDef || !isDocActiveForLink(docDef, Boolean(link.include_loan_docs))) {
-            return res.status(400).json({ success: false, error: 'Invalid or inactive document slot.' });
-          }
-          if (!docDef.consumerCanUpload) {
+          if (!docDef || !isConsumerVisibleDoc(docDef, Boolean(link.include_loan_docs))) {
             return res.status(403).json({
               success: false,
-              error: 'Only the solar vendor team can upload this document.',
+              error: 'Only consumer-uploaded documents can be submitted from this portal.',
             });
           }
 
@@ -295,7 +308,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
           // Delete previous object when replacing (no version history!)
           const { data: existingDoc } = await supabase
             .from('solar_site_documents')
-            .select('storage_path')
+            .select('storage_path, gdrive_path')
             .eq('lead_id', link.lead_id)
             .eq('flat_key', link.flat_key)
             .eq('doc_code', docCode)
@@ -307,52 +320,88 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
             mimeType: check.mimeType,
             filename: body.filename || `file.${check.extension}`,
           });
-          const storagePath = `leads/${sanitizeSlug(link.lead_id, 'lead')}/${sanitizeSlug(link.flat_key, 'MAIN')}/${storedFilename}`;
-
-          if (existingDoc?.storage_path && existingDoc.storage_path !== storagePath) {
-            try {
-              await supabase.storage.from(STORAGE_BUCKET).remove([existingDoc.storage_path]);
-            } catch (_) {}
-          }
-
-          const { error: uploadErr } = await supabase.storage
-            .from(STORAGE_BUCKET)
-            .upload(storagePath, fileBuf, {
-              contentType: check.mimeType,
-              upsert: true,
-            });
-          if (uploadErr) throw uploadErr;
 
           const nowIso = new Date().toISOString();
-          const { data: saved, error: saveErr } = await supabase
+          let storagePath = null;
+          let storageBackend = 'supabase';
+          let gdrivePath = null;
+
+          if (isGDriveApiConfigured()) {
+            const folderRef = `${sanitizeSlug(link.proposal_serial_no || link.lead_id, 'LEAD')}_${sanitizeSlug(link.customer_name || 'Customer', 'Customer')}`;
+            const flatSlug = sanitizeSlug(link.flat_key, 'MAIN');
+            const prevDriveRef = parseGDriveRef(existingDoc?.gdrive_path || '');
+            const uploaded = await uploadFileToGDrive({
+              folderParts: [folderRef, flatSlug],
+              filename: storedFilename,
+              mimeType: check.mimeType,
+              buffer: fileBuf,
+              existingFileId: prevDriveRef.fileId,
+            });
+            storageBackend = 'gdrive';
+            gdrivePath = uploaded.gdriveRef;
+            if (existingDoc?.storage_path) {
+              try { await supabase.storage.from(STORAGE_BUCKET).remove([existingDoc.storage_path]); } catch (_) {}
+            }
+          } else {
+            storagePath = `leads/${sanitizeSlug(link.lead_id, 'lead')}/${sanitizeSlug(link.flat_key, 'MAIN')}/${storedFilename}`;
+            if (existingDoc?.storage_path && existingDoc.storage_path !== storagePath) {
+              try {
+                await supabase.storage.from(STORAGE_BUCKET).remove([existingDoc.storage_path]);
+              } catch (_) {}
+            }
+            const { error: uploadErr } = await supabase.storage
+              .from(STORAGE_BUCKET)
+              .upload(storagePath, fileBuf, {
+                contentType: check.mimeType,
+                upsert: true,
+              });
+            if (uploadErr) throw uploadErr;
+          }
+
+          const upsertPayload = {
+            link_id: link.id,
+            lead_id: link.lead_id,
+            flat_key: link.flat_key,
+            doc_code: docCode,
+            status: 'Uploaded',
+            rejection_reason: null,
+            storage_path: storagePath,
+            storage_backend: storageBackend,
+            gdrive_path: gdrivePath,
+            stored_filename: storedFilename,
+            original_filename: String(body.filename || storedFilename).slice(0, 255),
+            mime_type: check.mimeType,
+            size_bytes: fileBuf.length,
+            uploaded_by: 'consumer',
+            uploaded_by_name: link.customer_name || 'Consumer',
+            uploaded_at: nowIso,
+            reviewed_by: null,
+            reviewed_at: null,
+            updated_at: nowIso,
+          };
+
+          let { data: saved, error: saveErr } = await supabase
             .from('solar_site_documents')
-            .upsert({
-              link_id: link.id,
-              lead_id: link.lead_id,
-              flat_key: link.flat_key,
-              doc_code: docCode,
-              status: 'Uploaded',
-              rejection_reason: null,
-              storage_path: storagePath,
-              stored_filename: storedFilename,
-              original_filename: String(body.filename || storedFilename).slice(0, 255),
-              mime_type: check.mimeType,
-              size_bytes: fileBuf.length,
-              uploaded_by: 'consumer',
-              uploaded_by_name: link.customer_name || 'Consumer',
-              uploaded_at: nowIso,
-              reviewed_by: null,
-              reviewed_at: null,
-              updated_at: nowIso,
-            }, { onConflict: 'lead_id,flat_key,doc_code' })
+            .upsert(upsertPayload, { onConflict: 'lead_id,flat_key,doc_code' })
             .select('doc_code, status, rejection_reason, stored_filename, size_bytes, uploaded_at, uploaded_by')
             .single();
+          if (saveErr && isMissingColumnError(saveErr)) {
+            const { storage_backend, gdrive_path, ...basePayload } = upsertPayload;
+            const retry = await supabase
+              .from('solar_site_documents')
+              .upsert(basePayload, { onConflict: 'lead_id,flat_key,doc_code' })
+              .select('doc_code, status, rejection_reason, stored_filename, size_bytes, uploaded_at, uploaded_by')
+              .single();
+            saved = retry.data;
+            saveErr = retry.error;
+          }
           if (saveErr) throw saveErr;
 
           return res.status(200).json({
             success: true,
             document: {
               ...saved,
+              storageBackend,
               hasFile: true,
               canDownloadNow: true,
             },

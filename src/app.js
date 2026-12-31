@@ -12640,11 +12640,12 @@ async function handleCrmDocsIframeAction(data = {}) {
         { headers: getVendorAuthHeaders(), cache: "no-store" }
       );
       const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json.success || !json.url) {
-        renderDocumentTrackerIframe({ errorMessage: json.error || "Could not download file." });
+      const dlTarget = json.dataUrl || json.url;
+      if (!res.ok || !json.success || !dlTarget) {
+        renderDocumentTrackerIframe({ errorMessage: json.message || json.error || "Could not download file." });
         return;
       }
-      await triggerSignedDownloadUrl(json.url, json.filename);
+      await triggerSignedDownloadUrl(dlTarget, json.filename);
       return;
     }
 

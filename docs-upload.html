@@ -413,11 +413,11 @@
           </div>
         </div>
 
-        <div class="card">
+        <div id="coreDocsCard" class="card">
           <div class="section-head">
             <div>
-              <h3>1. Solar Site Processing Documents (14 Documents)</h3>
-              <div class="muted">Upload your 4 Consumer documents &amp; download finalized Vendor/Discom documents</div>
+              <h3>1. Electricity Bill (Required from Consumer)</h3>
+              <div class="muted">Upload your latest electricity bill with the reference sample linked below</div>
             </div>
           </div>
           <div id="coreDocsList" class="doc-list"></div>
@@ -579,6 +579,7 @@
         const subsidyDocs = list.filter((d) => d.group === "subsidy_disbursal");
         const loanDocs = list.filter((d) => d.group === "loan_application");
 
+        el("coreDocsCard").classList.toggle("hidden", coreDocs.length === 0);
         el("coreDocsList").innerHTML = coreDocs.map((d) => renderDocItem(d, isLocked)).join("");
         el("subsidyDocsList").innerHTML = subsidyDocs.map((d) => renderDocItem(d, isLocked)).join("");
 
@@ -631,14 +632,17 @@
             { headers: { "X-Docs-Session": sessionToken }, cache: "no-store" }
           );
           const json = await res.json();
-          if (!res.ok || !json.success || !json.url) {
+          const dlTarget = json.dataUrl || json.url;
+          if (!res.ok || !json.success || !dlTarget) {
             showToast(json.error || "Could not download file.", true);
             return;
           }
           const a = document.createElement("a");
-          a.href = json.url;
-          a.target = "_blank";
-          a.rel = "noopener noreferrer";
+          a.href = dlTarget;
+          if (!json.dataUrl) {
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+          }
           a.download = json.filename || "";
           document.body.appendChild(a);
           a.click();

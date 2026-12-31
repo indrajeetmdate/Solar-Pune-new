@@ -24,6 +24,13 @@ import {
   formatDocsSupabaseError,
 } from './_docsSecurity.js';
 import { archiveLeadDocumentsToGDrive } from './_gdriveArchiver.js';
+import {
+  isGDriveApiConfigured,
+  uploadFileToGDrive,
+  downloadFileFromGDrive,
+  deleteFileFromGDrive,
+  parseGDriveRef,
+} from './_gdriveApi.js';
 
 function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
   const byCode = new Map();
@@ -58,7 +65,9 @@ function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
       rejectionReason: row?.rejection_reason || null,
       hasFile: Boolean(row?.storage_path || row?.gdrive_path),
       storageBackend: row?.storage_backend || (row?.gdrive_path ? 'gdrive' : 'supabase'),
-      gdrivePath: row?.gdrive_path || null,
+      gdrivePath: parseGDriveRef(row?.gdrive_path || '').folderPath || row?.gdrive_path || null,
+      gdriveWebViewLink: parseGDriveRef(row?.gdrive_path || '').webViewLink || null,
+      gdriveFileId: parseGDriveRef(row?.gdrive_path || '').fileId || null,
       archivedAt: row?.archived_at || null,
       archiveError: row?.archive_error || null,
       storedFilename: row?.stored_filename || null,
@@ -307,6 +316,19 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
           if (!row || (!row.storage_path && !row.gdrive_path)) {
             return res.status(404).json({ success: false, error: 'File not uploaded yet.' });
           }
+          const gdriveRef = parseGDriveRef(row.gdrive_path || '');
+          if (gdriveRef.fileId) {
+            const buf = await downloadFileFromGDrive(gdriveRef.fileId);
+            return res.status(200).json({
+              success: true,
+              storageBackend: 'gdrive',
+              filename: row.stored_filename || `${docCode}.pdf`,
+              mimeType: row.mime_type || 'application/pdf',
+              sizeBytes: buf.length,
+              webViewLink: gdriveRef.webViewLink,
+              dataUrl: `data:${row.mime_type || 'application/pdf'};base64,${buf.toString('base64')}`,
+            });
+          }
           if (row.storage_backend === 'gdrive' || (!row.storage_path && row.gdrive_path)) {
             return res.status(200).json({
               success: true,
@@ -340,20 +362,29 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             .eq('lead_id', leadId)
             .eq('flat_key', flatKey);
           if (error) throw error;
-          const uploadedRows = (docs || []).filter((d) => d && d.storage_path);
+          const uploadedRows = (docs || []).filter((d) => d && (d.storage_path || parseGDriveRef(d.gdrive_path || '').fileId));
           if (uploadedRows.length === 0) {
             return res.status(404).json({ success: false, error: 'No uploaded documents to bundle yet.' });
           }
           const entries = [];
           for (const row of uploadedRows) {
-            const { data: blob, error: dlErr } = await supabase.storage
-              .from(STORAGE_BUCKET)
-              .download(row.storage_path);
-            if (dlErr || !blob) continue;
-            const ab = await blob.arrayBuffer();
+            const gdriveRef = parseGDriveRef(row.gdrive_path || '');
+            let bytes = null;
+            if (gdriveRef.fileId) {
+              try {
+                bytes = new Uint8Array(await downloadFileFromGDrive(gdriveRef.fileId));
+              } catch (_) { continue; }
+            } else if (row.storage_path) {
+              const { data: blob, error: dlErr } = await supabase.storage
+                .from(STORAGE_BUCKET)
+                .download(row.storage_path);
+              if (dlErr || !blob) continue;
+              bytes = new Uint8Array(await blob.arrayBuffer());
+            }
+            if (!bytes) continue;
             entries.push({
               name: row.stored_filename || `${row.doc_code}.pdf`,
-              data: new Uint8Array(ab),
+              data: bytes,
               date: row.uploaded_at ? new Date(row.uploaded_at) : new Date(),
             });
           }
@@ -630,19 +661,19 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             return res.status(400).json({ success: false, error: check.error });
           }
 
-          // Lookup existing doc row to delete old storage object (no version history!)
+          // Lookup existing doc row to delete old object (no version history!)
           const { data: existingDoc } = await supabase
             .from('solar_site_documents')
-            .select('storage_path')
+            .select('storage_path, gdrive_path')
             .eq('lead_id', leadId)
             .eq('flat_key', flatKey)
             .eq('doc_code', docCode)
             .maybeSingle();
 
-          // Lookup link row id if present
+          // Lookup link row id + metadata if present
           const { data: linkRow } = await supabase
             .from('solar_document_links')
-            .select('id')
+            .select('id, proposal_serial_no, customer_name')
             .eq('lead_id', leadId)
             .eq('flat_key', flatKey)
             .maybeSingle();
@@ -653,23 +684,44 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             mimeType: check.mimeType,
             filename: body.filename || `file.${check.extension}`,
           });
-          const storagePath = `leads/${sanitizeSlug(leadId, 'lead')}/${sanitizeSlug(flatKey, 'MAIN')}/${storedFilename}`;
-
-          if (existingDoc?.storage_path && existingDoc.storage_path !== storagePath) {
-            try {
-              await supabase.storage.from(STORAGE_BUCKET).remove([existingDoc.storage_path]);
-            } catch (_) {}
-          }
-
-          const { error: uploadErr } = await supabase.storage
-            .from(STORAGE_BUCKET)
-            .upload(storagePath, fileBuf, {
-              contentType: check.mimeType,
-              upsert: true,
-            });
-          if (uploadErr) throw uploadErr;
 
           const nowIso = new Date().toISOString();
+          let storagePath = null;
+          let storageBackend = 'supabase';
+          let gdrivePath = null;
+
+          if (isGDriveApiConfigured()) {
+            const folderRef = `${sanitizeSlug(linkRow?.proposal_serial_no || leadId, 'LEAD')}_${sanitizeSlug(linkRow?.customer_name || 'Customer', 'Customer')}`;
+            const flatSlug = sanitizeSlug(flatKey, 'MAIN');
+            const prevDriveRef = parseGDriveRef(existingDoc?.gdrive_path || '');
+            const uploaded = await uploadFileToGDrive({
+              folderParts: [folderRef, flatSlug],
+              filename: storedFilename,
+              mimeType: check.mimeType,
+              buffer: fileBuf,
+              existingFileId: prevDriveRef.fileId,
+            });
+            storageBackend = 'gdrive';
+            gdrivePath = uploaded.gdriveRef;
+            if (existingDoc?.storage_path) {
+              try { await supabase.storage.from(STORAGE_BUCKET).remove([existingDoc.storage_path]); } catch (_) {}
+            }
+          } else {
+            storagePath = `leads/${sanitizeSlug(leadId, 'lead')}/${sanitizeSlug(flatKey, 'MAIN')}/${storedFilename}`;
+            if (existingDoc?.storage_path && existingDoc.storage_path !== storagePath) {
+              try {
+                await supabase.storage.from(STORAGE_BUCKET).remove([existingDoc.storage_path]);
+              } catch (_) {}
+            }
+            const { error: uploadErr } = await supabase.storage
+              .from(STORAGE_BUCKET)
+              .upload(storagePath, fileBuf, {
+                contentType: check.mimeType,
+                upsert: true,
+              });
+            if (uploadErr) throw uploadErr;
+          }
+
           const upsertRow = {
             link_id: linkRow?.id || null,
             lead_id: leadId,
@@ -678,8 +730,8 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             status: 'Uploaded',
             rejection_reason: null,
             storage_path: storagePath,
-            storage_backend: 'supabase',
-            gdrive_path: null,
+            storage_backend: storageBackend,
+            gdrive_path: gdrivePath,
             archived_at: null,
             archive_error: null,
             stored_filename: storedFilename,
@@ -756,11 +808,15 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
           }
           const { data: existingDoc } = await supabase
             .from('solar_site_documents')
-            .select('storage_path')
+            .select('storage_path, gdrive_path')
             .eq('lead_id', leadId)
             .eq('flat_key', flatKey)
             .eq('doc_code', docCode)
             .maybeSingle();
+          const prevDriveRef = parseGDriveRef(existingDoc?.gdrive_path || '');
+          if (prevDriveRef.fileId) {
+            await deleteFileFromGDrive(prevDriveRef.fileId);
+          }
           if (existingDoc?.storage_path) {
             try {
               await supabase.storage.from(STORAGE_BUCKET).remove([existingDoc.storage_path]);

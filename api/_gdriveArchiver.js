@@ -130,6 +130,19 @@ export async function archiveLeadDocumentsToGDrive({
     }
 
     const toMove = (docs || []).filter((d) => d && d.storage_path && d.storage_backend !== 'gdrive');
+    if (toMove.length === 0) {
+      // All files are already stored directly on Google Drive (zero Supabase copies left)
+      await supabase
+        .from('solar_document_links')
+        .update({
+          archive_status: 'archived',
+          archived_to_gdrive_at: link.archived_to_gdrive_at || nowIso,
+          gdrive_folder_path: gdriveFolderUri,
+          updated_at: nowIso,
+        })
+        .eq('id', link.id);
+      continue;
+    }
     let flatFailed = false;
 
     for (const doc of toMove) {

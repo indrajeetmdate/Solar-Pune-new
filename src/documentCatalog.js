@@ -338,6 +338,22 @@ export function isDocActiveForLink(docDef, includeLoanDocs = false) {
   return true;
 }
 
+/**
+ * Consumer upload portal visibility rule:
+ * ONLY documents to be uploaded by consumers that are NOT system-generated.
+ * (Hides ALL Vendor docs, ALL Discom docs, and ALL System Generated docs.)
+ */
+export function isConsumerVisibleDoc(docDef, includeLoanDocs = false) {
+  if (!isDocActiveForLink(docDef, includeLoanDocs)) return false;
+  if (docDef.type !== 'Consumer') return false;
+  if (/system generated/i.test(String(docDef.description || ''))) return false;
+  return Boolean(docDef.consumerCanUpload);
+}
+
+export function getConsumerVisibleDocuments(includeLoanDocs = false) {
+  return DOCUMENT_CATALOG.filter((d) => isConsumerVisibleDoc(d, includeLoanDocs));
+}
+
 export function getActiveDocuments(includeLoanDocs = false) {
   return DOCUMENT_CATALOG.filter((d) => isDocActiveForLink(d, includeLoanDocs));
 }
@@ -524,6 +540,15 @@ export function normalizeFlatKey(flatKey) {
 
 export function computeChecklistStats(documents = [], includeLoanDocs = false) {
   const activeDefs = getActiveDocuments(includeLoanDocs);
+  return computeStatsForDefs(documents, activeDefs);
+}
+
+export function computeConsumerChecklistStats(documents = [], includeLoanDocs = false) {
+  const consumerDefs = getConsumerVisibleDocuments(includeLoanDocs);
+  return computeStatsForDefs(documents, consumerDefs);
+}
+
+function computeStatsForDefs(documents = [], activeDefs = []) {
   const byCode = new Map();
   for (const row of Array.isArray(documents) ? documents : []) {
     if (row && row.doc_code) byCode.set(row.doc_code, row);
@@ -611,7 +636,7 @@ export function buildWhatsAppShareUrl({ phone = '', customerName = 'Customer', f
     unlockLine,
     '',
     'Documents to upload:',
-    '• Site Docs: EToken, Application Acknowledgement, Net Metering Agreement, Electricity Bill',
+    '• Electricity Bill',
     '• Subsidy Disbursal: Aadhaar Card, PAN Card, Bank Account Details' + loanLine,
     '',
     'Max file size: 300 KB per file (PDF / JPG / PNG / WEBP). Reference samples are linked next to each document.',
