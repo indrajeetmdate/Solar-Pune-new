@@ -12023,7 +12023,7 @@ function buildPaymentCsv() {
     sumCol,
     sumPend
   ].map(csvCell).join(','));
-  return lines.join('\n');
+  return lines.join('\\n');
 }
 document.getElementById("filterInput").addEventListener("input", (e) => renderTable(e.target.value));
 document.getElementById("exportCsvBtn").addEventListener("click", () => {
