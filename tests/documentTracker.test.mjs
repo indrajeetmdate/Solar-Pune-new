@@ -25,6 +25,11 @@ import {
   buildWhatsAppShareUrl,
   buildZipUint8Array,
 } from "../src/documentCatalog.js";
+import {
+  calculateQuotation306010,
+  buildQuotationDocHtml,
+  buildQuotationDocPdf,
+} from "../src/quotationDocGenerator.js";
 import { jsPDF } from "jspdf";
 import {
   parseBulkSerials,
@@ -833,5 +838,54 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.ok(indexHtml.includes('id="dcrSaveToDriveBtn"'));
     const trackerSrc = fs.readFileSync(path.join(projectRoot, "src/documentTrackerView.js"), "utf-8");
     assert.ok(trackerSrc.includes("data-gen-dcr"));
+    assert.ok(trackerSrc.includes("data-gen-quo"));
+  });
+
+  await t.test("7. Commercial Quotation Document generator uses 30/60/10 payment terms & stays < 300 KB", () => {
+    const pay = calculateQuotation306010(220000);
+    assert.deepEqual(pay, { total: 220000, phase1: 66000, phase2: 132000, phase3: 22000 });
+
+    const sampleQuo = {
+      date: "08-09-2026",
+      signDate: "08.09.2026",
+      customerName: "Shri Date Milind Yashwant",
+      customerAddress: "SN. 32/2B, PL 4, Erandawana, Shramasaphalya Socy.,\nPune, Maharashtra - 411004",
+      consumerNo: "160250022510",
+      grossCost: 220000,
+      subsidyAmount: 78000,
+      panelMake: "Sova Solar",
+      panelCount: 6,
+      panelWp: 590,
+      inverterPhaseLabel: "Single-Phase",
+    };
+
+    const html = buildQuotationDocHtml(sampleQuo);
+    [
+      "DATLION CNERGY PVT. LTD.",
+      "COMMERCIAL QUOTATION FOR ROOFTOP SOLAR PV SYSTEM",
+      "1. Project Overview &amp; Commercial Summary",
+      "2. Technical Specifications of Major Equipment",
+      "3. Payment Terms",
+      "4. Terms &amp; Warranties",
+      "30%",
+      "60%",
+      "10%",
+      "66,000/-",
+      "1,32,000/-",
+      "22,000/-",
+      "1,42,000/-",
+      "3.54 kWp total (6 x 590 Wp)",
+      "AC_sign.png",
+      "For Datlion Cnergy Private Limited",
+    ].forEach((phrase) => assert.ok(html.includes(phrase), `Quotation HTML missing: ${phrase}`));
+
+    const pdf = buildQuotationDocPdf(sampleQuo, jsPDF);
+    const pdfBuf = Buffer.from(pdf.output("arraybuffer"));
+    assert.equal(pdfBuf.subarray(0, 4).toString("utf8"), "%PDF");
+    assert.ok(pdfBuf.length > 1000 && pdfBuf.length <= MAX_DOCUMENT_BYTES, `Quotation PDF must be <= 300 KB (got ${pdfBuf.length})`);
+
+    const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
+    assert.ok(indexHtml.includes('id="quotationDocDialog"'));
+    assert.ok(indexHtml.includes('id="quoSaveToDriveBtn"'));
   });
 });

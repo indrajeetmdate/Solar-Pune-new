@@ -368,7 +368,9 @@ function renderRows(docs, dimInactive) {
       : "";
     const genBtn = d.code === "dcr_declaration"
       ? '<button type="button" class="btn btn-ref" data-gen-dcr="1" title="Generate Annexure-I DCR Declaration PDF">📝 Create</button>'
-      : "";
+      : (d.code === "quotation_document"
+          ? '<button type="button" class="btn btn-ref" data-gen-quo="1" title="Generate Commercial Quotation PDF (30/60/10)">📝 Create</button>'
+          : "");
     return (
       '<tr class="' + (inactive ? "row-inactive" : "") + '">' +
         "<td><strong>" + esc(d.srNo) + "</strong></td>" +
@@ -598,6 +600,9 @@ function bindEvents() {
 
   document.querySelectorAll("[data-gen-dcr]").forEach((btn) => {
     btn.addEventListener("click", () => post({ op: "generate_dcr" }));
+  });
+  document.querySelectorAll("[data-gen-quo]").forEach((btn) => {
+    btn.addEventListener("click", () => post({ op: "generate_quotation" }));
   });
   document.querySelectorAll("[data-up-code]").forEach((btn) => {
     btn.addEventListener("click", () => {

@@ -46,6 +46,12 @@ import {
   buildDcrDeclarationPdf,
   loadCompactImageDataUrl,
 } from "./dcrDeclarationGenerator.js";
+import {
+  formatIndianRupeesPlain,
+  calculateQuotation306010,
+  buildQuotationDocHtml,
+  buildQuotationDocPdf,
+} from "./quotationDocGenerator.js";
 
 const INTERNAL_PASSPHRASE_KEY = "puneSolarInternalPassphrase";
 
@@ -12774,6 +12780,10 @@ async function handleCrmDocsIframeAction(data = {}) {
     await openDcrGeneratorModal(docTrackerState.lead, flatKey);
     return;
   }
+  if (op === "generate_quotation") {
+    await openQuotationDocModal(docTrackerState.lead, flatKey);
+    return;
+  }
   if (op === "toggle_subsidy_mode") {
     const nextVal = Boolean(data.isSubsidy);
     const activeFlat = docTrackerState.flats.find((f) => f.flatKey === flatKey) || docTrackerState.flats[0] || {};
@@ -13342,6 +13352,194 @@ function initDcrGeneratorUI() {
 
 initDcrGeneratorUI();
 window.openDcrGeneratorModal = openDcrGeneratorModal;
+
+// ==============================================================================
+// Commercial Quotation Document Generator Modal Controller (Slot #13)
+// ==============================================================================
+const quoGenState = {
+  lead: null,
+  flatKey: "MAIN",
+};
+
+function readQuoFormData() {
+  const gross = Number($("quoGrossInput")?.value) || 0;
+  const subsidy = Number($("quoSubsidyInput")?.value) || 0;
+  return {
+    date: $("quoDateInput")?.value?.trim() || formatDashedDate(),
+    signDate: $("quoSignDateInput")?.value?.trim() || formatDottedDate(),
+    customerName: $("quoCustomerNameInput")?.value?.trim() || "",
+    customerAddress: $("quoCustomerAddrInput")?.value?.trim() || "",
+    consumerNo: $("quoConsumerNoInput")?.value?.trim() || "",
+    grossCost: gross,
+    subsidyAmount: subsidy,
+    isSubsidy: subsidy > 0,
+    panelCount: Number($("quoPanelCountInput")?.value) || 6,
+    panelWp: Number($("quoPanelWpInput")?.value) || 590,
+    panelMake: $("quoPanelMakeInput")?.value?.trim() || "Sova Solar",
+    inverterPhaseLabel: $("quoInvPhaseInput")?.value || "Single-Phase",
+    includeStamp: Boolean($("quoIncludeStampInput")?.checked),
+  };
+}
+
+function renderQuoPreview() {
+  const data = readQuoFormData();
+  const net = Math.max(0, Math.round(data.grossCost) - Math.round(data.subsidyAmount));
+  if ($("quoNetDisplay")) $("quoNetDisplay").value = `₹ ${formatIndianRupeesPlain(net)}`;
+  const p = calculateQuotation306010(data.grossCost);
+  if ($("quoPaySplitHint")) {
+    $("quoPaySplitHint").innerHTML =
+      `<strong>30/60/10 Split:</strong> P1 (30%) <strong>Rs. ${formatIndianRupeesPlain(p.phase1)}</strong> · ` +
+      `P2 (60%) <strong>Rs. ${formatIndianRupeesPlain(p.phase2)}</strong> · ` +
+      `P3 (10%) <strong>Rs. ${formatIndianRupeesPlain(p.phase3)}</strong>`;
+  }
+  const host = $("quoPreviewHost");
+  if (host) host.innerHTML = buildQuotationDocHtml(data);
+}
+
+async function openQuotationDocModal(lead = null, flatKey = "MAIN") {
+  quoGenState.lead = lead || docTrackerState.lead || null;
+  quoGenState.flatKey = flatKey || docTrackerState.activeFlatKey || "MAIN";
+  const activeFlat = docTrackerState.flats.find((f) => f.flatKey === quoGenState.flatKey) || docTrackerState.flats[0] || {};
+  const prop = quoGenState.lead ? await resolveProposalForLead(quoGenState.lead) : null;
+  let sData = prop?.stateData || prop?.state_data || null;
+  if (typeof sData === "string") {
+    try { sData = JSON.parse(sData); } catch (_) { sData = null; }
+  }
+  const rec = sData?.state?.estimates?.recommended || null;
+  const gross = Math.round(Number(rec?.totalPreSubsidy || prop?.total_cost || quoGenState.lead?.estimated_cost || 220000));
+  const sub = activeFlat.isSubsidy === false ? 0 : Math.round(Number(rec?.subsidy ?? 78000));
+  const panelWp = Number(sData?.formValues?.panelWp || sData?.input?.panelWp || rec?.sizing?.panelWp || 590);
+  const panelCount = Math.max(1, Math.round(Number(rec?.sizing?.panelCount || rec?.panelLayout?.numPanels || 6)));
+  const panelMake = sData?.formValues?.panelMake || sData?.input?.panelMake || "Sova Solar";
+  const phaseRaw = String(rec?.inverterPhase || rec?.inverterModel || "").toLowerCase();
+  const invPhase = phaseRaw.includes("3") || phaseRaw.includes("three") ? "Three-Phase" : "Single-Phase";
+
+  if ($("quoDateInput")) $("quoDateInput").value = formatDashedDate();
+  if ($("quoSignDateInput")) $("quoSignDateInput").value = formatDottedDate();
+  if ($("quoCustomerNameInput")) $("quoCustomerNameInput").value = activeFlat.customerName || quoGenState.lead?.customer_name || "";
+  if ($("quoCustomerAddrInput")) $("quoCustomerAddrInput").value = quoGenState.lead?.customer_address || sData?.input?.customerAddress || "Pune, Maharashtra";
+  if ($("quoConsumerNoInput")) $("quoConsumerNoInput").value = activeFlat.consumerNumber || sData?.input?.consumerNumber || "";
+  if ($("quoGrossInput")) $("quoGrossInput").value = String(gross);
+  if ($("quoSubsidyInput")) $("quoSubsidyInput").value = String(sub);
+  if ($("quoPanelCountInput")) $("quoPanelCountInput").value = String(panelCount);
+  if ($("quoPanelWpInput")) $("quoPanelWpInput").value = String(panelWp);
+  if ($("quoPanelMakeInput")) $("quoPanelMakeInput").value = panelMake;
+  if ($("quoInvPhaseInput")) $("quoInvPhaseInput").value = invPhase;
+
+  renderQuoPreview();
+
+  const d = $("quotationDocDialog");
+  if (d) {
+    if (typeof d.showModal === "function") {
+      if (!d.open) d.showModal();
+    } else {
+      d.setAttribute("open", "");
+      d.style.display = "block";
+    }
+  }
+}
+
+function closeQuotationDocModal() {
+  const d = $("quotationDocDialog");
+  if (!d) return;
+  if (typeof d.close === "function" && d.open) d.close();
+  else {
+    d.removeAttribute("open");
+    d.style.display = "none";
+  }
+}
+
+function initQuotationDocUI() {
+  $("quoCloseBtn")?.addEventListener("click", closeQuotationDocModal);
+  [
+    "quoDateInput", "quoSignDateInput", "quoCustomerNameInput", "quoCustomerAddrInput",
+    "quoConsumerNoInput", "quoGrossInput", "quoSubsidyInput",
+    "quoPanelCountInput", "quoPanelWpInput", "quoPanelMakeInput",
+    "quoInvPhaseInput", "quoIncludeStampInput",
+  ].forEach((id) => {
+    $(id)?.addEventListener("input", renderQuoPreview);
+    $(id)?.addEventListener("change", renderQuoPreview);
+  });
+
+  $("quoPrintBtn")?.addEventListener("click", () => {
+    const html = buildQuotationDocHtml(readQuoFormData());
+    const win = window.open("", "_blank", "width=860,height=1000");
+    if (!win) return;
+    win.document.write(`<!doctype html><html><head><title>Commercial Quotation</title><style>@page{size:A4;margin:10mm;}body{margin:0;}</style></head><body>${html}<script>window.onload=()=>window.print();</script></body></html>`);
+    win.document.close();
+  });
+
+  $("quoDownloadPdfBtn")?.addEventListener("click", async () => {
+    try {
+      const data = readQuoFormData();
+      const [logoImg, stampImg, signImg] = await Promise.all([
+        loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
+        data.includeStamp ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
+        loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82),
+      ]);
+      const doc = buildQuotationDocPdf(data, null, { logoImg, stampImg, signImg });
+      const safeName = (data.customerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      doc.save(`Quotation_${safeName}.pdf`);
+      showLoadToast("Downloaded Commercial Quotation PDF!");
+    } catch (err) {
+      safeAlert("Could not generate Quotation PDF: " + (err?.message || err));
+    }
+  });
+
+  $("quoSaveToDriveBtn")?.addEventListener("click", async () => {
+    const lead = quoGenState.lead || docTrackerState.lead;
+    if (!lead) {
+      safeAlert("Open this generator from a customer's Docs Tracker to save directly to Google Drive.");
+      return;
+    }
+    const btn = $("quoSaveToDriveBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const data = readQuoFormData();
+      const [logoImg, stampImg, signImg] = await Promise.all([
+        loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
+        data.includeStamp ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
+        loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82),
+      ]);
+      const doc = buildQuotationDocPdf(data, null, { logoImg, stampImg, signImg });
+      const dataUri = doc.output("datauristring");
+      const activeFlat = docTrackerState.flats.find((f) => f.flatKey === quoGenState.flatKey) || docTrackerState.flats[0] || {};
+      const safeName = (data.customerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      const res = await fetch("/api/documents", {
+        method: "POST",
+        headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          action: "upload",
+          leadId: lead.id,
+          flatKey: quoGenState.flatKey,
+          docCode: "quotation_document",
+          filename: `Quotation_${safeName}.pdf`,
+          mimeType: "application/pdf",
+          fileBase64: dataUri,
+          customerName: activeFlat.customerName || lead.customer_name || "",
+          consumerNumber: data.consumerNo || activeFlat.consumerNumber || "",
+          isSubsidy: activeFlat.isSubsidy,
+          proposalSerialNo: lead.proposal_serial_no || "",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        safeAlert("Could not save Quotation: " + (json.error || `HTTP ${res.status}`));
+        return;
+      }
+      closeQuotationDocModal();
+      await refreshDocumentTrackerSite(quoGenState.flatKey, { skipBackgroundSync: true });
+      showLoadToast("✓ Commercial Quotation PDF saved to Google Drive (Slot #13)!");
+    } catch (err) {
+      safeAlert("Error saving Quotation: " + (err?.message || err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+initQuotationDocUI();
+window.openQuotationDocModal = openQuotationDocModal;
 
 window.openCrmPaymentStatusModal = openCrmPaymentStatusModal;
 window.closeCrmPaymentStatusModal = closeCrmPaymentStatusModal;
