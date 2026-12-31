@@ -21,15 +21,19 @@ function cleanEnv(val) {
 }
 
 export function getDocsSupabaseConfig() {
+  const cnergyUrl = cleanEnv(process.env.SUPABASE_URL_CNERGY);
+  const cnergyKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_CNERGY) || cleanEnv(process.env.SUPABASE_ANON_CNERGY);
   const supabaseUrl =
     cleanEnv(process.env.DOCS_SUPABASE_URL) ||
+    cnergyUrl ||
     cleanEnv(process.env.SUPABASE_URL) ||
     'https://supabase.cnergy.co.in';
-  const supabaseKey =
-    cleanEnv(process.env.DOCS_SUPABASE_SERVICE_ROLE_KEY) ||
-    cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
-    cleanEnv(process.env.SUPABASE_ANON_KEY) ||
-    '';
+  // Never mix SUPABASE_URL_CNERGY with an old SUPABASE_SERVICE_ROLE_KEY from a different DB
+  const supabaseKey = cleanEnv(process.env.DOCS_SUPABASE_SERVICE_ROLE_KEY)
+    ? cleanEnv(process.env.DOCS_SUPABASE_SERVICE_ROLE_KEY)
+    : cnergyUrl && cnergyKey
+      ? cnergyKey
+      : cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) || cleanEnv(process.env.SUPABASE_ANON_KEY) || '';
   let host = supabaseUrl;
   try { host = new URL(supabaseUrl).host; } catch (_) {}
   return { supabaseUrl, supabaseKey, host };
@@ -54,7 +58,10 @@ export function formatDocsSupabaseError(err) {
   const msg = String(err?.message || err || 'Unexpected error');
   if (/invalid api key/i.test(msg) || /unauthorized/i.test(msg)) {
     const { host } = getDocsSupabaseConfig();
-    return `Invalid API key for Supabase host "${host}". Check Vercel env vars SUPABASE_URL (should be https://supabase.cnergy.co.in), SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_ANON_KEY, then Redeploy.`;
+    return `Invalid API key for Supabase host "${host}". Check Vercel env vars SUPABASE_URL_CNERGY, SUPABASE_SERVICE_ROLE_CNERGY, and SUPABASE_ANON_CNERGY, then Redeploy.`;
+  }
+  if (/row-level security/i.test(msg) || /permission denied/i.test(msg)) {
+    return `${msg} — Add SUPABASE_SERVICE_ROLE_CNERGY (your self-hosted service_role key) in Vercel and Redeploy so document tables and private storage work.`;
   }
   return msg;
 }

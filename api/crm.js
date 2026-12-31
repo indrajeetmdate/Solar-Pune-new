@@ -1,8 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 
 function getSupabase() {
-  const supabaseUrl = process.env.SUPABASE_URL || 'https://supabase.cnergy.co.in';
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJzZXJ2aWNlX3JvbGUiLAogICAgImlzcyI6ICJzdXBhYmFzZS1kZW1vIiwKICAgICJpYXQiOiAxNjQxNzY5MjAwLAogICAgImV4cCI6IDE3OTk1MzU2MDAKfQ.DaYlNEoUrrEn2Ig7tqibS-PHK5vgusbcbo7X36XVt4Q';
+  const cnergyUrl = (process.env.SUPABASE_URL_CNERGY || '').trim();
+  const cnergyKey = (process.env.SUPABASE_SERVICE_ROLE_CNERGY || process.env.SUPABASE_ANON_CNERGY || '').trim();
+  const supabaseUrl = cnergyUrl || (process.env.SUPABASE_URL || '').trim() || 'https://supabase.cnergy.co.in';
+  const supabaseKey = cnergyUrl && cnergyKey
+    ? cnergyKey
+    : (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim() || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyAgCiAgICAicm9sZSI6ICJzZXJ2aWNlX3JvbGUiLAogICAgImlzcyI6ICJzdXBhYmFzZS1kZW1vIiwKICAgICJpYXQiOiAxNjQxNzY5MjAwLAogICAgImV4cCI6IDE3OTk1MzU2MDAKfQ.DaYlNEoUrrEn2Ig7tqibS-PHK5vgusbcbo7X36XVt4Q';
   if (!supabaseUrl || !supabaseKey) return null;
   return createClient(supabaseUrl, supabaseKey);
 }

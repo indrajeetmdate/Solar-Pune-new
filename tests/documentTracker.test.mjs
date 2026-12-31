@@ -668,7 +668,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     try {
       const msg = formatDocsSupabaseError({ message: "Invalid API key" });
       assert.ok(msg.includes("old-cloud-test.supabase.co"), "Must expose host for quick diagnosis");
-      assert.ok(msg.includes("https://supabase.cnergy.co.in"), "Must point admin to self-hosted URL");
+      assert.ok(msg.includes("SUPABASE_URL_CNERGY"), "Must point admin to Cnergy env vars");
     } finally {
       if (origUrl === undefined) delete process.env.SUPABASE_URL;
       else process.env.SUPABASE_URL = origUrl;
