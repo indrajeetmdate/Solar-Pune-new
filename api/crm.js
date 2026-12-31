@@ -96,6 +96,45 @@ export default async function handler(req, res) {
       const body = req.body || {};
       const { action } = body;
 
+      // Sub-action: Persist Won Lead payment status snapshot inside crm_leads.notes (zero schema migration)
+      if (action === 'save_payment_status') {
+        const { id, leadKey, statuses, leadSnapshot } = body;
+        if (!id && !leadKey) {
+          return res.status(400).json({ success: false, error: 'Lead ID or key required' });
+        }
+        const existingLead = await findExistingLead(supabase, {
+          id,
+          proposal_serial_no: leadSnapshot?.proposal_serial_no || (String(leadKey || '').startsWith('DC/') ? leadKey : null),
+          ...(leadSnapshot || {}),
+        });
+        if (!existingLead || !existingLead.id) {
+          return res.status(200).json({ success: true, message: 'Lead not found on server; saved locally' });
+        }
+        const currentNotes = Array.isArray(existingLead.notes) ? existingLead.notes : [];
+        const filteredNotes = currentNotes.filter((n) => n && n.type !== 'payment_status_snapshot');
+        const snapNote = {
+          id: 'pay_snap_' + (existingLead.id || leadKey),
+          type: 'payment_status_snapshot',
+          text: 'Payment status updated',
+          author: 'Payment Tracker',
+          created_at: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          leadKey: leadKey || existingLead.proposal_serial_no || existingLead.id,
+          rows: statuses && typeof statuses === 'object' ? statuses : {},
+        };
+        const { data: updated, error: updateErr } = await supabase
+          .from('crm_leads')
+          .update({
+            notes: [...filteredNotes, snapNote],
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existingLead.id)
+          .select()
+          .single();
+        if (updateErr) throw updateErr;
+        return res.status(200).json({ success: true, data: updated, paymentSnapshot: snapNote });
+      }
+
       // Sub-action: Add note and/or update status on lead (supports both UUID & synced non-UUID IDs)
       if (action === 'add_note') {
         const { id, noteText, authorName, newStatus, leadSnapshot } = body;

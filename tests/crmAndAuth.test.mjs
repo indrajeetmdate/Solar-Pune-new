@@ -974,11 +974,14 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
     assert.equal(bldgRows[1].phase2Amount, 120000);
     assert.equal(bldgRows[1].phase3Amount, 20000);
 
-    // Persist status and verify it reloads on reopen
-    window.saveCrmPaymentStatus("won-bldg-1", wonBldgSerial, { "flat:101": { phase1: true, phase2: false, phase3: false } });
+    // Persist status (including custom received amount differing from expected) and verify it reloads in iframe
+    window.saveCrmPaymentStatus("won-bldg-1", wonBldgSerial, {
+      "flat:101": { phase1: false, phase1Received: 25000, phase2: false, phase2Received: 0, phase3: false, phase3Received: 0 }
+    });
     await window.openCrmPaymentStatusModal("won-bldg-1");
     const reloadedSrcdoc = iframe.getAttribute("srcdoc") || "";
-    assert.ok(reloadedSrcdoc.includes('"flat:101":{"phase1":true,"phase2":false,"phase3":false}'), "Saved payment status must reload in iframe");
+    assert.ok(reloadedSrcdoc.includes('"phase1Received":25000'), "Saved custom received amount must reload in iframe");
+    assert.ok(reloadedSrcdoc.includes("phase-recv-input"), "Payment iframe must include editable Received ₹ input");
     window.closeCrmPaymentStatusModal();
 
     // Single-customer won lead row

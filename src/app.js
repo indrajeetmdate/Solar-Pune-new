@@ -11820,16 +11820,49 @@ function buildLeadPaymentRows(lead = {}, proposalObj = null) {
   }];
 }
 
-function saveCrmPaymentStatus(leadId, leadKey, statuses = {}) {
+function saveCrmPaymentStatus(leadId, leadKey, statuses = {}, { syncRemote = false } = {}) {
   const key = String(leadKey || leadId || "").trim();
   if (!key) return false;
+  const nowIso = new Date().toISOString();
+  const cleanRows = statuses && typeof statuses === "object" ? JSON.parse(JSON.stringify(statuses)) : {};
   const all = loadCrmPaymentStatusMap();
   all[key] = {
     leadId: leadId || "",
-    updatedAt: new Date().toISOString(),
-    rows: statuses && typeof statuses === "object" ? statuses : {},
+    updatedAt: nowIso,
+    rows: cleanRows,
   };
   saveCrmPaymentStatusMap(all);
+
+  // Also cache on matching lead in memory & sync to server when explicitly saved
+  const leadObj = (crmState.leads || []).find((l) => l.id === leadId || (key && l.proposal_serial_no === key)) || null;
+  if (leadObj) {
+    const notes = Array.isArray(leadObj.notes) ? leadObj.notes.filter((n) => n && n.type !== "payment_status_snapshot") : [];
+    notes.push({
+      id: "pay_snap_" + (leadObj.id || key),
+      type: "payment_status_snapshot",
+      text: "Payment status updated",
+      author: "Payment Tracker",
+      created_at: nowIso,
+      updatedAt: nowIso,
+      leadKey: key,
+      rows: cleanRows,
+    });
+    leadObj.notes = notes;
+  }
+
+  if (syncRemote && typeof fetch === "function") {
+    fetch("/api/crm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save_payment_status",
+        id: leadId,
+        leadKey: key,
+        statuses: cleanRows,
+        leadSnapshot: leadObj || undefined,
+      }),
+    }).catch(() => {});
+  }
   return true;
 }
 
@@ -11867,10 +11900,14 @@ function buildPaymentStatusIframeHtml(lead, rows, savedRows = {}) {
   tbody td { padding: 7px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
   tbody tr:nth-child(even) { background: #f8fafc; }
   tfoot td { padding: 8px 10px; background: #ecfdf5; border-top: 2px solid #047857; font-weight: 800; font-size: 12px; }
-  .phase-cell { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; white-space: nowrap; }
-  .phase-amt { font-weight: 700; color: #0f172a; }
-  .badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 99px; }
+  .phase-box { display: flex; flex-direction: column; gap: 3px; min-width: 155px; }
+  .phase-cell { display: flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; white-space: nowrap; }
+  .phase-amt { font-weight: 700; color: #0f172a; font-size: 11.5px; }
+  .phase-recv-wrap { display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: #475569; }
+  .phase-recv-input { width: 92px; padding: 2px 5px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 11px; font-weight: 700; color: #0f172a; text-align: right; }
+  .badge { font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 99px; }
   .badge-paid { background: #dcfce7; color: #166534; }
+  .badge-partial { background: #dbeafe; color: #1d4ed8; }
   .badge-pending { background: #fef3c7; color: #92400e; }
   .toast { font-size: 11.5px; font-weight: 700; color: #047857; margin-left: 6px; }
   @media print { .toolbar { display: none; } .table-wrap { max-height: none; overflow: visible; } }
@@ -11922,18 +11959,33 @@ function postSave(silent) {
     window.parent.postMessage({ type: "crm-payment-status-save", leadId: DATA.leadId, leadKey: DATA.leadKey, statuses: stateMap, silent: !!silent }, "*");
   } catch (_) {}
 }
+function getReceivedVal(r, phaseKey, expectedAmt) {
+  const st = getRowState(r.rowKey);
+  const rk = phaseKey + "Received";
+  if (st[rk] !== undefined && st[rk] !== null && st[rk] !== "") {
+    const n = Number(st[rk]);
+    return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+  }
+  return st[phaseKey] ? Math.round(Number(expectedAmt) || 0) : 0;
+}
+function getPhaseStatusInfo(received, expected) {
+  if (expected > 0 && received >= expected) return { cls: "badge-paid", label: "Paid", paid: true };
+  if (received > 0 && received < expected) return { cls: "badge-partial", label: "Partial", paid: false };
+  return { cls: "badge-pending", label: "Pending", paid: false };
+}
 function renderSummary() {
-  let total = 0, collected = 0, p1 = 0, p2 = 0, p3 = 0;
+  let total = 0, collected = 0, p1Exp = 0, p2Exp = 0, p3Exp = 0, p1Rec = 0, p2Rec = 0, p3Rec = 0;
   for (const r of DATA.rows) {
-    const st = getRowState(r.rowKey);
     total += (r.phase1Amount + r.phase2Amount + r.phase3Amount);
-    p1 += r.phase1Amount; p2 += r.phase2Amount; p3 += r.phase3Amount;
-    if (st.phase1) collected += r.phase1Amount;
-    if (st.phase2) collected += r.phase2Amount;
-    if (st.phase3) collected += r.phase3Amount;
+    p1Exp += r.phase1Amount; p2Exp += r.phase2Amount; p3Exp += r.phase3Amount;
+    const r1 = getReceivedVal(r, "phase1", r.phase1Amount);
+    const r2 = getReceivedVal(r, "phase2", r.phase2Amount);
+    const r3 = getReceivedVal(r, "phase3", r.phase3Amount);
+    p1Rec += r1; p2Rec += r2; p3Rec += r3;
+    collected += (r1 + r2 + r3);
   }
   const pending = Math.max(0, total - collected);
-  const pct = total > 0 ? Math.round((collected / total) * 100) : 0;
+  const pct = total > 0 ? Math.min(100, Math.round((collected / total) * 100)) : 0;
   document.getElementById("kpiTotal").textContent = fmt(total);
   document.getElementById("kpiCollected").textContent = fmt(collected);
   document.getElementById("kpiPending").textContent = fmt(pending);
@@ -11941,13 +11993,30 @@ function renderSummary() {
   document.getElementById("progressBar").style.width = pct + "%";
   document.getElementById("payFoot").innerHTML =
     "<tr><td colspan='2'>Total (" + DATA.rows.length + " " + (DATA.rows.length === 1 ? "Customer" : "Flats") + ")</td>" +
-    "<td>" + fmt(p1) + "</td><td>" + fmt(p2) + "</td><td>" + fmt(p3) + "</td></tr>";
+    "<td>" + fmt(p1Rec) + " <span style='font-weight:500;color:#475569;font-size:10.5px;'>/ " + fmt(p1Exp) + "</span></td>" +
+    "<td>" + fmt(p2Rec) + " <span style='font-weight:500;color:#475569;font-size:10.5px;'>/ " + fmt(p2Exp) + "</span></td>" +
+    "<td>" + fmt(p3Rec) + " <span style='font-weight:500;color:#475569;font-size:10.5px;'>/ " + fmt(p3Exp) + "</span></td></tr>";
 }
 function phaseHtml(r, phaseKey, amt) {
-  const checked = !!getRowState(r.rowKey)[phaseKey];
-  return "<label class='phase-cell'><input type='checkbox' data-rk='" + esc(r.rowKey) + "' data-pk='" + phaseKey + "' " + (checked ? "checked" : "") + ">" +
+  const recv = getReceivedVal(r, phaseKey, amt);
+  const info = getPhaseStatusInfo(recv, amt);
+  return "<div class='phase-box' data-box-rk='" + esc(r.rowKey) + "' data-box-pk='" + phaseKey + "'>" +
+    "<label class='phase-cell'><input type='checkbox' data-rk='" + esc(r.rowKey) + "' data-pk='" + phaseKey + "' data-exp='" + amt + "' " + (info.paid ? "checked" : "") + ">" +
     "<span class='phase-amt'>" + fmt(amt) + "</span>" +
-    "<span class='badge " + (checked ? "badge-paid'>Paid" : "badge-pending'>Pending") + "</span></label>";
+    "<span class='badge " + info.cls + "'>" + info.label + "</span></label>" +
+    "<div class='phase-recv-wrap'><span>Recd ₹</span><input type='number' min='0' step='1' class='phase-recv-input' data-rk='" + esc(r.rowKey) + "' data-pk='" + phaseKey + "' data-exp='" + amt + "' value='" + (recv > 0 ? recv : "") + "' placeholder='0'></div>" +
+    "</div>";
+}
+function syncPhaseBoxUI(box, recv, exp) {
+  if (!box) return;
+  const info = getPhaseStatusInfo(recv, exp);
+  const cb = box.querySelector("input[type='checkbox']");
+  const badge = box.querySelector(".badge");
+  if (cb) cb.checked = info.paid;
+  if (badge) {
+    badge.className = "badge " + info.cls;
+    badge.textContent = info.label;
+  }
 }
 function renderTable(q) {
   const filter = String(q || "").trim().toLowerCase();
@@ -11960,13 +12029,32 @@ function renderTable(q) {
   ).join("");
   document.querySelectorAll("input[type='checkbox'][data-rk]").forEach((cb) => {
     cb.addEventListener("change", () => {
-      const st = getRowState(cb.dataset.rk);
-      st[cb.dataset.pk] = cb.checked;
-      const badge = cb.parentElement.querySelector(".badge");
-      if (badge) {
-        badge.className = "badge " + (cb.checked ? "badge-paid" : "badge-pending");
-        badge.textContent = cb.checked ? "Paid" : "Pending";
-      }
+      const rk = cb.dataset.rk;
+      const pk = cb.dataset.pk;
+      const exp = Number(cb.dataset.exp) || 0;
+      const st = getRowState(rk);
+      const recvVal = cb.checked ? exp : 0;
+      st[pk] = cb.checked;
+      st[pk + "Received"] = recvVal;
+      const box = cb.closest(".phase-box");
+      const numEl = box ? box.querySelector(".phase-recv-input") : null;
+      if (numEl) numEl.value = recvVal > 0 ? String(recvVal) : "";
+      syncPhaseBoxUI(box, recvVal, exp);
+      renderSummary();
+      postSave(true);
+    });
+  });
+  document.querySelectorAll("input.phase-recv-input").forEach((inp) => {
+    inp.addEventListener("input", () => {
+      const rk = inp.dataset.rk;
+      const pk = inp.dataset.pk;
+      const exp = Number(inp.dataset.exp) || 0;
+      const raw = inp.value;
+      const val = raw === "" ? 0 : Math.max(0, Math.round(Number(raw) || 0));
+      const st = getRowState(rk);
+      st[pk + "Received"] = val;
+      st[pk] = exp > 0 && val >= exp;
+      syncPhaseBoxUI(inp.closest(".phase-box"), val, exp);
       renderSummary();
       postSave(true);
     });
@@ -11978,34 +12066,40 @@ function buildPaymentCsv() {
   const headers = [
     'FlatNo',
     'CustomerName',
-    'Total Amount',
-    'Phase 1: 30% Advance',
+    'Total Expected',
+    'Phase 1 Expected (30%)',
+    'Phase 1 Received',
     'Phase 1 Status',
-    'Phase 2: 60% After Installation',
+    'Phase 2 Expected (60%)',
+    'Phase 2 Received',
     'Phase 2 Status',
-    'Phase 3: 10% After Commissioning',
+    'Phase 3 Expected (10%)',
+    'Phase 3 Received',
     'Phase 3 Status',
-    'Collected Amount',
+    'Total Received',
     'Pending Amount'
   ];
-  let sumTotal = 0, sumP1 = 0, sumP2 = 0, sumP3 = 0, sumCol = 0, sumPend = 0;
+  let sumTotal = 0, sumP1 = 0, sumR1 = 0, sumP2 = 0, sumR2 = 0, sumP3 = 0, sumR3 = 0, sumCol = 0, sumPend = 0;
   const lines = [headers.map(csvCell).join(',')];
   for (const r of DATA.rows) {
-    const st = getRowState(r.rowKey);
     const total = r.phase1Amount + r.phase2Amount + r.phase3Amount;
-    const collected = (st.phase1 ? r.phase1Amount : 0) + (st.phase2 ? r.phase2Amount : 0) + (st.phase3 ? r.phase3Amount : 0);
+    const r1 = getReceivedVal(r, 'phase1', r.phase1Amount);
+    const r2 = getReceivedVal(r, 'phase2', r.phase2Amount);
+    const r3 = getReceivedVal(r, 'phase3', r.phase3Amount);
+    const collected = r1 + r2 + r3;
     const pending = Math.max(0, total - collected);
-    sumTotal += total; sumP1 += r.phase1Amount; sumP2 += r.phase2Amount; sumP3 += r.phase3Amount; sumCol += collected; sumPend += pending;
+    sumTotal += total;
+    sumP1 += r.phase1Amount; sumR1 += r1;
+    sumP2 += r.phase2Amount; sumR2 += r2;
+    sumP3 += r.phase3Amount; sumR3 += r3;
+    sumCol += collected; sumPend += pending;
     lines.push([
       r.flatNo,
       r.customerName,
       total,
-      r.phase1Amount,
-      st.phase1 ? 'Paid' : 'Pending',
-      r.phase2Amount,
-      st.phase2 ? 'Paid' : 'Pending',
-      r.phase3Amount,
-      st.phase3 ? 'Paid' : 'Pending',
+      r.phase1Amount, r1, getPhaseStatusInfo(r1, r.phase1Amount).label,
+      r.phase2Amount, r2, getPhaseStatusInfo(r2, r.phase2Amount).label,
+      r.phase3Amount, r3, getPhaseStatusInfo(r3, r.phase3Amount).label,
       collected,
       pending
     ].map(csvCell).join(','));
@@ -12014,12 +12108,9 @@ function buildPaymentCsv() {
     'TOTAL',
     DATA.rows.length + ' ' + (DATA.rows.length === 1 ? 'Customer' : 'Flats'),
     sumTotal,
-    sumP1,
-    '',
-    sumP2,
-    '',
-    sumP3,
-    '',
+    sumP1, sumR1, '',
+    sumP2, sumR2, '',
+    sumP3, sumR3, '',
     sumCol,
     sumPend
   ].map(csvCell).join(','));
@@ -12096,7 +12187,12 @@ async function openCrmPaymentStatusModal(leadId) {
   const rows = buildLeadPaymentRows(lead, foundProposal);
   const leadKey = getLeadPaymentKey(lead);
   const savedMap = loadCrmPaymentStatusMap();
-  const savedRows = savedMap[leadKey]?.rows || {};
+  const localSnap = savedMap[leadKey] || null;
+  const serverSnap = Array.isArray(lead.notes)
+    ? lead.notes.filter((n) => n && n.type === "payment_status_snapshot" && n.rows).sort((a, b) => new Date(b.updatedAt || b.created_at || 0) - new Date(a.updatedAt || a.created_at || 0))[0] || null
+    : null;
+  const useServer = Boolean(serverSnap && (!localSnap || new Date(serverSnap.updatedAt || serverSnap.created_at || 0) > new Date(localSnap.updatedAt || 0)));
+  const savedRows = (useServer ? serverSnap.rows : localSnap?.rows) || {};
 
   const titleEl = $("crmPaymentDialogTitle");
   if (titleEl) {
@@ -12133,7 +12229,7 @@ function initCrmPaymentStatusUI() {
     window.addEventListener("message", (event) => {
       const data = event?.data;
       if (data && data.type === "crm-payment-status-save") {
-        saveCrmPaymentStatus(data.leadId, data.leadKey, data.statuses);
+        saveCrmPaymentStatus(data.leadId, data.leadKey, data.statuses, { syncRemote: !data.silent });
       }
     });
   }
