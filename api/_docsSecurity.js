@@ -16,13 +16,47 @@ function getSigningSecret() {
   return 'solar-calculator-local-dev-signing-key';
 }
 
+function cleanEnv(val) {
+  return String(val || '').trim().replace(/^['"]|['"]$/g, '');
+}
+
+export function getDocsSupabaseConfig() {
+  const supabaseUrl =
+    cleanEnv(process.env.DOCS_SUPABASE_URL) ||
+    cleanEnv(process.env.SUPABASE_URL) ||
+    'https://supabase.cnergy.co.in';
+  const supabaseKey =
+    cleanEnv(process.env.DOCS_SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnv(process.env.SUPABASE_ANON_KEY) ||
+    '';
+  let host = supabaseUrl;
+  try { host = new URL(supabaseUrl).host; } catch (_) {}
+  return { supabaseUrl, supabaseKey, host };
+}
+
 export function getDocsSupabase() {
-  const supabaseUrl = process.env.SUPABASE_URL || 'https://supabase.cnergy.co.in';
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
+  const { supabaseUrl, supabaseKey } = getDocsSupabaseConfig();
   if (!supabaseUrl || !supabaseKey) return null;
   return createClient(supabaseUrl, supabaseKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+export function isMissingColumnError(err) {
+  if (!err) return false;
+  const code = String(err.code || '');
+  const msg = String(err.message || '');
+  return code === '42703' || /column .* does not exist/i.test(msg);
+}
+
+export function formatDocsSupabaseError(err) {
+  const msg = String(err?.message || err || 'Unexpected error');
+  if (/invalid api key/i.test(msg) || /unauthorized/i.test(msg)) {
+    const { host } = getDocsSupabaseConfig();
+    return `Invalid API key for Supabase host "${host}". Check Vercel env vars SUPABASE_URL (should be https://supabase.cnergy.co.in), SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_ANON_KEY, then Redeploy.`;
+  }
+  return msg;
 }
 
 export function generateHighEntropyLinkToken() {

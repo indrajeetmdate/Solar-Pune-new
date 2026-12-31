@@ -17,6 +17,8 @@ import {
   generateHighEntropyLinkToken,
   decodeBase64Payload,
   isMissingTableError,
+  isMissingColumnError,
+  formatDocsSupabaseError,
 } from './_docsSecurity.js';
 import { archiveLeadDocumentsToGDrive } from './_gdriveArchiver.js';
 
@@ -630,11 +632,21 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             updated_at: nowIso,
           };
 
-          const { data: saved, error: saveErr } = await supabase
+          let { data: saved, error: saveErr } = await supabase
             .from('solar_site_documents')
             .upsert(upsertRow, { onConflict: 'lead_id,flat_key,doc_code' })
             .select()
             .single();
+          if (saveErr && isMissingColumnError(saveErr)) {
+            const { storage_backend, gdrive_path, archived_at, archive_error, ...baseRow } = upsertRow;
+            const retry = await supabase
+              .from('solar_site_documents')
+              .upsert(baseRow, { onConflict: 'lead_id,flat_key,doc_code' })
+              .select()
+              .single();
+            saved = retry.data;
+            saveErr = retry.error;
+          }
           if (saveErr) throw saveErr;
           return res.status(200).json({ success: true, document: saved });
         }
@@ -810,7 +822,7 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
     } catch (err) {
       return res.status(500).json({
         success: false,
-        error: err?.message || 'Unexpected document tracker error.',
+        error: formatDocsSupabaseError(err),
       });
     }
   };

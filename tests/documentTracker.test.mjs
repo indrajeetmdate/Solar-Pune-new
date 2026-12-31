@@ -29,6 +29,8 @@ import {
 import {
   createVendorToken,
   verifyVendorToken,
+  formatDocsSupabaseError,
+  isMissingColumnError,
 } from "../api/_docsSecurity.js";
 import { createDocumentsHandler } from "../api/documents.js";
 import { createPublicDocsHandler } from "../api/public-docs.js";
@@ -659,5 +661,18 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.ok(indexHtml.includes('id="crmTabCountFinished"'));
     const appJs = fs.readFileSync(path.join(projectRoot, "src/app.js"), "utf-8");
     assert.ok(appJs.includes('lead.status === "won" || lead.status === "finished"'));
+
+    // Regression: Invalid API key formatting names host without leaking any key
+    const origUrl = process.env.SUPABASE_URL;
+    process.env.SUPABASE_URL = "https://old-cloud-test.supabase.co";
+    try {
+      const msg = formatDocsSupabaseError({ message: "Invalid API key" });
+      assert.ok(msg.includes("old-cloud-test.supabase.co"), "Must expose host for quick diagnosis");
+      assert.ok(msg.includes("https://supabase.cnergy.co.in"), "Must point admin to self-hosted URL");
+    } finally {
+      if (origUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = origUrl;
+    }
+    assert.equal(isMissingColumnError({ code: "42703", message: "column foo does not exist" }), true);
   });
 });

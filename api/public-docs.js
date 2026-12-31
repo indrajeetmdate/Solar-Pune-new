@@ -16,8 +16,26 @@ import {
   getConsumerSessionFromRequest,
   decodeBase64Payload,
   isMissingTableError,
+  isMissingColumnError,
+  formatDocsSupabaseError,
   maskCustomerName,
 } from './_docsSecurity.js';
+
+async function fetchConsumerDocs(supabase, leadId, flatKey) {
+  let res = await supabase
+    .from('solar_site_documents')
+    .select('doc_code, status, rejection_reason, storage_path, storage_backend, gdrive_path, stored_filename, size_bytes, uploaded_at, uploaded_by')
+    .eq('lead_id', leadId)
+    .eq('flat_key', flatKey);
+  if (res.error && isMissingColumnError(res.error)) {
+    res = await supabase
+      .from('solar_site_documents')
+      .select('doc_code, status, rejection_reason, storage_path, stored_filename, size_bytes, uploaded_at, uploaded_by')
+      .eq('lead_id', leadId)
+      .eq('flat_key', flatKey);
+  }
+  return res;
+}
 
 const MAX_FAILED_ATTEMPTS = 10;
 
@@ -146,11 +164,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
         }
 
         if (action === 'checklist') {
-          const { data: docs, error: docErr } = await supabase
-            .from('solar_site_documents')
-            .select('doc_code, status, rejection_reason, storage_path, storage_backend, gdrive_path, stored_filename, size_bytes, uploaded_at, uploaded_by')
-            .eq('lead_id', link.lead_id)
-            .eq('flat_key', link.flat_key);
+          const { data: docs, error: docErr } = await fetchConsumerDocs(supabase, link.lead_id, link.flat_key);
           if (docErr) throw docErr;
           const checklist = buildConsumerChecklist(docs || [], Boolean(link.include_loan_docs));
           const stats = computeChecklistStats(docs || [], Boolean(link.include_loan_docs));
@@ -270,11 +284,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
             })
             .eq('id', link.id);
 
-          const { data: docs, error: docErr } = await supabase
-            .from('solar_site_documents')
-            .select('doc_code, status, rejection_reason, storage_path, storage_backend, gdrive_path, stored_filename, size_bytes, uploaded_at, uploaded_by')
-            .eq('lead_id', link.lead_id)
-            .eq('flat_key', link.flat_key);
+          const { data: docs, error: docErr } = await fetchConsumerDocs(supabase, link.lead_id, link.flat_key);
           if (docErr) throw docErr;
 
           const sessionToken = createConsumerSessionToken(link);
@@ -414,7 +424,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
     } catch (err) {
       return res.status(500).json({
         success: false,
-        error: err?.message || 'Unexpected error in document upload portal.',
+        error: formatDocsSupabaseError(err),
       });
     }
   };
