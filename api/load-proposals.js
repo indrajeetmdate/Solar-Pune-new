@@ -1,12 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 
 function getSupabase() {
-  const cnergyUrl = (process.env.SUPABASE_URL_CNERGY || '').trim();
-  const cnergyKey = (process.env.SUPABASE_SERVICE_ROLE_CNERGY || process.env.SUPABASE_ANON_CNERGY || '').trim();
-  const supabaseUrl = cnergyUrl || (process.env.SUPABASE_URL || '').trim();
-  const supabaseKey = cnergyUrl && cnergyKey
-    ? cnergyKey
-    : (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '').trim();
+  const supabaseUrl = (process.env.SUPABASE_URL_CNERGY || process.env.SUPABASE_URL || '').trim();
+  const supabaseKey = (
+    process.env.SUPABASE_SERVICE_ROLE_CNERGY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_ANON_CNERGY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ''
+  ).trim();
   if (!supabaseUrl || !supabaseKey) return null;
   return createClient(supabaseUrl, supabaseKey);
 }

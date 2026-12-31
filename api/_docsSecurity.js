@@ -21,19 +21,18 @@ function cleanEnv(val) {
 }
 
 export function getDocsSupabaseConfig() {
-  const cnergyUrl = cleanEnv(process.env.SUPABASE_URL_CNERGY);
-  const cnergyKey = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_CNERGY) || cleanEnv(process.env.SUPABASE_ANON_CNERGY);
   const supabaseUrl =
     cleanEnv(process.env.DOCS_SUPABASE_URL) ||
-    cnergyUrl ||
+    cleanEnv(process.env.SUPABASE_URL_CNERGY) ||
     cleanEnv(process.env.SUPABASE_URL) ||
     'https://supabase.cnergy.co.in';
-  // Never mix SUPABASE_URL_CNERGY with an old SUPABASE_SERVICE_ROLE_KEY from a different DB
-  const supabaseKey = cleanEnv(process.env.DOCS_SUPABASE_SERVICE_ROLE_KEY)
-    ? cleanEnv(process.env.DOCS_SUPABASE_SERVICE_ROLE_KEY)
-    : cnergyUrl && cnergyKey
-      ? cnergyKey
-      : cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) || cleanEnv(process.env.SUPABASE_ANON_KEY) || '';
+  const supabaseKey =
+    cleanEnv(process.env.DOCS_SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnv(process.env.SUPABASE_SERVICE_ROLE_CNERGY) ||
+    cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnv(process.env.SUPABASE_ANON_CNERGY) ||
+    cleanEnv(process.env.SUPABASE_ANON_KEY) ||
+    '';
   let host = supabaseUrl;
   try { host = new URL(supabaseUrl).host; } catch (_) {}
   return { supabaseUrl, supabaseKey, host };
