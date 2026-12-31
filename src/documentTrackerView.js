@@ -24,6 +24,18 @@ export function buildLeadDocumentFlats(lead = {}, proposalObj = null) {
   }
 
   const defaultPhone = String(lead?.mobile_number || sData?.input?.mobileNumber || sData?.formValues?.mobileNumber || '');
+  const defaultConsumerNo = String(
+    sData?.input?.consumerNumber ||
+    sData?.input?.consumerNo ||
+    sData?.formValues?.consumerNumber ||
+    sData?.extractedBill?.consumerNo ||
+    ''
+  ).trim();
+  const rec = sData?.state?.estimates?.recommended || null;
+  const panelType = String(sData?.formValues?.panelType || sData?.input?.panelType || rec?.panelType || '').toLowerCase();
+  const defaultIsSubsidy = rec
+    ? (Number(rec.subsidy) > 0 && rec.subsidyType !== 'none' && panelType !== 'nondcr')
+    : panelType !== 'nondcr';
   const loanFlagDefault = Boolean(
     Number(sData?.loans?.loanAmount || sData?.state?.loanAmount || 0) > 0 ||
     sData?.formValues?.enableLoan ||
@@ -36,12 +48,18 @@ export function buildLeadDocumentFlats(lead = {}, proposalObj = null) {
     return directFlats.map((f, idx) => {
       const rawFlat = String(f.flatNo || f.flat_no || idx + 1).trim();
       const phone = String(f.mobile || f.mobileNumber || f.phone || defaultPhone);
+      const consumerNumber = String(f.consumerNumber || f.consumerNo || '').trim();
+      const isSubsidy = f.subsidy !== undefined
+        ? Number(f.subsidy) > 0
+        : (f.flatSubsidy !== undefined ? Number(f.flatSubsidy) > 0 : defaultIsSubsidy);
       return {
         flatKey: normalizeFlatKey(rawFlat),
         flatLabel: rawFlat.toLowerCase().startsWith('flat') ? rawFlat : `Flat ${rawFlat}`,
         customerName: String(f.customerName || f.name || f.residentName || `Resident ${rawFlat}`),
         phone,
         phoneLast4: extractLast4Digits(phone),
+        consumerNumber,
+        isSubsidy,
         includeLoanDocs: Boolean(f.includeLoanDocs ?? (Number(f.loanAmount || 0) > 0 || loanFlagDefault)),
       };
     });
@@ -54,12 +72,15 @@ export function buildLeadDocumentFlats(lead = {}, proposalObj = null) {
     return savedFlats.map((f, idx) => {
       const rawFlat = String(f.flatNo || f.flat_no || idx + 1).trim();
       const phone = String(f.mobile || f.mobileNumber || f.phone || defaultPhone);
+      const consumerNumber = String(f.consumerNumber || f.consumerNo || '').trim();
       return {
         flatKey: normalizeFlatKey(rawFlat),
         flatLabel: rawFlat.toLowerCase().startsWith('flat') ? rawFlat : `Flat ${rawFlat}`,
         customerName: String(f.customerName || f.residentName || f.name || `Resident ${rawFlat}`),
         phone,
         phoneLast4: extractLast4Digits(phone),
+        consumerNumber,
+        isSubsidy: Boolean(f.isSubsidy ?? defaultIsSubsidy),
         includeLoanDocs: Boolean(f.includeLoanDocs ?? loanFlagDefault),
       };
     });
@@ -73,6 +94,8 @@ export function buildLeadDocumentFlats(lead = {}, proposalObj = null) {
       customerName: String(lead?.customer_name || sData?.input?.customerName || 'Customer'),
       phone: defaultPhone,
       phoneLast4: extractLast4Digits(defaultPhone),
+      consumerNumber: defaultConsumerNo,
+      isSubsidy: defaultIsSubsidy,
       includeLoanDocs: loanFlagDefault,
     },
   ];

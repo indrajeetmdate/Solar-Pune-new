@@ -13,6 +13,7 @@ import {
   uploadFileToGDrive,
   downloadFileFromGDrive,
   parseGDriveRef,
+  resolveProposalDriveMeta,
 } from './_gdriveApi.js';
 import {
   getDocsSupabase,
@@ -327,15 +328,19 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
           let gdrivePath = null;
 
           if (isGDriveApiConfigured()) {
-            const folderRef = `${sanitizeSlug(link.proposal_serial_no || link.lead_id, 'LEAD')}_${sanitizeSlug(link.customer_name || 'Customer', 'Customer')}`;
-            const flatSlug = sanitizeSlug(link.flat_key, 'MAIN');
+            const driveMeta = await resolveProposalDriveMeta(supabase, {
+              proposalSerialNo: link.proposal_serial_no || '',
+              flatKey: link.flat_key,
+              customerName: link.customer_name || 'Customer',
+            });
             const prevDriveRef = parseGDriveRef(existingDoc?.gdrive_path || '');
             const uploaded = await uploadFileToGDrive({
-              folderParts: [folderRef, flatSlug],
+              folderParts: [driveMeta.folderName],
               filename: storedFilename,
               mimeType: check.mimeType,
               buffer: fileBuf,
               existingFileId: prevDriveRef.fileId,
+              isSubsidy: driveMeta.isSubsidy,
             });
             storageBackend = 'gdrive';
             gdrivePath = uploaded.gdriveRef;

@@ -12684,12 +12684,19 @@ async function handleCrmDocsIframeAction(data = {}) {
     }
 
     // Mutating POST operations
+    const activeFlat = docTrackerState.flats.find((f) => f.flatKey === flatKey) || docTrackerState.flats[0] || {};
     const body = { action: op, leadId, flatKey };
     if (op === "upload" || op === "upload_template") {
       body.docCode = data.docCode;
       body.filename = data.filename;
       body.mimeType = data.mimeType;
       body.fileBase64 = data.fileBase64;
+      if (op === "upload") {
+        body.customerName = activeFlat.customerName || docTrackerState.lead?.customer_name || "";
+        body.consumerNumber = activeFlat.consumerNumber || "";
+        body.isSubsidy = activeFlat.isSubsidy;
+        body.proposalSerialNo = docTrackerState.lead?.proposal_serial_no || "";
+      }
     } else if (op === "review") {
       body.docCode = data.docCode;
       body.status = data.status;

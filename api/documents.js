@@ -30,6 +30,7 @@ import {
   downloadFileFromGDrive,
   deleteFileFromGDrive,
   parseGDriveRef,
+  resolveProposalDriveMeta,
 } from './_gdriveApi.js';
 
 function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
@@ -691,15 +692,21 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
           let gdrivePath = null;
 
           if (isGDriveApiConfigured()) {
-            const folderRef = `${sanitizeSlug(linkRow?.proposal_serial_no || leadId, 'LEAD')}_${sanitizeSlug(linkRow?.customer_name || 'Customer', 'Customer')}`;
-            const flatSlug = sanitizeSlug(flatKey, 'MAIN');
+            const driveMeta = await resolveProposalDriveMeta(supabase, {
+              proposalSerialNo: linkRow?.proposal_serial_no || body.proposalSerialNo || '',
+              flatKey,
+              customerName: body.customerName || linkRow?.customer_name || 'Customer',
+              consumerNumber: body.consumerNumber || '',
+              isSubsidy: body.isSubsidy,
+            });
             const prevDriveRef = parseGDriveRef(existingDoc?.gdrive_path || '');
             const uploaded = await uploadFileToGDrive({
-              folderParts: [folderRef, flatSlug],
+              folderParts: [driveMeta.folderName],
               filename: storedFilename,
               mimeType: check.mimeType,
               buffer: fileBuf,
               existingFileId: prevDriveRef.fileId,
+              isSubsidy: driveMeta.isSubsidy,
             });
             storageBackend = 'gdrive';
             gdrivePath = uploaded.gdriveRef;

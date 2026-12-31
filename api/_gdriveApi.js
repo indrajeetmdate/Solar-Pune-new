@@ -27,8 +27,131 @@ export function getGDriveConfig() {
   const clientSecret = clean(process.env.GOOGLE_DRIVE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET);
   const refreshToken = clean(process.env.GOOGLE_DRIVE_REFRESH_TOKEN);
   const rootFolderId = clean(process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID) || null;
+  const subsidyRootFolderId = clean(process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID_SUBSIDY) || rootFolderId || null;
+  const nonSubsidyRootFolderId = clean(process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID_NON_SUBSIDY) || rootFolderId || null;
   const accountEmail = clean(process.env.GOOGLE_DRIVE_ACCOUNT_EMAIL) || 'adityacnergy.p@gmail.com';
-  return { clientId, clientSecret, refreshToken, rootFolderId, accountEmail };
+  return {
+    clientId,
+    clientSecret,
+    refreshToken,
+    rootFolderId,
+    subsidyRootFolderId,
+    nonSubsidyRootFolderId,
+    accountEmail,
+  };
+}
+
+/**
+ * Resolves the target Google Drive root folder ID based on subsidy eligibility:
+ *   - isSubsidy === false -> GOOGLE_DRIVE_ROOT_FOLDER_ID_NON_SUBSIDY
+ *   - otherwise           -> GOOGLE_DRIVE_ROOT_FOLDER_ID_SUBSIDY
+ */
+export function resolveGDriveRootFolderId(isSubsidy = true) {
+  const cfg = getGDriveConfig();
+  return isSubsidy === false ? cfg.nonSubsidyRootFolderId : cfg.subsidyRootFolderId;
+}
+
+/**
+ * Exact Drive folder naming scheme:
+ *   - With consumer number:    "Vikas Panse 170018204897"
+ *   - Without consumer number: "Vikas Panse"
+ */
+export function buildGDriveCustomerFolderName({ customerName = 'Customer', consumerNumber = '' } = {}) {
+  const cleanName = String(customerName || 'Customer')
+    .replace(/[\/\\:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim() || 'Customer';
+  const cleanConsumer = String(consumerNumber || '')
+    .replace(/[^a-zA-Z0-9]+/g, '')
+    .trim();
+  return cleanConsumer ? `${cleanName} ${cleanConsumer}` : cleanName;
+}
+
+/**
+ * Looks up consumerNumber & subsidy eligibility from the linked proposal
+ * (without needing extra columns on solar_document_links).
+ */
+export async function resolveProposalDriveMeta(supabase, {
+  proposalSerialNo = '',
+  flatKey = 'MAIN',
+  customerName = 'Customer',
+  consumerNumber = '',
+  isSubsidy = undefined,
+} = {}) {
+  let resolvedName = String(customerName || 'Customer').trim() || 'Customer';
+  let resolvedConsumerNo = String(consumerNumber || '').trim();
+  let resolvedIsSubsidy = isSubsidy !== undefined ? Boolean(isSubsidy) : undefined;
+
+  if (supabase && proposalSerialNo && (!resolvedConsumerNo || resolvedIsSubsidy === undefined)) {
+    try {
+      const { data: prop } = await supabase
+        .from('proposals')
+        .select('customer_name, state_data')
+        .eq('proposal_serial_no', proposalSerialNo)
+        .maybeSingle();
+      if (prop) {
+        let sData = prop.state_data || {};
+        if (typeof sData === 'string') {
+          try { sData = JSON.parse(sData); } catch (_) { sData = {}; }
+        }
+        const rec = sData?.state?.estimates?.recommended || null;
+        const panelType = String(sData?.formValues?.panelType || sData?.input?.panelType || rec?.panelType || '').toLowerCase();
+        const isFlat = flatKey && String(flatKey).toUpperCase() !== 'MAIN';
+        if (isFlat) {
+          const flats = sData?.buildingData?.flatLedger || sData?.state?.buildingData?.flatLedger || sData?.buildingFlats || sData?.state?.buildingFlats || [];
+          const match = (Array.isArray(flats) ? flats : []).find((f) => {
+            const k = String(f.flatNo || f.flat_no || '').trim().replace(/[^a-zA-Z0-9_-]+/g, '_');
+            return k && k.toLowerCase() === String(flatKey).toLowerCase();
+          });
+          if (match) {
+            if (!resolvedName || resolvedName === 'Customer') {
+              resolvedName = String(match.customerName || match.residentName || match.name || resolvedName).trim();
+            }
+            if (!resolvedConsumerNo) {
+              resolvedConsumerNo = String(match.consumerNumber || match.consumerNo || '').trim();
+            }
+            if (resolvedIsSubsidy === undefined) {
+              if (match.subsidy !== undefined) resolvedIsSubsidy = Number(match.subsidy) > 0;
+              else if (match.flatSubsidy !== undefined) resolvedIsSubsidy = Number(match.flatSubsidy) > 0;
+            }
+          }
+        }
+        if (!resolvedConsumerNo && !isFlat) {
+          resolvedConsumerNo = String(
+            sData?.input?.consumerNumber ||
+            sData?.input?.consumerNo ||
+            sData?.formValues?.consumerNumber ||
+            sData?.extractedBill?.consumerNo ||
+            ''
+          ).trim();
+        }
+        if (resolvedIsSubsidy === undefined) {
+          if (rec) {
+            resolvedIsSubsidy = Number(rec.subsidy) > 0 && rec.subsidyType !== 'none' && panelType !== 'nondcr';
+          } else {
+            resolvedIsSubsidy = panelType !== 'nondcr';
+          }
+        }
+        if ((!resolvedName || resolvedName === 'Customer') && prop.customer_name) {
+          resolvedName = String(prop.customer_name).trim();
+        }
+      }
+    } catch (_) {
+      // Safe fallback to provided name / subsidy default
+    }
+  }
+
+  if (resolvedIsSubsidy === undefined) resolvedIsSubsidy = true;
+  const folderName = buildGDriveCustomerFolderName({
+    customerName: resolvedName,
+    consumerNumber: resolvedConsumerNo,
+  });
+  return {
+    customerName: resolvedName,
+    consumerNumber: resolvedConsumerNo,
+    isSubsidy: resolvedIsSubsidy,
+    folderName,
+  };
 }
 
 export function isGDriveApiConfigured() {
@@ -134,17 +257,19 @@ async function getOrCreateFolder(name, parentId = null, fetchImpl = fetch) {
   return createJson.id;
 }
 
-export async function ensureFolderPath(folderParts = [], fetchImpl = fetch) {
-  const { rootFolderId } = getGDriveConfig();
-  let parentId = rootFolderId || (await getOrCreateFolder('Solar_Site_Documents', null, fetchImpl));
+export async function ensureFolderPath(folderParts = [], fetchImpl = fetch, options = {}) {
+  const isSubsidy = options?.isSubsidy !== false;
+  const targetRootId = resolveGDriveRootFolderId(isSubsidy);
+  const bucketLabel = isSubsidy ? 'Subsidy' : 'Non-Subsidy';
+  let parentId = targetRootId || (await getOrCreateFolder('Solar_Site_Documents', null, fetchImpl));
   const cleanParts = [];
   for (const part of folderParts) {
-    const safe = String(part || '').replace(/[\/\\]+/g, '_').trim();
+    const safe = String(part || '').replace(/[\/\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (!safe) continue;
     cleanParts.push(safe);
     parentId = await getOrCreateFolder(safe, parentId, fetchImpl);
   }
-  return { folderId: parentId, folderPath: `gdrive://Solar_Site_Documents/${cleanParts.join('/')}` };
+  return { folderId: parentId, folderPath: `gdrive://${bucketLabel}/${cleanParts.join('/')}` };
 }
 
 export async function deleteFileFromGDrive(fileId, fetchImpl = fetch) {
@@ -166,10 +291,11 @@ export async function uploadFileToGDrive({
   mimeType,
   buffer,
   existingFileId = null,
+  isSubsidy = true,
   fetchImpl = fetch,
 } = {}) {
   const token = await getAccessToken(fetchImpl);
-  const { folderId, folderPath } = await ensureFolderPath(folderParts, fetchImpl);
+  const { folderId, folderPath } = await ensureFolderPath(folderParts, fetchImpl, { isSubsidy });
 
   const boundary = '----SolarDriveBoundary' + Date.now().toString(16);
   const metadata = JSON.stringify({

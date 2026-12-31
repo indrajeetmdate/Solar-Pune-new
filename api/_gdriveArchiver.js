@@ -1,13 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { STORAGE_BUCKET, sanitizeSlug } from '../src/documentCatalog.js';
+import { buildGDriveCustomerFolderName } from './_gdriveApi.js';
 
 export const DEFAULT_GDRIVE_ROOT = process.env.GDRIVE_SOLAR_DOCS_DIR || '/mnt/gdrive/Solar_Site_Documents';
 
 export function buildGDriveLeadFolderName(link = {}, lead = {}) {
-  const ref = sanitizeSlug(link.proposal_serial_no || lead.proposal_serial_no || link.lead_id || lead.id || 'LEAD', 'LEAD');
-  const name = sanitizeSlug(link.customer_name || lead.customer_name || 'Customer', 'Customer');
-  return `${ref}_${name}`;
+  return buildGDriveCustomerFolderName({
+    customerName: link.customer_name || lead.customer_name || 'Customer',
+    consumerNumber: link.consumer_number || lead.consumer_number || '',
+  });
 }
 
 export function buildGDriveRelativePath({ link = {}, lead = {}, doc = {} } = {}) {

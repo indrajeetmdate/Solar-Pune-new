@@ -24,7 +24,12 @@ import {
   buildWhatsAppShareUrl,
   buildZipUint8Array,
 } from "../src/documentCatalog.js";
-import { encodeGDriveRef, parseGDriveRef } from "../api/_gdriveApi.js";
+import {
+  encodeGDriveRef,
+  parseGDriveRef,
+  buildGDriveCustomerFolderName,
+  resolveGDriveRootFolderId,
+} from "../api/_gdriveApi.js";
 import { CRM_STATUS_MAP } from "../src/crm.js";
 import { archiveLeadDocumentsToGDrive } from "../api/_gdriveArchiver.js";
 import {
@@ -460,6 +465,33 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.equal(parsed.fileId, "1abcXYZ_fileId");
     assert.equal(parsed.webViewLink, "https://drive.google.com/file/d/1abcXYZ_fileId/view");
     assert.equal(parsed.folderPath, "gdrive://Solar_Site_Documents/PROP_1201/101/file.pdf");
+
+    // Verify exact Google Drive folder naming scheme & Subsidy / Non-Subsidy root routing
+    assert.equal(
+      buildGDriveCustomerFolderName({ customerName: "Vikas Panse", consumerNumber: "170018204897" }),
+      "Vikas Panse 170018204897"
+    );
+    assert.equal(
+      buildGDriveCustomerFolderName({ customerName: "Milind Date", consumerNumber: "160260022510" }),
+      "Milind Date 160260022510"
+    );
+    assert.equal(
+      buildGDriveCustomerFolderName({ customerName: "Vikas Panse", consumerNumber: "" }),
+      "Vikas Panse"
+    );
+    const prevSub = process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID_SUBSIDY;
+    const prevNonSub = process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID_NON_SUBSIDY;
+    process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID_SUBSIDY = "SUB_FOLDER_ID_123";
+    process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID_NON_SUBSIDY = "NONSUB_FOLDER_ID_456";
+    try {
+      assert.equal(resolveGDriveRootFolderId(true), "SUB_FOLDER_ID_123");
+      assert.equal(resolveGDriveRootFolderId(false), "NONSUB_FOLDER_ID_456");
+    } finally {
+      if (prevSub === undefined) delete process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID_SUBSIDY;
+      else process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID_SUBSIDY = prevSub;
+      if (prevNonSub === undefined) delete process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID_NON_SUBSIDY;
+      else process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID_NON_SUBSIDY = prevNonSub;
+    }
 
     // Vendor uploads & downloads blank template
     const tplUp = createMockRes();
