@@ -366,6 +366,9 @@ function renderRows(docs, dimInactive) {
     const delBtn = d.hasFile
       ? '<button type="button" class="btn btn-danger" data-del-code="' + esc(d.code) + '" title="Delete file">🗑</button>'
       : "";
+    const genBtn = d.code === "dcr_declaration"
+      ? '<button type="button" class="btn btn-ref" data-gen-dcr="1" title="Generate Annexure-I DCR Declaration PDF">📝 Create</button>'
+      : "";
     return (
       '<tr class="' + (inactive ? "row-inactive" : "") + '">' +
         "<td><strong>" + esc(d.srNo) + "</strong></td>" +
@@ -374,6 +377,7 @@ function renderRows(docs, dimInactive) {
         '<td><span class="pill ' + stClass(d.status) + '">' + esc(d.status || "Pending") + "</span></td>" +
         '<td><div class="actions">' + refBtn + tplBadge + "</div></td>" +
         '<td><div class="actions">' +
+          genBtn +
           '<button type="button" class="btn btn-primary" data-up-code="' + esc(d.code) + '">' + (d.hasFile ? "↻ Replace" : "↑ Upload") + "</button>" +
           dlBtn + approveBtn + rejectBtn + delBtn +
         "</div></td>" +
@@ -592,6 +596,9 @@ function bindEvents() {
   const closeTplBtn = document.getElementById("closeTplDrawerBtn");
   if (closeTplBtn) closeTplBtn.addEventListener("click", () => { tplDrawerOpen = false; render(); });
 
+  document.querySelectorAll("[data-gen-dcr]").forEach((btn) => {
+    btn.addEventListener("click", () => post({ op: "generate_dcr" }));
+  });
   document.querySelectorAll("[data-up-code]").forEach((btn) => {
     btn.addEventListener("click", () => {
       pendingDocCode = btn.getAttribute("data-up-code") || "";

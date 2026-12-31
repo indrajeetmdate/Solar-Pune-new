@@ -35,6 +35,16 @@ import {
   buildDocumentTrackerIframeHtml
 } from "./documentTrackerView.js";
 import { checkLeadPaymentsComplete } from "./documentCatalog.js";
+import {
+  DCR_DEFAULTS,
+  formatDottedDate,
+  formatDashedDate,
+  parseBulkSerials,
+  computeTotalModuleKw,
+  formatPlantKw,
+  buildDcrDeclarationHtml,
+  buildDcrDeclarationPdf,
+} from "./dcrDeclarationGenerator.js";
 
 const INTERNAL_PASSPHRASE_KEY = "puneSolarInternalPassphrase";
 
@@ -12759,6 +12769,10 @@ async function handleCrmDocsIframeAction(data = {}) {
     showLoadToast("Synced with Google Drive!");
     return;
   }
+  if (op === "generate_dcr") {
+    await openDcrGeneratorModal(docTrackerState.lead, flatKey);
+    return;
+  }
   if (op === "toggle_subsidy_mode") {
     const nextVal = Boolean(data.isSubsidy);
     const activeFlat = docTrackerState.flats.find((f) => f.flatKey === flatKey) || docTrackerState.flats[0] || {};
@@ -13057,6 +13071,266 @@ window.openCrmDocumentTrackerModal = openCrmDocumentTrackerModal;
 window.closeCrmDocumentTrackerModal = closeCrmDocumentTrackerModal;
 window.buildLeadDocumentFlats = buildLeadDocumentFlats;
 window.verifyLeadReadyToFinish = verifyLeadReadyToFinish;
+
+// ==============================================================================
+// DCR Declaration (Annexure-I) Generator Modal Controller
+// ==============================================================================
+const dcrGenState = {
+  lead: null,
+  flatKey: "MAIN",
+  modules: [],
+  inverters: [],
+};
+
+function readDcrFormData() {
+  return {
+    dated: $("dcrDatedInput")?.value?.trim() || formatDottedDate(),
+    applicationNo: $("dcrAppNoInput")?.value?.trim() || "",
+    applicationDate: $("dcrAppDateInput")?.value?.trim() || "",
+    consumerName: $("dcrConsumerNameInput")?.value?.trim() || "",
+    consumerNumber: $("dcrConsumerNoInput")?.value?.trim() || "",
+    vendorName: $("dcrVendorNameInput")?.value?.trim() || DCR_DEFAULTS.vendorName,
+    vendorAddress: $("dcrVendorAddrInput")?.value?.trim() || DCR_DEFAULTS.vendorAddress,
+    signatoryName: $("dcrSignNameInput")?.value?.trim() || DCR_DEFAULTS.signatoryName,
+    signatoryDesignation: $("dcrSignDesigInput")?.value?.trim() || DCR_DEFAULTS.signatoryDesignation,
+    includeStamp: Boolean($("dcrIncludeStampInput")?.checked),
+    modules: dcrGenState.modules,
+    inverters: dcrGenState.inverters,
+  };
+}
+
+function renderDcrPreview() {
+  const data = readDcrFormData();
+  const host = $("dcrPreviewHost");
+  if (host) host.innerHTML = buildDcrDeclarationHtml(data);
+  const badge = $("dcrTotalKwBadge");
+  if (badge) badge.textContent = formatPlantKw(computeTotalModuleKw(data.modules));
+}
+
+function renderDcrModulesEditor() {
+  const container = $("dcrModulesContainer");
+  if (!container) return;
+  container.innerHTML = dcrGenState.modules.map((m, idx) => `
+    <div style="display:grid; grid-template-columns:22px 58px 98px 1fr 22px; gap:4px; align-items:center;">
+      <span style="font-size:11px; color:#64748b; text-align:center;">${idx + 1}</span>
+      <input type="number" data-mod-wp="${idx}" value="${escapeHtml(m.capacityWp || "")}" placeholder="Wp" style="padding:4px 5px; border:1px solid #cbd5e1; border-radius:4px; font-size:11px;" />
+      <input type="text" data-mod-make="${idx}" value="${escapeHtml(m.make || "")}" placeholder="Make" style="padding:4px 5px; border:1px solid #cbd5e1; border-radius:4px; font-size:11px;" />
+      <input type="text" data-mod-sn="${idx}" value="${escapeHtml(m.serial || "")}" placeholder="Serial number" style="padding:4px 5px; border:1px solid #cbd5e1; border-radius:4px; font-size:11px; font-family:monospace;" />
+      <button type="button" data-mod-rm="${idx}" title="Remove row" style="padding:2px 4px; border:1px solid #fecaca; background:#fef2f2; color:#b91c1c; border-radius:4px; cursor:pointer; font-size:10px;">✕</button>
+    </div>
+  `).join("");
+  container.querySelectorAll("[data-mod-wp]").forEach((inp) => inp.addEventListener("input", () => {
+    dcrGenState.modules[Number(inp.dataset.modWp)].capacityWp = Number(inp.value) || 0;
+    renderDcrPreview();
+  }));
+  container.querySelectorAll("[data-mod-make]").forEach((inp) => inp.addEventListener("input", () => {
+    dcrGenState.modules[Number(inp.dataset.modMake)].make = inp.value;
+    renderDcrPreview();
+  }));
+  container.querySelectorAll("[data-mod-sn]").forEach((inp) => inp.addEventListener("input", () => {
+    dcrGenState.modules[Number(inp.dataset.modSn)].serial = inp.value;
+    renderDcrPreview();
+  }));
+  container.querySelectorAll("[data-mod-rm]").forEach((btn) => btn.addEventListener("click", () => {
+    if (dcrGenState.modules.length <= 1) return;
+    dcrGenState.modules.splice(Number(btn.dataset.modRm), 1);
+    renderDcrModulesEditor();
+    renderDcrPreview();
+  }));
+}
+
+function renderDcrInvertersEditor() {
+  const container = $("dcrInvertersContainer");
+  if (!container) return;
+  container.innerHTML = dcrGenState.inverters.map((inv, idx) => `
+    <div style="display:grid; grid-template-columns:22px 58px 98px 1fr 22px; gap:4px; align-items:center;">
+      <span style="font-size:11px; color:#64748b; text-align:center;">${idx + 1}</span>
+      <input type="number" step="0.1" data-inv-kw="${idx}" value="${escapeHtml(inv.capacityKw || "")}" placeholder="kW" style="padding:4px 5px; border:1px solid #cbd5e1; border-radius:4px; font-size:11px;" />
+      <input type="text" data-inv-make="${idx}" value="${escapeHtml(inv.make || "")}" placeholder="Make" style="padding:4px 5px; border:1px solid #cbd5e1; border-radius:4px; font-size:11px;" />
+      <input type="text" data-inv-sn="${idx}" value="${escapeHtml(inv.serial || "")}" placeholder="Inverter serial" style="padding:4px 5px; border:1px solid #cbd5e1; border-radius:4px; font-size:11px; font-family:monospace;" />
+      <button type="button" data-inv-rm="${idx}" title="Remove row" style="padding:2px 4px; border:1px solid #fecaca; background:#fef2f2; color:#b91c1c; border-radius:4px; cursor:pointer; font-size:10px;">✕</button>
+    </div>
+  `).join("");
+  container.querySelectorAll("[data-inv-kw]").forEach((inp) => inp.addEventListener("input", () => {
+    dcrGenState.inverters[Number(inp.dataset.invKw)].capacityKw = Number(inp.value) || 0;
+    renderDcrPreview();
+  }));
+  container.querySelectorAll("[data-inv-make]").forEach((inp) => inp.addEventListener("input", () => {
+    dcrGenState.inverters[Number(inp.dataset.invMake)].make = inp.value;
+    renderDcrPreview();
+  }));
+  container.querySelectorAll("[data-inv-sn]").forEach((inp) => inp.addEventListener("input", () => {
+    dcrGenState.inverters[Number(inp.dataset.invSn)].serial = inp.value;
+    renderDcrPreview();
+  }));
+  container.querySelectorAll("[data-inv-rm]").forEach((btn) => btn.addEventListener("click", () => {
+    if (dcrGenState.inverters.length <= 1) return;
+    dcrGenState.inverters.splice(Number(btn.dataset.invRm), 1);
+    renderDcrInvertersEditor();
+    renderDcrPreview();
+  }));
+}
+
+async function openDcrGeneratorModal(lead = null, flatKey = "MAIN") {
+  dcrGenState.lead = lead || docTrackerState.lead || null;
+  dcrGenState.flatKey = flatKey || docTrackerState.activeFlatKey || "MAIN";
+  const activeFlat = docTrackerState.flats.find((f) => f.flatKey === dcrGenState.flatKey) || docTrackerState.flats[0] || {};
+  const prop = dcrGenState.lead ? await resolveProposalForLead(dcrGenState.lead) : null;
+  let sData = prop?.stateData || prop?.state_data || null;
+  if (typeof sData === "string") {
+    try { sData = JSON.parse(sData); } catch (_) { sData = null; }
+  }
+  const rec = sData?.state?.estimates?.recommended || null;
+  const panelMake = sData?.formValues?.panelMake || sData?.input?.panelMake || "Sova Solar Ltd.";
+  const panelWp = Number(sData?.formValues?.panelWp || sData?.input?.panelWp || rec?.sizing?.panelWp || 590);
+  const panelCount = Math.max(1, Math.min(40, Math.round(Number(rec?.sizing?.panelCount || rec?.panelLayout?.numPanels || 6))));
+  const invKw = Number(rec?.inverterRatingKw || rec?.inverterCapacityKw || 4);
+  const invMake = String(rec?.inverterModel || "ENERTECH").split(/\s+/)[0] || "ENERTECH";
+
+  dcrGenState.modules = Array.from({ length: panelCount }, () => ({ capacityWp: panelWp, make: panelMake, serial: "" }));
+  dcrGenState.inverters = [{ capacityKw: invKw, make: invMake, serial: "" }];
+
+  if ($("dcrDatedInput")) $("dcrDatedInput").value = formatDottedDate();
+  if ($("dcrAppDateInput")) $("dcrAppDateInput").value = formatDashedDate();
+  if ($("dcrAppNoInput")) $("dcrAppNoInput").value = "";
+  if ($("dcrConsumerNameInput")) $("dcrConsumerNameInput").value = (activeFlat.customerName || dcrGenState.lead?.customer_name || "").toUpperCase();
+  if ($("dcrConsumerNoInput")) $("dcrConsumerNoInput").value = activeFlat.consumerNumber || sData?.input?.consumerNumber || "";
+  if ($("dcrBulkSerialsInput")) $("dcrBulkSerialsInput").value = "";
+
+  renderDcrModulesEditor();
+  renderDcrInvertersEditor();
+  renderDcrPreview();
+
+  const d = $("dcrGeneratorDialog");
+  if (d) {
+    if (typeof d.showModal === "function") {
+      if (!d.open) d.showModal();
+    } else {
+      d.setAttribute("open", "");
+      d.style.display = "block";
+    }
+  }
+}
+
+function closeDcrGeneratorModal() {
+  const d = $("dcrGeneratorDialog");
+  if (!d) return;
+  if (typeof d.close === "function" && d.open) d.close();
+  else {
+    d.removeAttribute("open");
+    d.style.display = "none";
+  }
+}
+
+function initDcrGeneratorUI() {
+  $("dcrCloseBtn")?.addEventListener("click", closeDcrGeneratorModal);
+  [
+    "dcrDatedInput", "dcrAppDateInput", "dcrAppNoInput",
+    "dcrConsumerNameInput", "dcrConsumerNoInput",
+    "dcrSignNameInput", "dcrSignDesigInput", "dcrVendorNameInput",
+    "dcrVendorAddrInput", "dcrIncludeStampInput",
+  ].forEach((id) => {
+    $(id)?.addEventListener("input", renderDcrPreview);
+    $(id)?.addEventListener("change", renderDcrPreview);
+  });
+
+  $("dcrAddModuleRowBtn")?.addEventListener("click", () => {
+    const last = dcrGenState.modules[dcrGenState.modules.length - 1] || { capacityWp: 590, make: "Sova Solar Ltd.", serial: "" };
+    dcrGenState.modules.push({ capacityWp: last.capacityWp, make: last.make, serial: "" });
+    renderDcrModulesEditor();
+    renderDcrPreview();
+  });
+
+  $("dcrAddInverterRowBtn")?.addEventListener("click", () => {
+    const last = dcrGenState.inverters[dcrGenState.inverters.length - 1] || { capacityKw: 4, make: "ENERTECH", serial: "" };
+    dcrGenState.inverters.push({ capacityKw: last.capacityKw, make: last.make, serial: "" });
+    renderDcrInvertersEditor();
+    renderDcrPreview();
+  });
+
+  $("dcrApplyBulkSerialsBtn")?.addEventListener("click", () => {
+    const serials = parseBulkSerials($("dcrBulkSerialsInput")?.value || "");
+    if (serials.length === 0) return;
+    const base = dcrGenState.modules[0] || { capacityWp: 590, make: "Sova Solar Ltd.", serial: "" };
+    dcrGenState.modules = serials.map((sn, i) => ({
+      capacityWp: dcrGenState.modules[i]?.capacityWp || base.capacityWp,
+      make: dcrGenState.modules[i]?.make || base.make,
+      serial: sn,
+    }));
+    renderDcrModulesEditor();
+    renderDcrPreview();
+    showLoadToast(`Applied ${serials.length} module serial number(s)!`);
+  });
+
+  $("dcrPrintBtn")?.addEventListener("click", () => {
+    const html = buildDcrDeclarationHtml(readDcrFormData());
+    const win = window.open("", "_blank", "width=860,height=1000");
+    if (!win) return;
+    win.document.write(`<!doctype html><html><head><title>DCR Declaration - Annexure-I</title><style>@page{size:A4;margin:12mm;}body{margin:0;}</style></head><body>${html}<script>window.onload=()=>window.print();</script></body></html>`);
+    win.document.close();
+  });
+
+  $("dcrDownloadPdfBtn")?.addEventListener("click", () => {
+    try {
+      const data = readDcrFormData();
+      const doc = buildDcrDeclarationPdf(data);
+      const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      doc.save(`DCR_Declaration_${safeName}.pdf`);
+      showLoadToast("Downloaded DCR Declaration PDF!");
+    } catch (err) {
+      safeAlert("Could not generate PDF: " + (err?.message || err));
+    }
+  });
+
+  $("dcrSaveToDriveBtn")?.addEventListener("click", async () => {
+    const lead = dcrGenState.lead || docTrackerState.lead;
+    if (!lead) {
+      safeAlert("Open this generator from a customer's Docs Tracker to save directly to Google Drive.");
+      return;
+    }
+    const btn = $("dcrSaveToDriveBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const data = readDcrFormData();
+      const doc = buildDcrDeclarationPdf(data);
+      const dataUri = doc.output("datauristring");
+      const activeFlat = docTrackerState.flats.find((f) => f.flatKey === dcrGenState.flatKey) || docTrackerState.flats[0] || {};
+      const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      const res = await fetch("/api/documents", {
+        method: "POST",
+        headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          action: "upload",
+          leadId: lead.id,
+          flatKey: dcrGenState.flatKey,
+          docCode: "dcr_declaration",
+          filename: `DCR_Declaration_${safeName}.pdf`,
+          mimeType: "application/pdf",
+          fileBase64: dataUri,
+          customerName: activeFlat.customerName || lead.customer_name || "",
+          consumerNumber: data.consumerNumber || activeFlat.consumerNumber || "",
+          isSubsidy: activeFlat.isSubsidy,
+          proposalSerialNo: lead.proposal_serial_no || "",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        safeAlert("Could not save DCR Declaration: " + (json.error || `HTTP ${res.status}`));
+        return;
+      }
+      closeDcrGeneratorModal();
+      await refreshDocumentTrackerSite(dcrGenState.flatKey, { skipBackgroundSync: true });
+      showLoadToast("✓ DCR Declaration PDF generated & saved to Google Drive (Slot #7)!");
+    } catch (err) {
+      safeAlert("Error saving DCR Declaration: " + (err?.message || err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+initDcrGeneratorUI();
+window.openDcrGeneratorModal = openDcrGeneratorModal;
 
 window.openCrmPaymentStatusModal = openCrmPaymentStatusModal;
 window.closeCrmPaymentStatusModal = closeCrmPaymentStatusModal;

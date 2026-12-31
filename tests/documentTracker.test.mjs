@@ -25,6 +25,14 @@ import {
   buildWhatsAppShareUrl,
   buildZipUint8Array,
 } from "../src/documentCatalog.js";
+import { jsPDF } from "jspdf";
+import {
+  parseBulkSerials,
+  computeTotalModuleKw,
+  formatPlantKw,
+  buildDcrDeclarationHtml,
+  buildDcrDeclarationPdf,
+} from "../src/dcrDeclarationGenerator.js";
 import {
   encodeGDriveRef,
   parseGDriveRef,
@@ -768,5 +776,55 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       else process.env.SUPABASE_URL = origUrl;
     }
     assert.equal(isMissingColumnError({ code: "42703", message: "column foo does not exist" }), true);
+  });
+
+  await t.test("6. DCR Declaration (Annexure-I) generator matches official format and stays < 300 KB", () => {
+    const serials = parseBulkSerials("144GT152605095131\n144GT152605095130, 144GT152605095091\t144GT152604178564\n144GT152604178535\n144GT152605095133");
+    assert.equal(serials.length, 6);
+
+    const sampleDcr = {
+      dated: "30.11.2026",
+      applicationNo: "NP-MHSED26-14696159",
+      applicationDate: "01-09-2026",
+      consumerName: "SHRI DATE MILIND YASHWANT",
+      consumerNumber: "160260022510",
+      modules: serials.map((serial) => ({ capacityWp: 590, make: "Sova Solar Ltd.", serial })),
+      inverters: [{ capacityKw: 4, make: "ENERTECH", serial: "6202605086" }],
+      includeStamp: false,
+    };
+
+    assert.equal(computeTotalModuleKw(sampleDcr.modules), 3.54);
+    assert.equal(formatPlantKw(3.54), "3.54KW");
+
+    const html = buildDcrDeclarationHtml(sampleDcr);
+    [
+      "Annexure-I",
+      "Declaration by Empanelled Vendor",
+      "Mission Director",
+      "PM Surya Ghar: Muft Bijli Yojana",
+      "Atal Akshay Urja Bhawan",
+      "Lodi Road, New Delhi 110003",
+      "NP-MHSED26-14696159 / 01-09-2026",
+      "DATLION CNERGY PRIVATE LIMITED",
+      "SHRI DATE MILIND YASHWANT",
+      "160260022510",
+      "144GT152605095131",
+      "3.54KW",
+      "ENERTECH",
+      "6202605086",
+      "Agneya Date",
+      "Director",
+    ].forEach((phrase) => assert.ok(html.includes(phrase), `HTML missing required phrase: ${phrase}`));
+
+    const pdf = buildDcrDeclarationPdf(sampleDcr, jsPDF);
+    const pdfBuf = Buffer.from(pdf.output("arraybuffer"));
+    assert.equal(pdfBuf.subarray(0, 4).toString("utf8"), "%PDF");
+    assert.ok(pdfBuf.length > 1000 && pdfBuf.length <= MAX_DOCUMENT_BYTES, `PDF must be <= 300 KB (got ${pdfBuf.length} bytes)`);
+
+    const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
+    assert.ok(indexHtml.includes('id="dcrGeneratorDialog"'));
+    assert.ok(indexHtml.includes('id="dcrSaveToDriveBtn"'));
+    const trackerSrc = fs.readFileSync(path.join(projectRoot, "src/documentTrackerView.js"), "utf-8");
+    assert.ok(trackerSrc.includes("data-gen-dcr"));
   });
 });
