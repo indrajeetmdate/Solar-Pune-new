@@ -29,6 +29,7 @@ export const DCR_DEFAULTS = {
   logoFallbackUrl: 'https://bfkxdpripwjxenfvwpfu.supabase.co/storage/v1/object/public/Logo/DC_Energy.png',
   dcStampUrl: 'src/assets/DC_Stamp.png',
   dcStampFallbackUrl: 'https://supabase.cnergy.co.in/storage/v1/object/public/Logo/DC_Stamp.png',
+  signUrl: 'https://supabase.cnergy.co.in/storage/v1/object/public/Logo/AC_sign.png',
 };
 
 export function formatDottedDate(date = new Date()) {
@@ -116,6 +117,7 @@ export function normalizeDcrData(raw = {}) {
     includeStamp: raw.includeStamp !== false,
     logoUrl: String(raw.logoUrl || DCR_DEFAULTS.logoUrl),
     stampUrl: String(raw.stampUrl || DCR_DEFAULTS.dcStampUrl),
+    signUrl: String(raw.signUrl || DCR_DEFAULTS.signUrl),
   };
 }
 
@@ -251,8 +253,10 @@ export function buildDcrDeclarationHtml(raw = {}) {
 
       <div style="margin-top:12px; font-size:11.5px;">
         <div style="margin-bottom:14px;">Yours sincerely,</div>
-        <div style="margin-bottom:8px;">Signature:</div>
-        <div style="min-height:28px;"></div>
+        <div style="margin-bottom:4px;">Signature:</div>
+        <div style="min-height:42px; margin-bottom:4px;">
+          <img src="${esc(d.signUrl)}" alt="Authorized Signature" style="height:40px; width:auto; object-fit:contain; display:block;" />
+        </div>
         <div>Name: ${esc(d.signatoryName)}</div>
         <div>Designation: ${esc(d.signatoryDesignation)}</div>
         <div>Company/firm name: ${esc(d.vendorName)}</div>
@@ -378,6 +382,7 @@ export function buildDcrDeclarationPdf(raw = {}, jsPdfCtor = null, assets = {}) 
 
   const logoImg = assets?.logoImg || null;
   const stampImg = assets?.stampImg || null;
+  const signImg = assets?.signImg || null;
 
   drawLetterheadOnPage(doc, pageW, pageH, margin, logoImg);
   let y = bodyTop;
@@ -568,9 +573,17 @@ export function buildDcrDeclarationPdf(raw = {}, jsPdfCtor = null, assets = {}) 
   // Signature + Stamp block
   ensureSpace(d.includeStamp ? 64 : 38);
   doc.text('Yours sincerely,', margin, y);
-  y += 8;
+  y += 7;
   doc.text('Signature:', margin, y);
-  y += 14;
+  y += 2;
+  if (signImg && signImg.dataUrl) {
+    const signH = 12;
+    const signW = Math.min(46, signH * ((signImg.width || 3) / (signImg.height || 1)));
+    doc.addImage(signImg.dataUrl, 'JPEG', margin, y, signW, signH, 'dc_lh_sign', 'FAST');
+    y += signH + 3;
+  } else {
+    y += 12;
+  }
   doc.text(`Name: ${d.signatoryName}`, margin, y);
   y += 4.8;
   doc.text(`Designation: ${d.signatoryDesignation}`, margin, y);

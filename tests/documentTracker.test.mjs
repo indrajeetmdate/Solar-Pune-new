@@ -820,6 +820,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       "6202605086",
       "Agneya Date",
       "Director",
+      "AC_sign.png",
     ].forEach((phrase) => assert.ok(html.includes(phrase), `HTML missing required phrase: ${phrase}`));
 
     const pdf = buildDcrDeclarationPdf(sampleDcr, jsPDF);

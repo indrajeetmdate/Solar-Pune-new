@@ -13274,11 +13274,12 @@ function initDcrGeneratorUI() {
   $("dcrDownloadPdfBtn")?.addEventListener("click", async () => {
     try {
       const data = readDcrFormData();
-      const [logoImg, stampImg] = await Promise.all([
+      const [logoImg, stampImg, signImg] = await Promise.all([
         loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
         data.includeStamp ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
+        loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82),
       ]);
-      const doc = buildDcrDeclarationPdf(data, null, { logoImg, stampImg });
+      const doc = buildDcrDeclarationPdf(data, null, { logoImg, stampImg, signImg });
       const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
       doc.save(`DCR_Declaration_${safeName}.pdf`);
       showLoadToast("Downloaded DCR Declaration PDF on letterhead!");
@@ -13297,11 +13298,12 @@ function initDcrGeneratorUI() {
     if (btn) btn.disabled = true;
     try {
       const data = readDcrFormData();
-      const [logoImg, stampImg] = await Promise.all([
+      const [logoImg, stampImg, signImg] = await Promise.all([
         loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
         data.includeStamp ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
+        loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82),
       ]);
-      const doc = buildDcrDeclarationPdf(data, null, { logoImg, stampImg });
+      const doc = buildDcrDeclarationPdf(data, null, { logoImg, stampImg, signImg });
       const dataUri = doc.output("datauristring");
       const activeFlat = docTrackerState.flats.find((f) => f.flatKey === dcrGenState.flatKey) || docTrackerState.flats[0] || {};
       const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
