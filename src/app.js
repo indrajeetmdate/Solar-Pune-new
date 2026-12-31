@@ -20,6 +20,8 @@ import {
   SAMPLE_CRM_LEADS,
   authenticateInternalUser,
   fetchCrmLeads,
+  getLastCrmSyncStatus,
+  pushUnsyncedLocalLeadsToServer,
   saveCrmLeadLocallyAndRemote,
   addNoteToLead,
   deleteCrmLeadById,
@@ -5041,6 +5043,41 @@ async function renderCrmDashboard(filterStatus = null, searchTerm = null, repFil
 
   // Single /api/crm call, reused for lightweight proposal summary sync (zero duplicate fetches)
   const fetchedLeads = await fetchCrmLeads();
+  const syncStatus = getLastCrmSyncStatus();
+  const syncBanner = $("crmSyncStatusBanner");
+  if (syncBanner) {
+    if (!syncStatus.ok) {
+      syncBanner.style.display = "flex";
+      syncBanner.style.background = "#fee2e2";
+      syncBanner.style.border = "1px solid #fca5a5";
+      syncBanner.style.color = "#991b1b";
+      const modeLabel = syncStatus.source === "sample"
+        ? "4 sample demo leads"
+        : "this browser's local cache only";
+      syncBanner.innerHTML = `
+        <span><strong>⚠️ CRM Database Disconnected (${escapeHtml(syncStatus.error || "API error")}):</strong> Showing ${modeLabel}. Counts and edits will differ across browsers until the server database connection is fixed.</span>
+      `;
+    } else if (syncStatus.unsyncedCount > 0) {
+      syncBanner.style.display = "flex";
+      syncBanner.style.background = "#fef3c7";
+      syncBanner.style.border = "1px solid #fcd34d";
+      syncBanner.style.color = "#92400e";
+      syncBanner.innerHTML = `
+        <span><strong>${syncStatus.unsyncedCount} local lead(s) not yet synced to the shared database.</strong> Other browsers will not see them until synced.</span>
+        <button type="button" id="crmPushUnsyncedBtn" class="crm-btn-action crm-btn-primary" style="padding: 5px 11px; font-size: 11.5px; font-weight: 700;">⬆ Sync Local Leads to Server</button>
+      `;
+      $("crmPushUnsyncedBtn")?.addEventListener("click", async () => {
+        const res = await pushUnsyncedLocalLeadsToServer();
+        showLoadToast(res.success
+          ? `Synced ${res.synced} lead(s) to shared database!`
+          : `Synced ${res.synced}, failed ${res.failed}: ${res.error || ""}`);
+        await renderCrmDashboard();
+      });
+    } else {
+      syncBanner.style.display = "none";
+      syncBanner.innerHTML = "";
+    }
+  }
   let leads = fetchedLeads;
   try {
     const synced = await syncSavedCustomersWithLeads(fetchedLeads);

@@ -256,6 +256,18 @@ function findLeadByIdOrHint(leads, leadId, hint = null) {
   return null;
 }
 
+let lastCrmSyncStatus = {
+  ok: true,
+  source: 'unknown',
+  error: null,
+  serverCount: 0,
+  checkedAt: null,
+};
+
+export function getLastCrmSyncStatus() {
+  return { ...lastCrmSyncStatus };
+}
+
 /**
  * Loads leads from local storage or remote database.
  */
@@ -287,19 +299,126 @@ export async function fetchCrmLeads() {
 
           const combined = [...serverLeads, ...unsyncedLocals];
           try { localStorage.setItem('solar_crm_leads', JSON.stringify(combined)); } catch (_) {}
+          lastCrmSyncStatus = {
+            ok: true,
+            source: 'server',
+            error: null,
+            serverCount: serverLeads.length,
+            unsyncedCount: unsyncedLocals.length,
+            checkedAt: new Date().toISOString(),
+          };
           return combined;
         }
+        if (json.success && Array.isArray(json.data) && json.data.length === 0) {
+          const realLocals = (Array.isArray(localLeads) ? localLeads : []).filter(
+            (loc) => loc && !(/^lead-00[1-4]$/.test(loc.id) && !loc.status_locked)
+          );
+          lastCrmSyncStatus = {
+            ok: true,
+            source: 'server_empty',
+            error: null,
+            serverCount: 0,
+            unsyncedCount: realLocals.length,
+            checkedAt: new Date().toISOString(),
+          };
+          if (realLocals.length > 0) return realLocals;
+          return [];
+        }
+        lastCrmSyncStatus = {
+          ok: false,
+          source: 'error',
+          error: json.error || 'Server returned an invalid response',
+          serverCount: 0,
+          unsyncedCount: 0,
+          checkedAt: new Date().toISOString(),
+        };
+      } else {
+        let errText = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson && errJson.error) errText = errJson.error;
+        } catch (_) {}
+        lastCrmSyncStatus = {
+          ok: false,
+          source: 'error',
+          error: errText,
+          serverCount: 0,
+          unsyncedCount: 0,
+          checkedAt: new Date().toISOString(),
+        };
       }
-    } catch (_) {}
+    } catch (err) {
+      lastCrmSyncStatus = {
+        ok: false,
+        source: 'error',
+        error: err?.message || 'Network error contacting /api/crm',
+        serverCount: 0,
+        unsyncedCount: 0,
+        checkedAt: new Date().toISOString(),
+      };
+    }
   }
 
   if (localLeads && localLeads.length > 0) {
+    if (!lastCrmSyncStatus.error) {
+      lastCrmSyncStatus = {
+        ok: false,
+        source: 'local_cache',
+        error: 'Offline — showing browser-cached leads only',
+        serverCount: 0,
+        unsyncedCount: localLeads.length,
+        checkedAt: new Date().toISOString(),
+      };
+    }
     return localLeads;
   }
 
-  // Initial seed leads
+  // Initial seed leads (only when both server unavailable and local cache empty)
+  lastCrmSyncStatus = {
+    ok: false,
+    source: 'sample',
+    error: lastCrmSyncStatus.error || 'Database unreachable — showing 4 sample demo leads',
+    serverCount: 0,
+    unsyncedCount: 0,
+    checkedAt: new Date().toISOString(),
+  };
   try { localStorage.setItem('solar_crm_leads', JSON.stringify(SAMPLE_CRM_LEADS)); } catch (_) {}
   return SAMPLE_CRM_LEADS;
+}
+
+/**
+ * Uploads any browser-local leads (non-UUID, non-demo) to the shared server DB.
+ */
+export async function pushUnsyncedLocalLeadsToServer() {
+  const localLeads = readLocalLeadsCache();
+  const candidates = localLeads.filter(
+    (loc) => loc && !isUuid(loc.id) && !(/^lead-00[1-4]$/.test(loc.id) && !loc.status_locked)
+  );
+  if (candidates.length === 0) return { success: true, synced: 0, failed: 0 };
+  let synced = 0;
+  let failed = 0;
+  let lastError = '';
+  for (const lead of candidates) {
+    try {
+      const resp = await fetch('/api/crm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(lead),
+      });
+      const json = await resp.json().catch(() => ({}));
+      if (resp.ok && json.success && json.data?.id) {
+        synced += 1;
+      } else {
+        failed += 1;
+        lastError = json.error || `HTTP ${resp.status}`;
+      }
+    } catch (err) {
+      failed += 1;
+      lastError = err?.message || 'Network error';
+    }
+  }
+  if (synced > 0) await fetchCrmLeads();
+  return { success: failed === 0, synced, failed, error: lastError };
 }
 
 /**
