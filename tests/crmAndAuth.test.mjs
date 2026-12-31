@@ -1035,4 +1035,29 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
     assert.equal(meterRows[1].flatNo, "Flat A-2");
     assert.equal(meterRows[1].totalAmount, 300000);
   });
+
+  await t.test("11. Home CRM Table Order: Won Leads on Top, Then Active Leads, Then Finished & Lost", async () => {
+    const seeded = [
+      { id: "ord-lost", customer_name: "Lost Customer", status: "lost", created_at: "2026-12-31T10:00:00Z" },
+      { id: "ord-lead", customer_name: "Active New Lead", status: "lead", created_at: "2026-12-31T09:00:00Z" },
+      { id: "ord-fin", customer_name: "Finished Customer", status: "finished", created_at: "2026-12-31T11:00:00Z" },
+      { id: "ord-prop", customer_name: "Active Proposal", status: "proposal_sent", created_at: "2026-12-31T12:00:00Z" },
+      { id: "ord-won-old", customer_name: "Won Earlier", status: "won", created_at: "2026-12-01T08:00:00Z" },
+      { id: "ord-won-new", customer_name: "Won Latest", status: "won", created_at: "2026-12-30T08:00:00Z" },
+    ];
+    localStorage.setItem("solar_crm_leads", JSON.stringify(seeded));
+    await window.renderCrmDashboard("all", "", "all");
+    const tbody = document.getElementById("crmLeadsTableBody");
+    const order = Array.from(tbody.querySelectorAll("tr"))
+      .map((tr) => tr.dataset.leadId)
+      .filter((id) => id && id.startsWith("ord-"));
+    assert.deepEqual(order, [
+      "ord-won-new",
+      "ord-won-old",
+      "ord-prop",
+      "ord-lead",
+      "ord-fin",
+      "ord-lost",
+    ]);
+  });
 });

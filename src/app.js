@@ -5204,6 +5204,34 @@ async function renderCrmDashboard(filterStatus = null, searchTerm = null, repFil
   renderCrmLeadsTable(filtered);
 }
 
+function getCrmLeadDisplayRank(status) {
+  switch (String(status || "").toLowerCase()) {
+    case "won":
+      return 0; // Won leads first on top
+    case "proposal_sent":
+    case "site_visit_done":
+    case "site_visit_scheduled":
+    case "lead":
+      return 1; // Active leads right after won
+    case "finished":
+      return 2; // Finished / archived after active
+    case "lost":
+      return 3; // Lost / dropped at the bottom
+    default:
+      return 1;
+  }
+}
+
+function sortCrmLeadsForHome(leads = []) {
+  return [...leads].sort((a, b) => {
+    const rankDiff = getCrmLeadDisplayRank(a?.status) - getCrmLeadDisplayRank(b?.status);
+    if (rankDiff !== 0) return rankDiff;
+    const ta = new Date(a?.updated_at || a?.created_at || 0).getTime() || 0;
+    const tb = new Date(b?.updated_at || b?.created_at || 0).getTime() || 0;
+    return tb - ta;
+  });
+}
+
 function renderCrmLeadsTable(leads) {
   const tbody = $("crmLeadsTableBody");
   const emptyMsg = $("crmEmptyLeadsMessage");
@@ -5216,7 +5244,9 @@ function renderCrmLeadsTable(leads) {
   }
   if (emptyMsg) emptyMsg.style.display = "none";
 
-  tbody.innerHTML = leads.map(lead => {
+  const orderedLeads = sortCrmLeadsForHome(leads);
+
+  tbody.innerHTML = orderedLeads.map(lead => {
     const meta = CRM_STATUS_MAP[lead.status] || { label: lead.status, color: "#64748b", bg: "#f1f5f9", icon: "⚪" };
     const notes = Array.isArray(lead.notes) ? lead.notes : [];
     const latestNote = notes.length > 0 ? notes[0] : null;
