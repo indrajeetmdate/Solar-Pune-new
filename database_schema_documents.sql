@@ -136,3 +136,19 @@ ON CONFLICT (id) DO UPDATE SET
   public = false,
   file_size_limit = 307200,
   allowed_mime_types = ARRAY['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+
+-- 7. Google Drive Archival Columns (run safely on new or existing DBs)
+-- When a CRM lead is marked 'finished' (all payments & docs done), files move
+-- safely from Supabase Storage to /mnt/gdrive/Solar_Site_Documents/<Folder>/
+-- using Copy -> Verify Size -> Update DB -> Delete from Supabase.
+ALTER TABLE solar_document_links ADD COLUMN IF NOT EXISTS archive_status VARCHAR(24) NOT NULL DEFAULT 'active';
+ALTER TABLE solar_document_links ADD COLUMN IF NOT EXISTS archived_to_gdrive_at TIMESTAMPTZ;
+ALTER TABLE solar_document_links ADD COLUMN IF NOT EXISTS gdrive_folder_path TEXT;
+
+ALTER TABLE solar_site_documents ADD COLUMN IF NOT EXISTS storage_backend VARCHAR(24) NOT NULL DEFAULT 'supabase';
+ALTER TABLE solar_site_documents ADD COLUMN IF NOT EXISTS gdrive_path TEXT;
+ALTER TABLE solar_site_documents ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE solar_site_documents ADD COLUMN IF NOT EXISTS archive_error TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_solar_doc_links_archive_status ON solar_document_links(archive_status);
+CREATE INDEX IF NOT EXISTS idx_solar_site_docs_storage_backend ON solar_site_documents(storage_backend);

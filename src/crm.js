@@ -24,6 +24,7 @@ export const CRM_STATUS_MAP = {
   site_visit_done: { label: 'Site Visit Done', color: '#7c3aed', bg: '#f5f3ff', icon: '🟣' },
   proposal_sent: { label: 'Proposal Sent', color: '#059669', bg: '#ecfdf5', icon: '🟢' },
   won: { label: 'Won / Closed', color: '#16a34a', bg: '#dcfce7', icon: '🏆' },
+  finished: { label: 'Finished / Archived', color: '#0f766e', bg: '#ccfbf1', icon: '✅' },
   lost: { label: 'Lost / Dropped', color: '#dc2626', bg: '#fee2e2', icon: '🔴' },
 };
 

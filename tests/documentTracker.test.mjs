@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
+import os from "node:os";
 import {
   MAX_DOCUMENT_BYTES,
   STORAGE_BUCKET,
@@ -15,9 +16,12 @@ import {
   validateUploadFile,
   buildStandardizedFilename,
   computeChecklistStats,
+  checkLeadPaymentsComplete,
   buildWhatsAppShareUrl,
   buildZipUint8Array,
 } from "../src/documentCatalog.js";
+import { CRM_STATUS_MAP } from "../src/crm.js";
+import { archiveLeadDocumentsToGDrive } from "../api/_gdriveArchiver.js";
 import {
   buildLeadDocumentFlats,
   buildDocumentTrackerIframeHtml,
@@ -510,5 +514,150 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     const appJs = fs.readFileSync(path.join(projectRoot, "src/app.js"), "utf-8");
     assert.ok(appJs.includes("crm-docs-tracker-btn"));
     assert.ok(appJs.includes("📄 Docs"));
+  });
+
+  await t.test("5. Finished CRM flag, payment/doc readiness gate & Supabase -> Google Drive archival", async () => {
+    assert.ok(CRM_STATUS_MAP.finished, "CRM_STATUS_MAP must include 'finished' status");
+    assert.equal(CRM_STATUS_MAP.finished.label, "Finished / Archived");
+
+    // Payment completeness checks
+    const payRows = [
+      { rowKey: "flat:101", flatNo: "101", phase1Amount: 30000, phase2Amount: 60000, phase3Amount: 10000 },
+      { rowKey: "flat:102", flatNo: "102", phase1Amount: 30000, phase2Amount: 60000, phase3Amount: 10000 },
+    ];
+    const partialCheck = checkLeadPaymentsComplete(payRows, {
+      "flat:101": { p1Received: 30000, p2Received: 60000, p3Received: 10000 },
+      "flat:102": { p1Received: 30000, p2Received: 30000, p3Received: 0 },
+    });
+    assert.equal(partialCheck.complete, false);
+    assert.equal(partialCheck.pendingAmount, 40000);
+
+    const paidCheck = checkLeadPaymentsComplete(payRows, {
+      "flat:101": { p1Received: 30000, p2Received: 60000, p3Received: 10000 },
+      "flat:102": { p1Received: 30000, p2Received: 60000, p3Received: 10000 },
+    });
+    assert.equal(paidCheck.complete, true);
+    assert.equal(paidCheck.pendingAmount, 0);
+
+    // Build mock DB with all 17 non-loan docs uploaded for lead-fin
+    const mockDb = createMockSupabase();
+    const vendorToken = createVendorToken({ username: "indrajeet.date@cnergy.co.in", name: "Indrajeet Date", role: "admin" });
+    const tempDriveRoot = path.join(os.tmpdir(), `solar_gdrive_test_${Date.now()}`);
+    const vendorHandler = createDocumentsHandler({
+      getSupabase: () => mockDb,
+      archiverOptions: { gdriveRoot: tempDriveRoot },
+    });
+
+    // Ensure link
+    const lr = createMockRes();
+    await vendorHandler({
+      method: "POST",
+      headers: { "x-vendor-token": vendorToken },
+      body: {
+        action: "ensure_link",
+        leadId: "lead-fin",
+        flatKey: "MAIN",
+        customerName: "Rohan Kale",
+        phone: "9822055555",
+        proposalSerialNo: "DC/2026-27/PROP-1400",
+        includeLoanDocs: false,
+      },
+    }, lr);
+    assert.equal(lr.statusCode, 200);
+
+    // Readiness must be FALSE when docs are missing
+    const notReady = createMockRes();
+    await vendorHandler({
+      method: "GET",
+      query: { action: "readiness", leadId: "lead-fin" },
+      headers: { "x-vendor-token": vendorToken },
+    }, notReady);
+    assert.equal(notReady.body.ready, false);
+    assert.equal(notReady.body.incompleteFlats[0].pending, 17);
+
+    // Upload all 17 required non-loan docs
+    const activeDefs = DOCUMENT_CATALOG.filter((d) => d.group !== "loan_application");
+    for (const def of activeDefs) {
+      const up = createMockRes();
+      await vendorHandler({
+        method: "POST",
+        headers: { "x-vendor-token": vendorToken },
+        body: {
+          action: "upload",
+          leadId: "lead-fin",
+          flatKey: "MAIN",
+          docCode: def.code,
+          filename: `${def.code}.pdf`,
+          mimeType: "application/pdf",
+          fileBase64: SAMPLE_PDF_B64,
+        },
+      }, up);
+      assert.equal(up.statusCode, 200, `Upload failed for ${def.code}`);
+    }
+
+    // Readiness must now be TRUE
+    const readyRes = createMockRes();
+    await vendorHandler({
+      method: "GET",
+      query: { action: "readiness", leadId: "lead-fin" },
+      headers: { "x-vendor-token": vendorToken },
+    }, readyRes);
+    assert.equal(readyRes.body.ready, true);
+
+    // Queued mode when /mnt/gdrive is absent keeps files safely in Supabase
+    const queueRes = await archiveLeadDocumentsToGDrive({
+      supabase: mockDb,
+      leadId: "lead-fin",
+      lead: { id: "lead-fin", customer_name: "Rohan Kale", proposal_serial_no: "DC/2026-27/PROP-1400" },
+      forceQueueOnly: true,
+    });
+    assert.equal(queueRes.mode, "queued");
+    assert.equal(queueRes.archiveStatus, "pending_gdrive");
+    assert.equal(mockDb.storageFiles.size, 17, "Supabase files must stay intact when queued");
+
+    // Direct move copies to Drive, verifies byte size, updates DB, and deletes Supabase copies
+    try {
+      const archRes = createMockRes();
+      await vendorHandler({
+        method: "POST",
+        headers: { "x-vendor-token": vendorToken },
+        body: {
+          action: "archive_to_gdrive",
+          leadId: "lead-fin",
+          lead: { id: "lead-fin", customer_name: "Rohan Kale", proposal_serial_no: "DC/2026-27/PROP-1400" },
+        },
+      }, archRes);
+      assert.equal(archRes.statusCode, 200);
+      assert.equal(archRes.body.mode, "direct");
+      assert.equal(archRes.body.archiveStatus, "archived");
+      assert.equal(archRes.body.movedCount, 17);
+      assert.equal(mockDb.storageFiles.size, 0, "Supabase copies must be removed after verified Drive write");
+
+      // Check archived file exists on Drive with exact size
+      const archivedRows = mockDb.tables.solar_site_documents;
+      assert.ok(archivedRows.every((r) => r.storage_backend === "gdrive" && !r.storage_path && r.gdrive_path.startsWith("gdrive://Solar_Site_Documents/")));
+      const rel = archivedRows[0].gdrive_path.replace("gdrive://Solar_Site_Documents/", "");
+      const onDisk = fs.statSync(path.join(tempDriveRoot, rel));
+      assert.equal(onDisk.size, SAMPLE_PDF_BUF.length);
+
+      // Download endpoint reports archived Google Drive location cleanly
+      const dlArch = createMockRes();
+      await vendorHandler({
+        method: "GET",
+        query: { action: "download", leadId: "lead-fin", flatKey: "MAIN", docCode: "etoken" },
+        headers: { "x-vendor-token": vendorToken },
+      }, dlArch);
+      assert.equal(dlArch.statusCode, 200);
+      assert.equal(dlArch.body.archived, true);
+      assert.equal(dlArch.body.storageBackend, "gdrive");
+    } finally {
+      fs.rmSync(tempDriveRoot, { recursive: true, force: true });
+    }
+
+    // UI markers
+    const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
+    assert.ok(indexHtml.includes('id="crmTabCountFinished"'));
+    const appJs = fs.readFileSync(path.join(projectRoot, "src/app.js"), "utf-8");
+    assert.ok(appJs.includes('lead.status === "won" || lead.status === "finished"'));
   });
 });

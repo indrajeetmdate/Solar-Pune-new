@@ -30,7 +30,7 @@ function buildConsumerChecklist(docs = [], includeLoanDocs = false) {
     .filter((def) => isDocActiveForLink(def, includeLoanDocs))
     .map((def) => {
       const row = byCode.get(def.code) || null;
-      const hasFile = Boolean(row?.storage_path);
+      const hasFile = Boolean(row?.storage_path || row?.gdrive_path);
       return {
         srNo: def.srNo,
         code: def.code,
@@ -45,7 +45,8 @@ function buildConsumerChecklist(docs = [], includeLoanDocs = false) {
         status: row?.status || 'Pending',
         rejectionReason: row?.status === 'Rejected' ? (row?.rejection_reason || null) : null,
         hasFile,
-        canDownloadNow: Boolean(def.consumerCanDownload && hasFile),
+        storageBackend: row?.storage_backend || (row?.gdrive_path ? 'gdrive' : 'supabase'),
+        canDownloadNow: Boolean(def.consumerCanDownload && row?.storage_path),
         storedFilename: hasFile && def.consumerCanDownload ? (row?.stored_filename || null) : null,
         sizeBytes: hasFile && def.consumerCanDownload ? (row?.size_bytes || null) : null,
         uploadedAt: row?.uploaded_at || null,
@@ -147,7 +148,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
         if (action === 'checklist') {
           const { data: docs, error: docErr } = await supabase
             .from('solar_site_documents')
-            .select('doc_code, status, rejection_reason, storage_path, stored_filename, size_bytes, uploaded_at, uploaded_by')
+            .select('doc_code, status, rejection_reason, storage_path, storage_backend, gdrive_path, stored_filename, size_bytes, uploaded_at, uploaded_by')
             .eq('lead_id', link.lead_id)
             .eq('flat_key', link.flat_key);
           if (docErr) throw docErr;
@@ -271,7 +272,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
 
           const { data: docs, error: docErr } = await supabase
             .from('solar_site_documents')
-            .select('doc_code, status, rejection_reason, storage_path, stored_filename, size_bytes, uploaded_at, uploaded_by')
+            .select('doc_code, status, rejection_reason, storage_path, storage_backend, gdrive_path, stored_filename, size_bytes, uploaded_at, uploaded_by')
             .eq('lead_id', link.lead_id)
             .eq('flat_key', link.flat_key);
           if (docErr) throw docErr;

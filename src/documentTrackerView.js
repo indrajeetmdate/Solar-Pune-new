@@ -143,6 +143,7 @@ export function buildDocumentTrackerIframeHtml({
   const payload = {
     leadId: lead?.id || '',
     leadName: lead?.customer_name || 'Customer',
+    leadStatus: lead?.status || 'won',
     serialNo: lead?.proposal_serial_no || '',
     flats,
     activeFlatKey: activeFlat.flatKey,
@@ -297,14 +298,16 @@ function renderRows(docs, dimInactive) {
           : '<span class="meta">No blank template yet</span>')
       : "";
     const meta = d.hasFile
-      ? '<div class="meta"><strong>' + esc(d.storedFilename || "uploaded") + '</strong>' + (d.sizeBytes ? " · " + fmtBytes(d.sizeBytes) : "") + (d.uploadedBy ? " · by " + esc(d.uploadedBy) : "") + "</div>"
+      ? (d.storageBackend === "gdrive"
+          ? '<div class="meta"><strong>☁️ Google Drive:</strong> ' + esc(d.gdrivePath || d.storedFilename || "Archived") + "</div>"
+          : '<div class="meta"><strong>' + esc(d.storedFilename || "uploaded") + '</strong>' + (d.sizeBytes ? " · " + fmtBytes(d.sizeBytes) : "") + (d.uploadedBy ? " · by " + esc(d.uploadedBy) : "") + "</div>")
       : '<div class="meta">' + esc(d.description || "") + "</div>";
     const rej = d.status === "Rejected" && d.rejectionReason
       ? '<div class="reject-txt">Reason: ' + esc(d.rejectionReason) + "</div>"
-      : "";
-    const dlBtn = d.hasFile
+      : (d.archiveError ? '<div class="reject-txt">Drive archive error: ' + esc(d.archiveError) + "</div>" : "");
+    const dlBtn = d.hasFile && d.storageBackend !== "gdrive"
       ? '<button type="button" class="btn" data-dl-code="' + esc(d.code) + '">↓</button>'
-      : "";
+      : (d.storageBackend === "gdrive" ? '<span class="pill" style="background:#ccfbf1; color:#0f766e;">On Drive</span>' : "");
     const approveBtn = d.hasFile && d.status !== "Approved"
       ? '<button type="button" class="btn btn-approve" data-approve-code="' + esc(d.code) + '" title="Approve document">✓</button>'
       : "";
@@ -365,6 +368,13 @@ function render() {
   if (isLocked) {
     banners += '<div class="banner banner-ok"><strong>Site Complete &amp; Locked:</strong> Consumer upload link is locked. Click Unlock below to reopen uploads.</div>';
   }
+  if (link?.archive_status === "pending_gdrive") {
+    banners += '<div class="banner banner-warn"><strong>☁️ Queued for Google Drive Archive:</strong> Lead is marked Finished. The VPS archiver (<code>scripts/gdrive_solar_docs_archiver.cjs</code>) will move all files to <code>' + esc(link.gdrive_folder_path || "gdrive://Solar_Site_Documents/...") + '</code> and remove Supabase copies after verifying integrity.</div>';
+  } else if (link?.archive_status === "archived") {
+    banners += '<div class="banner banner-ok"><strong>☁️ Archived to Google Drive:</strong> Files have been moved from Supabase to <code>' + esc(link.gdrive_folder_path || "gdrive://Solar_Site_Documents/...") + '</code>.</div>';
+  } else if (link?.archive_status === "error") {
+    banners += '<div class="banner banner-err"><strong>Google Drive Archive Error:</strong> Some files could not be moved and remain safely in Supabase. Click Finish &amp; Move to Drive to retry.</div>';
+  }
   if (isRevoked) {
     banners += '<div class="banner banner-err"><strong>Link Revoked:</strong> The consumer cannot access this link until you Restore or Regenerate it.</div>';
   }
@@ -400,6 +410,9 @@ function render() {
         '<button type="button" class="btn" id="regenLinkBtn" title="Invalidate old link and generate a new token">↻ Regenerate</button>' +
         '<button type="button" class="btn ' + (isRevoked ? "btn-approve" : "btn-danger") + '" id="revokeLinkBtn">' + (isRevoked ? "Restore Link" : "Revoke") + "</button>" +
         '<button type="button" class="btn ' + (isLocked ? "btn-warn" : "btn-approve") + '" id="lockLinkBtn">' + (isLocked ? "🔓 Unlock Site" : "✓ Mark Complete & Lock") + "</button>" +
+        (link.archive_status !== "archived"
+          ? '<button type="button" class="btn btn-primary" id="finishArchiveBtn" title="Verify all payments &amp; docs are complete, mark lead Finished, and move docs from Supabase to Google Drive" style="background:#0f766e;">🏁 Finish &amp; Move to Drive</button>'
+          : "") +
       "</div>" +
       '<div class="link-row" style="margin-top:8px; justify-content:space-between;">' +
         '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">' +
@@ -482,6 +495,12 @@ function bindEvents() {
   if (revokeBtn) revokeBtn.addEventListener("click", () => post({ op: "revoke_link", revoked: !DATA.link?.is_revoked }));
   const lockBtn = document.getElementById("lockLinkBtn");
   if (lockBtn) lockBtn.addEventListener("click", () => post({ op: "set_lock", locked: !DATA.link?.is_locked }));
+  const finishBtn = document.getElementById("finishArchiveBtn");
+  if (finishBtn) finishBtn.addEventListener("click", () => {
+    if (confirm("Mark this CRM lead as Finished and move all documents from Supabase to Google Drive? (Checks that all payments and documents are complete first.)")) {
+      post({ op: "finish_and_archive" });
+    }
+  });
   const editLast4Btn = document.getElementById("editLast4Btn");
   if (editLast4Btn) editLast4Btn.addEventListener("click", () => {
     const val = prompt("Enter the 4-digit mobile verification code for this customer:", DATA.link?.phone_last4 || "");

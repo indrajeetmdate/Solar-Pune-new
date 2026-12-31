@@ -18,6 +18,7 @@ import {
   decodeBase64Payload,
   isMissingTableError,
 } from './_docsSecurity.js';
+import { archiveLeadDocumentsToGDrive } from './_gdriveArchiver.js';
 
 function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
   const byCode = new Map();
@@ -50,7 +51,11 @@ function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
       active,
       status: row?.status || 'Pending',
       rejectionReason: row?.rejection_reason || null,
-      hasFile: Boolean(row?.storage_path),
+      hasFile: Boolean(row?.storage_path || row?.gdrive_path),
+      storageBackend: row?.storage_backend || (row?.gdrive_path ? 'gdrive' : 'supabase'),
+      gdrivePath: row?.gdrive_path || null,
+      archivedAt: row?.archived_at || null,
+      archiveError: row?.archive_error || null,
       storedFilename: row?.stored_filename || null,
       originalFilename: row?.original_filename || null,
       mimeType: row?.mime_type || null,
@@ -75,7 +80,7 @@ async function fetchTemplates(supabase) {
   return { templates: data || [], migrationRequired: false };
 }
 
-export function createDocumentsHandler({ getSupabase = getDocsSupabase } = {}) {
+export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiverOptions = {} } = {}) {
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -151,6 +156,66 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase } = {}) {
             url: signed.signedUrl,
             filename: tpl.stored_filename,
             mimeType: tpl.mime_type,
+          });
+        }
+
+        if (action === 'readiness') {
+          const leadId = String(query.leadId || '').trim();
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+          const [{ data: links, error: linkErr }, { data: docs, error: docErr }] = await Promise.all([
+            supabase.from('solar_document_links').select('*').eq('lead_id', leadId),
+            supabase.from('solar_site_documents').select('*').eq('lead_id', leadId),
+          ]);
+          const firstErr = linkErr || docErr;
+          if (firstErr) {
+            if (isMissingTableError(firstErr)) {
+              return res.status(200).json({
+                success: false,
+                migrationRequired: true,
+                ready: false,
+                error: 'Document tables are not yet created. Run database_schema_documents.sql in Supabase.',
+              });
+            }
+            throw firstErr;
+          }
+          const linkList = Array.isArray(links) ? links : [];
+          if (linkList.length === 0) {
+            return res.status(200).json({
+              success: true,
+              ready: false,
+              flatsCount: 0,
+              incompleteFlats: [{ flatLabel: 'Primary Site', pending: 17, rejected: 0, submitted: 0, total: 17 }],
+              archiveStatuses: [],
+            });
+          }
+          const incompleteFlats = [];
+          const archiveStatuses = [];
+          for (const link of linkList) {
+            const flatDocs = (docs || []).filter((d) => d.flat_key === link.flat_key);
+            const st = computeChecklistStats(flatDocs, Boolean(link.include_loan_docs));
+            archiveStatuses.push({
+              flatKey: link.flat_key,
+              flatLabel: link.flat_label,
+              archiveStatus: link.archive_status || 'active',
+              gdriveFolderPath: link.gdrive_folder_path || null,
+            });
+            if (st.pending > 0 || st.rejected > 0) {
+              incompleteFlats.push({
+                flatKey: link.flat_key,
+                flatLabel: link.flat_label,
+                pending: st.pending,
+                rejected: st.rejected,
+                submitted: st.submitted,
+                total: st.total,
+              });
+            }
+          }
+          return res.status(200).json({
+            success: true,
+            ready: incompleteFlats.length === 0,
+            flatsCount: linkList.length,
+            incompleteFlats,
+            archiveStatuses,
           });
         }
 
@@ -233,8 +298,18 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase } = {}) {
             .eq('doc_code', docCode)
             .maybeSingle();
           if (error) throw error;
-          if (!row || !row.storage_path) {
+          if (!row || (!row.storage_path && !row.gdrive_path)) {
             return res.status(404).json({ success: false, error: 'File not uploaded yet.' });
+          }
+          if (row.storage_backend === 'gdrive' || (!row.storage_path && row.gdrive_path)) {
+            return res.status(200).json({
+              success: true,
+              archived: true,
+              storageBackend: 'gdrive',
+              gdrivePath: row.gdrive_path,
+              filename: row.stored_filename,
+              message: `Archived to Google Drive: ${row.gdrive_path}`,
+            });
           }
           const { data: signed, error: signErr } = await supabase.storage
             .from(STORAGE_BUCKET)
@@ -539,6 +614,10 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase } = {}) {
             status: 'Uploaded',
             rejection_reason: null,
             storage_path: storagePath,
+            storage_backend: 'supabase',
+            gdrive_path: null,
+            archived_at: null,
+            archive_error: null,
             stored_filename: storedFilename,
             original_filename: String(body.filename || storedFilename).slice(0, 255),
             mime_type: check.mimeType,
@@ -621,6 +700,19 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase } = {}) {
             .eq('doc_code', docCode);
           if (error) throw error;
           return res.status(200).json({ success: true, deleted: true });
+        }
+
+        if (action === 'archive_to_gdrive') {
+          const leadId = String(body.leadId || '').trim();
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+          const archiveRes = await archiveLeadDocumentsToGDrive({
+            supabase,
+            leadId,
+            lead: body.lead || {},
+            actorName: vendor.name || vendor.username,
+            ...archiverOptions,
+          });
+          return res.status(archiveRes.success ? 200 : 500).json(archiveRes);
         }
 
         if (action === 'upload_template') {

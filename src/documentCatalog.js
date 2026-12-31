@@ -511,6 +511,45 @@ export function computeChecklistStats(documents = [], includeLoanDocs = false) {
   };
 }
 
+/**
+ * Checks whether all Phase 1 (30%), Phase 2 (60%), and Phase 3 (10%) payments
+ * are fully received for every row/flat of a CRM lead.
+ */
+export function checkLeadPaymentsComplete(paymentRows = [], savedRows = {}) {
+  const rows = Array.isArray(paymentRows) ? paymentRows : [];
+  if (rows.length === 0) {
+    return { complete: false, totalDue: 0, totalReceived: 0, pendingAmount: 0, incompleteRows: ['No payment schedule found'] };
+  }
+  let totalDue = 0;
+  let totalReceived = 0;
+  const incompleteRows = [];
+  for (const row of rows) {
+    const saved = (savedRows && savedRows[row.rowKey]) || {};
+    const due1 = Math.max(0, Math.round(Number(row.phase1Amount) || 0));
+    const due2 = Math.max(0, Math.round(Number(row.phase2Amount) || 0));
+    const due3 = Math.max(0, Math.round(Number(row.phase3Amount) || 0));
+    const rec1 = Math.max(0, Math.round(Number(saved.p1Received ?? (saved.p1Paid ? due1 : 0)) || 0));
+    const rec2 = Math.max(0, Math.round(Number(saved.p2Received ?? (saved.p2Paid ? due2 : 0)) || 0));
+    const rec3 = Math.max(0, Math.round(Number(saved.p3Received ?? (saved.p3Paid ? due3 : 0)) || 0));
+    const rowDue = due1 + due2 + due3;
+    const rowRec = Math.min(rowDue, rec1 + rec2 + rec3);
+    totalDue += rowDue;
+    totalReceived += rowRec;
+    if (rowDue <= 0 || rowRec < rowDue) {
+      const rem = Math.max(0, rowDue - rowRec);
+      incompleteRows.push(`${row.flatNo || row.customerName || 'Site'}: Rs ${rem.toLocaleString('en-IN')} pending`);
+    }
+  }
+  const pendingAmount = Math.max(0, totalDue - totalReceived);
+  return {
+    complete: totalDue > 0 && pendingAmount === 0 && incompleteRows.length === 0,
+    totalDue,
+    totalReceived,
+    pendingAmount,
+    incompleteRows,
+  };
+}
+
 export function buildWhatsAppShareUrl({ phone = '', customerName = 'Customer', flatLabel = '', linkUrl = '', includeLoanDocs = false } = {}) {
   const digits = String(phone || '').replace(/\D/g, '');
   let waPhone = digits;

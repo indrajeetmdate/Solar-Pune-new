@@ -30,6 +30,7 @@ import {
   buildLeadDocumentFlats,
   buildDocumentTrackerIframeHtml
 } from "./documentTrackerView.js";
+import { checkLeadPaymentsComplete } from "./documentCatalog.js";
 
 const INTERNAL_PASSPHRASE_KEY = "puneSolarInternalPassphrase";
 
@@ -5054,6 +5055,7 @@ async function renderCrmDashboard(filterStatus = null, searchTerm = null, repFil
   const visitsDone = leads.filter(l => l.status === "site_visit_done").length;
   const propsSent = leads.filter(l => l.status === "proposal_sent").length;
   const wonCount = leads.filter(l => l.status === "won").length;
+  const finishedCount = leads.filter(l => l.status === "finished").length;
   const totalPipelineVal = leads.reduce((sum, l) => sum + (Number(l.estimated_cost) || 0), 0);
 
   if ($("crmKpiTotalLeads")) $("crmKpiTotalLeads").textContent = totalLeads;
@@ -5075,6 +5077,7 @@ async function renderCrmDashboard(filterStatus = null, searchTerm = null, repFil
   if ($("crmTabCountVisitDone")) $("crmTabCountVisitDone").textContent = visitsDone;
   if ($("crmTabCountPropSent")) $("crmTabCountPropSent").textContent = propsSent;
   if ($("crmTabCountWon")) $("crmTabCountWon").textContent = wonCount;
+  if ($("crmTabCountFinished")) $("crmTabCountFinished").textContent = finishedCount;
   if ($("crmTabCountLost")) $("crmTabCountLost").textContent = leads.filter(l => l.status === "lost").length;
 
   // Count saved proposals for archive badge
@@ -5166,6 +5169,7 @@ function renderCrmLeadsTable(leads) {
             <option value="site_visit_done" ${lead.status === "site_visit_done" ? "selected" : ""}>🟣 Site Visit Done</option>
             <option value="proposal_sent" ${lead.status === "proposal_sent" ? "selected" : ""}>🟢 Proposal Sent</option>
             <option value="won" ${lead.status === "won" ? "selected" : ""}>🏆 Won / Closed</option>
+            <option value="finished" ${lead.status === "finished" ? "selected" : ""}>✅ Finished / Archived</option>
             <option value="lost" ${lead.status === "lost" ? "selected" : ""}>🔴 Lost / Dropped</option>
           </select>
         </td>
@@ -5183,7 +5187,7 @@ function renderCrmLeadsTable(leads) {
             : `<span style="font-size: 11px; color: #94a3b8;">None</span>`}
         </td>
         <td style="text-align: right; white-space: nowrap;">
-          ${lead.status === "won" ? `
+          ${(lead.status === "won" || lead.status === "finished") ? `
             <button type="button" class="crm-payment-status-btn crm-btn-action" data-lead-id="${lead.id}" title="View &amp; track Phase 1/2/3 payment status" style="padding: 5px 9px; font-size: 11px; font-weight: 700; color: #047857; background: #ecfdf5; border-color: #6ee7b7; margin-right: 2px;">
               💰 Payments
             </button>
@@ -5521,13 +5525,31 @@ async function submitCrmNote() {
     return;
   }
 
+  if (newStatus === "finished") {
+    const leads = await fetchCrmLeads();
+    const targetLead = leads.find((l) => l.id === leadId) || (crmState.leads || []).find((l) => l.id === leadId);
+    const check = await verifyLeadReadyToFinish(targetLead);
+    if (!check.ready) {
+      safeAlert(
+        "Cannot mark lead as Finished yet:\n\n• " + check.reasons.join("\n• ") +
+        "\n\nPlease complete all payments and documents first."
+      );
+      return;
+    }
+  }
+
   const authorName = state.currentUser ? (state.currentUser.name || state.currentUser.username) : "Internal Agent";
   const res = await addNoteToLead(leadId, noteText, authorName, newStatus);
   if (res.success) {
     if (res.lead?.id) crmState.activeLeadIdForNotes = res.lead.id;
+    let archiveMsg = "";
+    if (newStatus === "finished") {
+      const archRes = await archiveFinishedLeadDocsToGDrive(res.lead);
+      if (archRes?.message) archiveMsg = ` · ${archRes.message}`;
+    }
     openCrmNotesModal(crmState.activeLeadIdForNotes); // Refresh timeline
     await renderCrmDashboard();      // Refresh CRM table
-    showLoadToast("Activity note & state saved! 💬");
+    showLoadToast(`Activity note & state saved!${archiveMsg}`);
   }
 }
 
@@ -5605,7 +5627,102 @@ async function submitCrmNewLead() {
   showLoadToast(`New lead created for ${name}! 👤`);
 }
 
+async function getSavedPaymentRowsForLead(lead) {
+  const leadKey = getLeadPaymentKey(lead);
+  const savedMap = loadCrmPaymentStatusMap();
+  const localSnap = savedMap[leadKey] || null;
+  const serverSnap = Array.isArray(lead?.notes)
+    ? lead.notes.filter((n) => n && n.type === "payment_status_snapshot" && n.rows).sort((a, b) => new Date(b.updatedAt || b.created_at || 0) - new Date(a.updatedAt || a.created_at || 0))[0] || null
+    : null;
+  const useServer = Boolean(serverSnap && (!localSnap || new Date(serverSnap.updatedAt || serverSnap.created_at || 0) > new Date(localSnap.updatedAt || 0)));
+  return (useServer ? serverSnap.rows : localSnap?.rows) || {};
+}
+
+async function verifyLeadReadyToFinish(lead) {
+  if (!lead) return { ready: false, reasons: ["Lead not found."] };
+  const reasons = [];
+
+  // 1. Check all payments complete
+  const foundProposal = await resolveProposalForLead(lead);
+  const payRows = buildLeadPaymentRows(lead, foundProposal);
+  const savedPayRows = await getSavedPaymentRowsForLead(lead);
+  const payCheck = checkLeadPaymentsComplete(payRows, savedPayRows);
+  if (!payCheck.complete) {
+    const sample = payCheck.incompleteRows.slice(0, 3).join("; ");
+    reasons.push(`Payments incomplete (Rs ${payCheck.pendingAmount.toLocaleString("en-IN")} pending${sample ? ` — ${sample}` : ""}).`);
+  }
+
+  // 2. Check all documents complete via /api/documents?action=readiness
+  if (typeof fetch === "function") {
+    try {
+      const rRes = await fetch(
+        "/api/documents?action=readiness&leadId=" + encodeURIComponent(lead.id),
+        { headers: getVendorAuthHeaders(), cache: "no-store" }
+      );
+      const rJson = await rRes.json().catch(() => ({}));
+      if (rRes.status === 401 || rJson.authRequired) {
+        reasons.push("Vendor authentication required to verify documents. Please sign out and sign in again.");
+      } else if (rJson.migrationRequired) {
+        reasons.push("Run database_schema_documents.sql in Supabase before marking Finished.");
+      } else if (!rRes.ok || !rJson.success) {
+        reasons.push(rJson.error || "Could not verify document checklist readiness.");
+      } else if (!rJson.ready) {
+        const list = (rJson.incompleteFlats || [])
+          .slice(0, 3)
+          .map((f) => `${f.flatLabel}: ${f.pending} pending, ${f.rejected} rejected`)
+          .join("; ");
+        reasons.push(`Documents incomplete (${list || "not all active documents uploaded"}).`);
+      }
+    } catch (_) {
+      reasons.push("Could not reach document server to verify all documents are complete.");
+    }
+  } else {
+    reasons.push("Cannot verify documents offline.");
+  }
+
+  return { ready: reasons.length === 0, reasons, payCheck };
+}
+
+async function archiveFinishedLeadDocsToGDrive(lead) {
+  if (!lead || typeof fetch !== "function") return { success: false, message: "Offline" };
+  try {
+    const res = await fetch("/api/documents", {
+      method: "POST",
+      headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        action: "archive_to_gdrive",
+        leadId: lead.id,
+        lead: {
+          id: lead.id,
+          customer_name: lead.customer_name,
+          proposal_serial_no: lead.proposal_serial_no,
+        },
+      }),
+    });
+    const json = await res.json().catch(() => ({}));
+    return json;
+  } catch (err) {
+    return { success: false, message: err?.message || "Archival request failed" };
+  }
+}
+
 async function handleCrmStatusChange(leadId, newStatus) {
+  let lead = (crmState.leads || []).find((l) => l.id === leadId) || null;
+
+  if (newStatus === "finished") {
+    const leads = await fetchCrmLeads();
+    lead = leads.find((l) => l.id === leadId) || lead;
+    const check = await verifyLeadReadyToFinish(lead);
+    if (!check.ready) {
+      safeAlert(
+        "Cannot mark lead as Finished yet:\n\n• " + check.reasons.join("\n• ") +
+        "\n\nPlease complete all payments and documents first."
+      );
+      await renderCrmDashboard();
+      return { success: false, blocked: true, reasons: check.reasons };
+    }
+  }
+
   const authorName = state.currentUser ? (state.currentUser.name || state.currentUser.username) : "Internal Agent";
   const meta = CRM_STATUS_MAP[newStatus] || { label: newStatus };
   const systemNote = `Status changed to ${meta.label}`;
@@ -5613,11 +5730,19 @@ async function handleCrmStatusChange(leadId, newStatus) {
   if (res?.lead?.id && crmState.activeLeadIdForNotes === leadId) {
     crmState.activeLeadIdForNotes = res.lead.id;
   }
+
+  let archiveMsg = "";
+  if (newStatus === "finished") {
+    const archRes = await archiveFinishedLeadDocsToGDrive(res?.lead || lead);
+    if (archRes?.message) archiveMsg = ` · ${archRes.message}`;
+  }
+
   await renderCrmDashboard();
   if ($("crmNotesModal")?.style.display === "flex" && crmState.activeLeadIdForNotes) {
     openCrmNotesModal(crmState.activeLeadIdForNotes);
   }
-  showLoadToast(`Updated status to ${meta.label}`);
+  showLoadToast(`Updated status to ${meta.label}${archiveMsg}`);
+  return { success: true, lead: res?.lead || lead };
 }
 
 async function loadLeadIntoProposalMaker(leadId) {
@@ -5869,7 +5994,19 @@ async function submitCrmEditLead() {
   const assignedName = assignedUser ? assignedUser.name : assignedTo;
 
   // Track status change note if modified
+  let shouldArchiveFinished = false;
   if (status !== lead.status) {
+    if (status === "finished") {
+      const check = await verifyLeadReadyToFinish(lead);
+      if (!check.ready) {
+        safeAlert(
+          "Cannot mark lead as Finished yet:\n\n• " + check.reasons.join("\n• ") +
+          "\n\nPlease complete all payments and documents first."
+        );
+        return;
+      }
+      shouldArchiveFinished = true;
+    }
     const meta = CRM_STATUS_MAP[status] || { label: status };
     const authorName = state.currentUser ? (state.currentUser.name || state.currentUser.username) : "Internal Agent";
     lead.notes = [
@@ -5900,7 +6037,10 @@ async function submitCrmEditLead() {
   lead.assigned_name = assignedName;
   lead.updated_at = new Date().toISOString();
 
-  await saveCrmLeadLocallyAndRemote(lead);
+  const saveEditRes = await saveCrmLeadLocallyAndRemote(lead);
+  if (shouldArchiveFinished) {
+    await archiveFinishedLeadDocsToGDrive(saveEditRes?.lead || lead);
+  }
 
   // Sync basic data updates to attached saved proposal
   if (lead.proposal_serial_no) {
@@ -12441,6 +12581,15 @@ async function handleCrmDocsIframeAction(data = {}) {
     await refreshDocumentTrackerSite(flatKey);
     return;
   }
+  if (op === "finish_and_archive") {
+    const res = await handleCrmStatusChange(leadId, "finished");
+    if (res && res.blocked) {
+      renderDocumentTrackerIframe({ errorMessage: "Cannot finish yet: " + (res.reasons || []).join(" ") });
+      return;
+    }
+    await refreshDocumentTrackerSite(flatKey);
+    return;
+  }
 
   try {
     if (op === "download") {
@@ -12599,6 +12748,7 @@ initCrmDocumentTrackerUI();
 window.openCrmDocumentTrackerModal = openCrmDocumentTrackerModal;
 window.closeCrmDocumentTrackerModal = closeCrmDocumentTrackerModal;
 window.buildLeadDocumentFlats = buildLeadDocumentFlats;
+window.verifyLeadReadyToFinish = verifyLeadReadyToFinish;
 
 window.openCrmPaymentStatusModal = openCrmPaymentStatusModal;
 window.closeCrmPaymentStatusModal = closeCrmPaymentStatusModal;
