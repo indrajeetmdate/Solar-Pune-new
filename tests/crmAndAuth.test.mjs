@@ -958,6 +958,7 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
     assert.ok(srcdoc.includes("<th>Phase 1: 30% Advance</th>"));
     assert.ok(srcdoc.includes("<th>Phase 2: 60% After Installation</th>"));
     assert.ok(srcdoc.includes("<th>Phase 3: 10% After Commissioning</th>"));
+    assert.ok(srcdoc.includes('id="exportCsvBtn"') && srcdoc.includes("buildPaymentCsv"), "Payment status iframe must include Export CSV button and CSV builder");
     assert.ok(srcdoc.includes("Amit Joshi") && srcdoc.includes("Sneha Rao"), "Building flats must appear inside payment iframe");
 
     const bldgRows = window.buildLeadPaymentRows(leads[0], JSON.parse(localStorage.getItem("solar_saved_proposals"))[0]);

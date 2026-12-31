@@ -11887,6 +11887,7 @@ function buildPaymentStatusIframeHtml(lead, rows, savedRows = {}) {
   <div class="toolbar">
     <input id="filterInput" type="search" placeholder="Filter by Flat No or Customer Name...">
     <div>
+      <button type="button" class="btn" id="exportCsvBtn">↓ Export CSV</button>
       <button type="button" class="btn" id="printBtn">🖨️ Print</button>
       <button type="button" class="btn btn-primary" id="saveBtn">💾 Save Payment Status</button>
       <span class="toast" id="saveToast"></span>
@@ -11972,7 +11973,72 @@ function renderTable(q) {
   });
   renderSummary();
 }
+function buildPaymentCsv() {
+  const csvCell = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
+  const headers = [
+    'FlatNo',
+    'CustomerName',
+    'Total Amount',
+    'Phase 1: 30% Advance',
+    'Phase 1 Status',
+    'Phase 2: 60% After Installation',
+    'Phase 2 Status',
+    'Phase 3: 10% After Commissioning',
+    'Phase 3 Status',
+    'Collected Amount',
+    'Pending Amount'
+  ];
+  let sumTotal = 0, sumP1 = 0, sumP2 = 0, sumP3 = 0, sumCol = 0, sumPend = 0;
+  const lines = [headers.map(csvCell).join(',')];
+  for (const r of DATA.rows) {
+    const st = getRowState(r.rowKey);
+    const total = r.phase1Amount + r.phase2Amount + r.phase3Amount;
+    const collected = (st.phase1 ? r.phase1Amount : 0) + (st.phase2 ? r.phase2Amount : 0) + (st.phase3 ? r.phase3Amount : 0);
+    const pending = Math.max(0, total - collected);
+    sumTotal += total; sumP1 += r.phase1Amount; sumP2 += r.phase2Amount; sumP3 += r.phase3Amount; sumCol += collected; sumPend += pending;
+    lines.push([
+      r.flatNo,
+      r.customerName,
+      total,
+      r.phase1Amount,
+      st.phase1 ? 'Paid' : 'Pending',
+      r.phase2Amount,
+      st.phase2 ? 'Paid' : 'Pending',
+      r.phase3Amount,
+      st.phase3 ? 'Paid' : 'Pending',
+      collected,
+      pending
+    ].map(csvCell).join(','));
+  }
+  lines.push([
+    'TOTAL',
+    DATA.rows.length + ' ' + (DATA.rows.length === 1 ? 'Customer' : 'Flats'),
+    sumTotal,
+    sumP1,
+    '',
+    sumP2,
+    '',
+    sumP3,
+    '',
+    sumCol,
+    sumPend
+  ].map(csvCell).join(','));
+  return lines.join('\n');
+}
 document.getElementById("filterInput").addEventListener("input", (e) => renderTable(e.target.value));
+document.getElementById("exportCsvBtn").addEventListener("click", () => {
+  const csv = buildPaymentCsv();
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const baseName = (DATA.serialNo || DATA.leadName || "payment_status").replace(/[^a-zA-Z0-9_-]+/g, "_");
+  a.download = baseName + "_payment_status.csv";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  if (typeof URL.revokeObjectURL === "function") setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 document.getElementById("printBtn").addEventListener("click", () => window.print());
 document.getElementById("saveBtn").addEventListener("click", () => {
   postSave(false);
