@@ -776,6 +776,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       else process.env.SUPABASE_URL = origUrl;
     }
     assert.equal(isMissingColumnError({ code: "42703", message: "column foo does not exist" }), true);
+    assert.equal(isMissingColumnError({ code: "PGRST204", message: "Could not find the 'access_code' column of 'solar_document_links' in the schema cache" }), true);
   });
 
   await t.test("6. DCR Declaration (Annexure-I) generator matches official format and stays < 300 KB", () => {

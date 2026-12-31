@@ -553,23 +553,12 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
               flat_label: defaultFlatLabel,
               customer_name: defaultCustomerName,
               phone_last4: defaultPhoneLast4,
-              access_code: generateDefaultAccessCode({
-                customerName: defaultCustomerName,
-                flatKey,
-                flatLabel: defaultFlatLabel,
-                proposalSerialNo: defaultProposalSerial || '',
-                phoneLast4: defaultPhoneLast4,
-              }),
               token: generateHighEntropyLinkToken(),
               include_loan_docs: Boolean(body.includeLoanDocs),
               is_revoked: false,
               is_locked: false,
             };
-            let ins = await supabase.from('solar_document_links').insert([newRecord]).select().single();
-            if (ins.error && isMissingColumnError(ins.error)) {
-              const { access_code, ...baseRecord } = newRecord;
-              ins = await supabase.from('solar_document_links').insert([baseRecord]).select().single();
-            }
+            const ins = await supabase.from('solar_document_links').insert([newRecord]).select().single();
             if (ins.error) throw ins.error;
             link = ins.data;
           }
@@ -698,33 +687,16 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             flat_label: defaultFlatLabel,
             customer_name: defaultCustomerName,
             phone_last4: defaultPhoneLast4,
-            access_code: generateDefaultAccessCode({
-              customerName: defaultCustomerName,
-              flatKey,
-              flatLabel: defaultFlatLabel,
-              proposalSerialNo: defaultProposalSerial || '',
-              phoneLast4: defaultPhoneLast4,
-            }),
             token: generateHighEntropyLinkToken(),
             include_loan_docs: Boolean(body.includeLoanDocs),
             is_revoked: false,
             is_locked: false,
           };
-          let { data: inserted, error: insErr } = await supabase
+          const { data: inserted, error: insErr } = await supabase
             .from('solar_document_links')
             .insert([newRecord])
             .select()
             .single();
-          if (insErr && isMissingColumnError(insErr)) {
-            const { access_code, ...baseRecord } = newRecord;
-            const retry = await supabase
-              .from('solar_document_links')
-              .insert([baseRecord])
-              .select()
-              .single();
-            inserted = retry.data;
-            insErr = retry.error;
-          }
           if (insErr) throw insErr;
           return res.status(200).json({
             success: true,

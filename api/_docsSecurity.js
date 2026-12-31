@@ -50,7 +50,12 @@ export function isMissingColumnError(err) {
   if (!err) return false;
   const code = String(err.code || '');
   const msg = String(err.message || '');
-  return code === '42703' || /column .* does not exist/i.test(msg);
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    /column .* does not exist/i.test(msg) ||
+    /could not find the .* column/i.test(msg)
+  );
 }
 
 export function formatDocsSupabaseError(err) {
