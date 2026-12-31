@@ -65,8 +65,11 @@ async function migrateProposals(oldProposals) {
   const oldIdToNewId = new Map();
 
   const cleaned = oldProposals.map((p) => {
+    const serial = p.proposal_serial_no
+      ? String(p.proposal_serial_no).trim()
+      : `LEGACY/PROP-${p.id}`;
     const row = {
-      proposal_serial_no: p.proposal_serial_no,
+      proposal_serial_no: serial,
       customer_name: p.customer_name ?? null,
       mobile_number: p.mobile_number ?? null,
       email_address: p.email_address ?? null,
@@ -79,10 +82,11 @@ async function migrateProposals(oldProposals) {
       updated_at: p.updated_at || new Date().toISOString(),
     };
     if (UUID_RE.test(String(p.id || ''))) row.id = p.id;
-    return { oldId: p.id, row };
-  }).filter((item) => Boolean(item.row.proposal_serial_no));
+    return { oldId: p.id, generatedSerial: !p.proposal_serial_no, row };
+  });
 
-  console.log(`[proposals] Source rows: ${oldProposals.length} | Valid to upsert: ${cleaned.length}`);
+  const legacyCount = cleaned.filter((c) => c.generatedSerial).length;
+  console.log(`[proposals] Source rows: ${oldProposals.length} | Valid to upsert: ${cleaned.length}` + (legacyCount > 0 ? ` (${legacyCount} assigned LEGACY/PROP-<id> serial)` : ''));
   if (DRY_RUN || cleaned.length === 0) return { serialToNewId, oldIdToNewId, migrated: 0 };
 
   let migrated = 0;
@@ -113,6 +117,18 @@ async function migrateCrmLeads(oldLeads, serialToNewId, oldIdToNewId) {
   }
   const validPropIds = new Set(serialToNewId.values());
 
+  // Fetch any crm_leads already created by trg_sync_proposal_to_crm so we UPDATE them
+  // in place instead of inserting duplicate rows (preserving exact old status, notes & payments!)
+  const { data: existingLeads } = await newDb.from('crm_leads').select('id, proposal_serial_no, proposal_id');
+  const existingBySerial = new Map();
+  const existingByPropId = new Map();
+  const existingIds = new Set();
+  for (const ex of existingLeads || []) {
+    existingIds.add(ex.id);
+    if (ex.proposal_serial_no) existingBySerial.set(ex.proposal_serial_no, ex.id);
+    if (ex.proposal_id) existingByPropId.set(ex.proposal_id, ex.id);
+  }
+
   const prepared = oldLeads.map((l) => {
     let mappedPropId = null;
     if (l.proposal_serial_no && serialToNewId.has(l.proposal_serial_no)) {
@@ -142,7 +158,15 @@ async function migrateCrmLeads(oldLeads, serialToNewId, oldIdToNewId) {
       created_at: l.created_at || new Date().toISOString(),
       updated_at: l.updated_at || new Date().toISOString(),
     };
-    if (UUID_RE.test(String(l.id || ''))) row.id = l.id;
+
+    // Match trigger-created row by serial or proposal_id first, otherwise preserve UUID id
+    if (l.proposal_serial_no && existingBySerial.has(l.proposal_serial_no)) {
+      row.id = existingBySerial.get(l.proposal_serial_no);
+    } else if (mappedPropId && existingByPropId.has(mappedPropId)) {
+      row.id = existingByPropId.get(mappedPropId);
+    } else if (UUID_RE.test(String(l.id || ''))) {
+      row.id = l.id;
+    }
     return row;
   });
 
@@ -150,13 +174,20 @@ async function migrateCrmLeads(oldLeads, serialToNewId, oldIdToNewId) {
   if (DRY_RUN || prepared.length === 0) return { migrated: 0 };
 
   let migrated = 0;
-  for (let i = 0; i < prepared.length; i += BATCH_SIZE) {
-    const batch = prepared.slice(i, i + BATCH_SIZE);
-    const { error } = await newDb
-      .from('crm_leads')
-      .upsert(batch, { onConflict: 'id' });
-    if (error) throw new Error(`crm_leads batch ${i} failed: ${error.message}`);
-    migrated += batch.length;
+  for (const row of prepared) {
+    if (row.id && existingIds.has(row.id)) {
+      const { error } = await newDb.from('crm_leads').update(row).eq('id', row.id);
+      if (error) throw new Error(`crm_leads update ${row.customer_name} failed: ${error.message}`);
+    } else if (row.id) {
+      const { error } = await newDb.from('crm_leads').upsert(row, { onConflict: 'id' });
+      if (error) throw new Error(`crm_leads upsert ${row.customer_name} failed: ${error.message}`);
+      existingIds.add(row.id);
+    } else {
+      const { data: ins, error } = await newDb.from('crm_leads').insert([row]).select('id').single();
+      if (error) throw new Error(`crm_leads insert ${row.customer_name} failed: ${error.message}`);
+      if (ins?.id) existingIds.add(ins.id);
+    }
+    migrated += 1;
     process.stdout.write(`\r[crm_leads] Migrated ${migrated}/${prepared.length}`);
   }
   console.log('');
