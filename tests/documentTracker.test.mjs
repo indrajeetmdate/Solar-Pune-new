@@ -35,6 +35,10 @@ import {
   buildVendorAgreementHtml,
   buildVendorAgreementPdf,
 } from "../src/vendorAgreementGenerator.js";
+import {
+  extractProposalSpecsForDocument,
+  extractInverterMake,
+} from "../src/proposalDocSpecs.js";
 import { jsPDF } from "jspdf";
 import {
   parseBulkSerials,
@@ -942,5 +946,191 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.ok(indexHtml.includes('id="agrSaveToDriveBtn"'));
     const trackerSrc = fs.readFileSync(path.join(projectRoot, "src/documentTrackerView.js"), "utf-8");
     assert.ok(trackerSrc.includes("data-gen-agr"));
+  });
+
+  await t.test("9. Saved proposal specs & per-flat gross amounts populate DCR, Quotation & Agreement", () => {
+    // Inverter make extractor skips numeric capacity tokens
+    assert.equal(extractInverterMake("4Kw Single Phase"), "ENERTECH");
+    assert.equal(extractInverterMake("3.3Kw Single Phase"), "ENERTECH");
+    assert.equal(extractInverterMake("Separate Inverters: 2 × 5Kw Three Phase"), "ENERTECH");
+    assert.equal(extractInverterMake("FESTON 2.2 KW 1 PHASE MICRO INVERTER"), "FESTON");
+
+    // 9a. Multi-building precomputed flat (exact user example: 4 panels of 600 Wp, gross Rs. 1,70,000)
+    const precompProp = {
+      proposal_serial_no: "DC/2026-27/PROP-1400",
+      total_cost: 900000,
+      state_data: {
+        proposalMode: "multi_building",
+        buildingData: {
+          buildingName: "Akash Darshan Apartments",
+          buildingAddress: "Karve Nagar, Pune",
+          panelMake: "Waaree",
+          panelWp: 600,
+          summary: {
+            panelWp: 600,
+            panelMake: "Waaree",
+            totalPanels: 16,
+            totalCapacityKw: 9.6,
+            totalGrossCost: 900000,
+            totalSubsidies: 312000,
+          },
+          flatLedger: [
+            {
+              flatNo: "101",
+              customerName: "Rohan Joshi",
+              panels: 4,
+              allocatedKw: 2.4,
+              grossCost: 170000,
+              subsidy: 66000,
+              inverterRatingKw: 3,
+              inverterPhase: "1-phase",
+              inverterModel: "3kw Single Phase",
+            },
+            {
+              flatNo: "102",
+              customerName: "Meera Patil",
+              panels: 12,
+              allocatedKw: 7.2,
+              grossCost: 730000,
+              subsidy: 78000,
+              inverterRatingKw: 8,
+              inverterPhase: "3-phase",
+              inverterModel: "8kw Three Phase",
+            },
+          ],
+        },
+        buildingFlats: [
+          { flatNo: "101", customerName: "Rohan Joshi", consumerNumber: "160260099101" },
+          { flatNo: "102", customerName: "Meera Patil", consumerNumber: "160260099102" },
+        ],
+      },
+    };
+    const flat101 = extractProposalSpecsForDocument({
+      lead: { customer_name: "Akash Darshan Apartments", proposal_serial_no: "DC/2026-27/PROP-1400" },
+      proposalObj: precompProp,
+      flatKey: "101",
+    });
+    assert.equal(flat101.source, "multi_building_flat");
+    assert.equal(flat101.panelCount, 4);
+    assert.equal(flat101.panelWp, 600);
+    assert.equal(flat101.capacityKw, 2.4);
+    assert.equal(flat101.grossCost, 170000);
+    assert.equal(flat101.subsidyAmount, 66000);
+    assert.equal(flat101.netCost, 104000);
+    assert.equal(flat101.panelMake, "Waaree");
+    assert.equal(flat101.consumerNumber, "160260099101");
+    assert.equal(flat101.inverterKw, 3);
+    assert.equal(flat101.inverterMake, "ENERTECH");
+    assert.ok(flat101.customerAddress.includes("Flat 101"));
+
+    // Verify all 3 generated HTML docs reflect Flat 101 exact specs & 30/60/10 of 1,70,000
+    const dcrHtml = buildDcrDeclarationHtml({
+      consumerName: flat101.customerName,
+      consumerNumber: flat101.consumerNumber,
+      modules: Array.from({ length: flat101.panelCount }, () => ({ capacityWp: flat101.panelWp, make: flat101.panelMake, serial: "" })),
+      inverters: [{ capacityKw: flat101.inverterKw, make: flat101.inverterMake, serial: "" }],
+    });
+    assert.ok(dcrHtml.includes("2.4KW"));
+    assert.ok(dcrHtml.includes("Waaree"));
+
+    const quoHtml = buildQuotationDocHtml({
+      customerName: flat101.customerName,
+      customerAddress: flat101.customerAddress,
+      consumerNo: flat101.consumerNumber,
+      capacityKw: flat101.capacityKw,
+      panelCount: flat101.panelCount,
+      panelWp: flat101.panelWp,
+      panelMake: flat101.panelMake,
+      grossCost: flat101.grossCost,
+      subsidyAmount: flat101.subsidyAmount,
+    });
+    assert.ok(quoHtml.includes("4 x 600 Wp"));
+    assert.ok(quoHtml.includes("1,70,000/-"));
+    assert.ok(quoHtml.includes("51,000/-"));
+    assert.ok(quoHtml.includes("1,02,000/-"));
+    assert.ok(quoHtml.includes("17,000/-"));
+
+    const agrHtml = buildVendorAgreementHtml({
+      consumerName: flat101.customerName,
+      consumerAddress: flat101.customerAddress,
+      grossCost: flat101.grossCost,
+    });
+    assert.ok(agrHtml.includes("1,70,000/-"));
+    assert.ok(agrHtml.includes("51,000/-"));
+    assert.ok(agrHtml.includes("1,02,000/-"));
+    assert.ok(agrHtml.includes("17,000/-"));
+
+    // 9b. Raw saved Supabase multi-building state_data (NO buildingData saved!)
+    const rawSavedMulti = {
+      proposal_serial_no: "DC/2026-27/PROP-1401",
+      total_cost: 500000,
+      state_data: {
+        proposalMode: "multi_building",
+        buildingConfig: {
+          buildingName: "Sunita Towers",
+          buildingAddress: "Kothrud, Pune",
+          panelMake: "Sova Solar Ltd.",
+          panelType: "dcr",
+          panelWp: 590,
+          selectedPanelCategory: "C",
+          structureType: "hotDip",
+        },
+        buildingFlats: [
+          { flatNo: "A-201", customerName: "Anil Kulkarni", consumerNumber: "170011223344", monthlyUnits: 250, monthlyBill: 2600, sanctionedLoad: 3, phase: "1-phase", category: "LT-I", kwpOverride: 2.36 },
+          { flatNo: "A-202", customerName: "Seema Rao", consumerNumber: "170011223355", monthlyUnits: 600, monthlyBill: 6800, sanctionedLoad: 5, phase: "1-phase", category: "LT-I" },
+        ],
+      },
+    };
+    const f201 = extractProposalSpecsForDocument({ proposalObj: rawSavedMulti, flatKey: "A-201" });
+    const f202 = extractProposalSpecsForDocument({ proposalObj: rawSavedMulti, flatKey: "A-202" });
+    assert.equal(f201.source, "multi_building_flat");
+    assert.equal(f202.source, "multi_building_flat");
+    assert.equal(f201.panelWp, 590);
+    assert.equal(f201.panelCount, 4);
+    assert.equal(f201.consumerNumber, "170011223344");
+    assert.ok(f201.grossCost > 0 && f202.grossCost > f201.grossCost, `Expected Flat A-202 (${f202.grossCost}) > Flat A-201 (${f201.grossCost})`);
+
+    // 9c. Raw saved Supabase single-customer state_data (NO state.estimates saved; total_cost holds netCost!)
+    const rawSavedSingle = {
+      proposal_serial_no: "DC/2026-27/PROP-1402",
+      total_cost: 120000, // saved netCost after subsidy
+      state_data: {
+        proposalMode: "single",
+        input: {
+          customerName: "Milind Date",
+          customerAddress: "Erandwana, Pune",
+          consumerNumber: "160260022510",
+          monthlyUnits: 350,
+          monthlyBill: 3800,
+          sanctionedLoad: 4,
+          roofArea: 500,
+          panelType: "dcr",
+          panelMake: "Sova Solar Ltd.",
+          panelWp: 590,
+          selectedPanelCategory: "C",
+          goal: "ongrid",
+        },
+        formValues: {
+          panelMake: "Sova Solar Ltd.",
+          panelWp: 590,
+          panelType: "dcr",
+        },
+      },
+    };
+    const single = extractProposalSpecsForDocument({ proposalObj: rawSavedSingle, flatKey: "MAIN" });
+    assert.equal(single.source, "single_proposal");
+    assert.equal(single.panelWp, 590);
+    assert.ok(single.panelCount >= 4 && single.panelCount <= 12);
+    assert.ok(single.grossCost > 120000, `Expected recomputed grossCost (${single.grossCost}) > saved netCost (120000)`);
+    assert.equal(single.netCost, Math.max(0, single.grossCost - single.subsidyAmount));
+    assert.equal(single.consumerNumber, "160260022510");
+
+    // Verify UI wiring in index.html & src/app.js
+    const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
+    const appSrc = fs.readFileSync(path.join(projectRoot, "src/app.js"), "utf-8");
+    assert.ok(indexHtml.includes('id="dcrSourceBadge"'));
+    assert.ok(indexHtml.includes('id="quoSourceBadge"'));
+    assert.ok(indexHtml.includes('id="agrSourceBadge"'));
+    assert.ok(appSrc.includes("extractProposalSpecsForDocument"));
   });
 });

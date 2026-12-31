@@ -58,6 +58,7 @@ import {
   buildVendorAgreementHtml,
   buildVendorAgreementPdf,
 } from "./vendorAgreementGenerator.js";
+import { extractProposalSpecsForDocument } from "./proposalDocSpecs.js";
 
 const INTERNAL_PASSPHRASE_KEY = "puneSolarInternalPassphrase";
 
@@ -12619,15 +12620,20 @@ async function resolveProposalForLead(lead) {
   } catch (_) {}
 
   const hasLocalState = Boolean(foundProposal && (foundProposal.stateData || foundProposal.state_data));
-  if (!hasLocalState && serial && typeof fetch === "function") {
-    try {
-      const res = await fetch("/api/load-proposals?serial=" + encodeURIComponent(serial));
-      if (res.ok) {
-        const json = await res.json();
-        const item = json?.item || (Array.isArray(json?.data) && json.data.length > 0 ? json.data[0] : null);
-        if (json && json.success && item) foundProposal = item;
-      }
-    } catch (_) {}
+  if (!hasLocalState && typeof fetch === "function") {
+    const queryUrl = serial
+      ? "/api/load-proposals?serial=" + encodeURIComponent(serial)
+      : (foundProposal?.id ? "/api/load-proposals?id=" + encodeURIComponent(foundProposal.id) : "");
+    if (queryUrl) {
+      try {
+        const res = await fetch(queryUrl);
+        if (res.ok) {
+          const json = await res.json();
+          const item = json?.item || (Array.isArray(json?.data) && json.data.length > 0 ? json.data[0] : null);
+          if (json && json.success && item) foundProposal = item;
+        }
+      } catch (_) {}
+    }
   }
   return foundProposal;
 }
@@ -13192,30 +13198,48 @@ function renderDcrInvertersEditor() {
   }));
 }
 
+function setDocSourceBadge(elId, specs) {
+  const el = $(elId);
+  if (!el) return;
+  if (!specs || !specs.sourceSummary) {
+    el.style.display = "none";
+    el.textContent = "";
+    return;
+  }
+  const isFallback = specs.source === "fallback";
+  el.style.display = "block";
+  el.style.background = isFallback ? "#fffbeb" : "#ecfdf5";
+  el.style.borderColor = isFallback ? "#fcd34d" : "#a7f3d0";
+  el.style.color = isFallback ? "#92400e" : "#065f46";
+  el.textContent = (isFallback ? "⚠ " : "✓ From saved proposal: ") + specs.sourceSummary;
+}
+
 async function openDcrGeneratorModal(lead = null, flatKey = "MAIN") {
   dcrGenState.lead = lead || docTrackerState.lead || null;
   dcrGenState.flatKey = flatKey || docTrackerState.activeFlatKey || "MAIN";
   const activeFlat = docTrackerState.flats.find((f) => f.flatKey === dcrGenState.flatKey) || docTrackerState.flats[0] || {};
   const prop = dcrGenState.lead ? await resolveProposalForLead(dcrGenState.lead) : null;
-  let sData = prop?.stateData || prop?.state_data || null;
-  if (typeof sData === "string") {
-    try { sData = JSON.parse(sData); } catch (_) { sData = null; }
-  }
-  const rec = sData?.state?.estimates?.recommended || null;
-  const panelMake = sData?.formValues?.panelMake || sData?.input?.panelMake || "Sova Solar Ltd.";
-  const panelWp = Number(sData?.formValues?.panelWp || sData?.input?.panelWp || rec?.sizing?.panelWp || 590);
-  const panelCount = Math.max(1, Math.min(40, Math.round(Number(rec?.sizing?.panelCount || rec?.panelLayout?.numPanels || 6))));
-  const invKw = Number(rec?.inverterRatingKw || rec?.inverterCapacityKw || 4);
-  const invMake = String(rec?.inverterModel || "ENERTECH").split(/\s+/)[0] || "ENERTECH";
+  const specs = extractProposalSpecsForDocument({
+    lead: dcrGenState.lead || {},
+    proposalObj: prop,
+    flatKey: dcrGenState.flatKey,
+    activeFlat,
+  });
+  const panelCount = Math.max(1, Math.min(200, Math.round(Number(specs.panelCount) || 6)));
+  const panelWp = Math.max(1, Math.round(Number(specs.panelWp) || 590));
+  const panelMake = specs.panelMake || "Sova Solar Ltd.";
+  const invKw = Number(specs.inverterKw) || 4;
+  const invMake = specs.inverterMake || "ENERTECH";
 
   dcrGenState.modules = Array.from({ length: panelCount }, () => ({ capacityWp: panelWp, make: panelMake, serial: "" }));
   dcrGenState.inverters = [{ capacityKw: invKw, make: invMake, serial: "" }];
+  setDocSourceBadge("dcrSourceBadge", specs);
 
   if ($("dcrDatedInput")) $("dcrDatedInput").value = formatDottedDate();
   if ($("dcrAppDateInput")) $("dcrAppDateInput").value = formatDashedDate();
   if ($("dcrAppNoInput")) $("dcrAppNoInput").value = "";
-  if ($("dcrConsumerNameInput")) $("dcrConsumerNameInput").value = (activeFlat.customerName || dcrGenState.lead?.customer_name || "").toUpperCase();
-  if ($("dcrConsumerNoInput")) $("dcrConsumerNoInput").value = activeFlat.consumerNumber || sData?.input?.consumerNumber || "";
+  if ($("dcrConsumerNameInput")) $("dcrConsumerNameInput").value = (specs.customerName || activeFlat.customerName || dcrGenState.lead?.customer_name || "").toUpperCase();
+  if ($("dcrConsumerNoInput")) $("dcrConsumerNoInput").value = specs.consumerNumber || activeFlat.consumerNumber || "";
   if ($("dcrBulkSerialsInput")) $("dcrBulkSerialsInput").value = "";
 
   renderDcrModulesEditor();
@@ -13369,11 +13393,21 @@ window.openDcrGeneratorModal = openDcrGeneratorModal;
 const quoGenState = {
   lead: null,
   flatKey: "MAIN",
+  basePanelCount: null,
+  basePanelWp: null,
+  capacityKw: null,
+  inverterQty: "1 Unit",
 };
 
 function readQuoFormData() {
   const gross = Number($("quoGrossInput")?.value) || 0;
   const subsidy = Number($("quoSubsidyInput")?.value) || 0;
+  const panelCount = Number($("quoPanelCountInput")?.value) || 6;
+  const panelWp = Number($("quoPanelWpInput")?.value) || 590;
+  const matchesBase =
+    quoGenState.capacityKw > 0 &&
+    panelCount === quoGenState.basePanelCount &&
+    panelWp === quoGenState.basePanelWp;
   return {
     date: $("quoDateInput")?.value?.trim() || formatDashedDate(),
     signDate: $("quoSignDateInput")?.value?.trim() || formatDottedDate(),
@@ -13383,10 +13417,12 @@ function readQuoFormData() {
     grossCost: gross,
     subsidyAmount: subsidy,
     isSubsidy: subsidy > 0,
-    panelCount: Number($("quoPanelCountInput")?.value) || 6,
-    panelWp: Number($("quoPanelWpInput")?.value) || 590,
+    capacityKw: matchesBase ? quoGenState.capacityKw : undefined,
+    panelCount,
+    panelWp,
     panelMake: $("quoPanelMakeInput")?.value?.trim() || "Sova Solar",
     inverterPhaseLabel: $("quoInvPhaseInput")?.value || "Single-Phase",
+    inverterQty: quoGenState.inverterQty || "1 Unit",
     includeStamp: Boolean($("quoIncludeStampInput")?.checked),
   };
 }
@@ -13411,30 +13447,29 @@ async function openQuotationDocModal(lead = null, flatKey = "MAIN") {
   quoGenState.flatKey = flatKey || docTrackerState.activeFlatKey || "MAIN";
   const activeFlat = docTrackerState.flats.find((f) => f.flatKey === quoGenState.flatKey) || docTrackerState.flats[0] || {};
   const prop = quoGenState.lead ? await resolveProposalForLead(quoGenState.lead) : null;
-  let sData = prop?.stateData || prop?.state_data || null;
-  if (typeof sData === "string") {
-    try { sData = JSON.parse(sData); } catch (_) { sData = null; }
-  }
-  const rec = sData?.state?.estimates?.recommended || null;
-  const gross = Math.round(Number(rec?.totalPreSubsidy || prop?.total_cost || quoGenState.lead?.estimated_cost || 220000));
-  const sub = activeFlat.isSubsidy === false ? 0 : Math.round(Number(rec?.subsidy ?? 78000));
-  const panelWp = Number(sData?.formValues?.panelWp || sData?.input?.panelWp || rec?.sizing?.panelWp || 590);
-  const panelCount = Math.max(1, Math.round(Number(rec?.sizing?.panelCount || rec?.panelLayout?.numPanels || 6)));
-  const panelMake = sData?.formValues?.panelMake || sData?.input?.panelMake || "Sova Solar";
-  const phaseRaw = String(rec?.inverterPhase || rec?.inverterModel || "").toLowerCase();
-  const invPhase = phaseRaw.includes("3") || phaseRaw.includes("three") ? "Three-Phase" : "Single-Phase";
+  const specs = extractProposalSpecsForDocument({
+    lead: quoGenState.lead || {},
+    proposalObj: prop,
+    flatKey: quoGenState.flatKey,
+    activeFlat,
+  });
+  quoGenState.basePanelCount = specs.panelCount;
+  quoGenState.basePanelWp = specs.panelWp;
+  quoGenState.capacityKw = specs.capacityKw;
+  quoGenState.inverterQty = specs.inverterQty || "1 Unit";
+  setDocSourceBadge("quoSourceBadge", specs);
 
   if ($("quoDateInput")) $("quoDateInput").value = formatDashedDate();
   if ($("quoSignDateInput")) $("quoSignDateInput").value = formatDottedDate();
-  if ($("quoCustomerNameInput")) $("quoCustomerNameInput").value = activeFlat.customerName || quoGenState.lead?.customer_name || "";
-  if ($("quoCustomerAddrInput")) $("quoCustomerAddrInput").value = quoGenState.lead?.customer_address || sData?.input?.customerAddress || "Pune, Maharashtra";
-  if ($("quoConsumerNoInput")) $("quoConsumerNoInput").value = activeFlat.consumerNumber || sData?.input?.consumerNumber || "";
-  if ($("quoGrossInput")) $("quoGrossInput").value = String(gross);
-  if ($("quoSubsidyInput")) $("quoSubsidyInput").value = String(sub);
-  if ($("quoPanelCountInput")) $("quoPanelCountInput").value = String(panelCount);
-  if ($("quoPanelWpInput")) $("quoPanelWpInput").value = String(panelWp);
-  if ($("quoPanelMakeInput")) $("quoPanelMakeInput").value = panelMake;
-  if ($("quoInvPhaseInput")) $("quoInvPhaseInput").value = invPhase;
+  if ($("quoCustomerNameInput")) $("quoCustomerNameInput").value = specs.customerName || activeFlat.customerName || quoGenState.lead?.customer_name || "";
+  if ($("quoCustomerAddrInput")) $("quoCustomerAddrInput").value = specs.customerAddress || quoGenState.lead?.customer_address || "Pune, Maharashtra";
+  if ($("quoConsumerNoInput")) $("quoConsumerNoInput").value = specs.consumerNumber || activeFlat.consumerNumber || "";
+  if ($("quoGrossInput")) $("quoGrossInput").value = String(specs.grossCost);
+  if ($("quoSubsidyInput")) $("quoSubsidyInput").value = String(specs.subsidyAmount);
+  if ($("quoPanelCountInput")) $("quoPanelCountInput").value = String(specs.panelCount);
+  if ($("quoPanelWpInput")) $("quoPanelWpInput").value = String(specs.panelWp);
+  if ($("quoPanelMakeInput")) $("quoPanelMakeInput").value = specs.panelMake || "Sova Solar";
+  if ($("quoInvPhaseInput")) $("quoInvPhaseInput").value = specs.inverterPhaseLabel || "Single-Phase";
 
   renderQuoPreview();
 
@@ -13592,21 +13627,22 @@ async function openVendorAgreementModal(lead = null, flatKey = "MAIN") {
   agrGenState.flatKey = flatKey || docTrackerState.activeFlatKey || "MAIN";
   const activeFlat = docTrackerState.flats.find((f) => f.flatKey === agrGenState.flatKey) || docTrackerState.flats[0] || {};
   const prop = agrGenState.lead ? await resolveProposalForLead(agrGenState.lead) : null;
-  let sData = prop?.stateData || prop?.state_data || null;
-  if (typeof sData === "string") {
-    try { sData = JSON.parse(sData); } catch (_) { sData = null; }
-  }
-  const rec = sData?.state?.estimates?.recommended || null;
-  const gross = Math.round(Number(rec?.totalPreSubsidy || prop?.total_cost || agrGenState.lead?.estimated_cost || 220000));
+  const specs = extractProposalSpecsForDocument({
+    lead: agrGenState.lead || {},
+    proposalObj: prop,
+    flatKey: agrGenState.flatKey,
+    activeFlat,
+  });
   const today = getTodayAgreementDateParts();
+  setDocSourceBadge("agrSourceBadge", specs);
 
   if ($("agrDayInput")) $("agrDayInput").value = today.day;
   if ($("agrMonthInput")) $("agrMonthInput").value = today.month;
   if ($("agrYearInput")) $("agrYearInput").value = today.year;
   if ($("agrSignDateInput")) $("agrSignDateInput").value = today.signDate;
-  if ($("agrConsumerNameInput")) $("agrConsumerNameInput").value = (activeFlat.customerName || agrGenState.lead?.customer_name || "").toUpperCase();
-  if ($("agrConsumerAddrInput")) $("agrConsumerAddrInput").value = agrGenState.lead?.customer_address || sData?.input?.customerAddress || "Pune, Maharashtra";
-  if ($("agrGrossInput")) $("agrGrossInput").value = String(gross);
+  if ($("agrConsumerNameInput")) $("agrConsumerNameInput").value = (specs.customerName || activeFlat.customerName || agrGenState.lead?.customer_name || "").toUpperCase();
+  if ($("agrConsumerAddrInput")) $("agrConsumerAddrInput").value = specs.customerAddress || agrGenState.lead?.customer_address || "Pune, Maharashtra";
+  if ($("agrGrossInput")) $("agrGrossInput").value = String(specs.grossCost);
 
   renderAgrPreview();
 
