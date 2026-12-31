@@ -26,6 +26,10 @@ import {
   syncSavedCustomersWithLeads,
   syncCustomerDataToSavedProposals
 } from "./crm.js";
+import {
+  buildLeadDocumentFlats,
+  buildDocumentTrackerIframeHtml
+} from "./documentTrackerView.js";
 
 const INTERNAL_PASSPHRASE_KEY = "puneSolarInternalPassphrase";
 
@@ -4375,6 +4379,7 @@ function setCustomerMode() {
   state.currentUser = null;
   try {
     localStorage.removeItem("solar_currentUser");
+    localStorage.removeItem("solar_vendor_token");
   } catch (_) {}
 
   // 1. Header session badge & buttons
@@ -4808,6 +4813,7 @@ function logoutInternal() {
   state.internalUnlocked = false;
   try {
     localStorage.removeItem("solar_currentUser");
+    localStorage.removeItem("solar_vendor_token");
   } catch (_) {}
   setCustomerMode();
   showLoadToast("Logged out of internal session. Switched to Customer Estimate Mode.");
@@ -5181,6 +5187,9 @@ function renderCrmLeadsTable(leads) {
             <button type="button" class="crm-payment-status-btn crm-btn-action" data-lead-id="${lead.id}" title="View &amp; track Phase 1/2/3 payment status" style="padding: 5px 9px; font-size: 11px; font-weight: 700; color: #047857; background: #ecfdf5; border-color: #6ee7b7; margin-right: 2px;">
               💰 Payments
             </button>
+            <button type="button" class="crm-docs-tracker-btn crm-btn-action" data-lead-id="${lead.id}" title="Track site documents &amp; share unique consumer upload link" style="padding: 5px 9px; font-size: 11px; font-weight: 700; color: #0f766e; background: #f0fdfa; border-color: #5eead4; margin-right: 2px;">
+              📄 Docs
+            </button>
           ` : ""}
           ${lead.proposal_serial_no ? `
             <button type="button" class="crm-edit-proposal-btn crm-btn-action crm-btn-primary" data-lead-id="${lead.id}" data-proposal-serial="${escapeHtml(lead.proposal_serial_no)}" title="Open & Edit proposal in Proposal Screen" style="padding: 5px 9px; font-size: 11.5px; font-weight: 600;">
@@ -5225,6 +5234,10 @@ function renderCrmLeadsTable(leads) {
 
   tbody.querySelectorAll(".crm-payment-status-btn").forEach(btn => {
     btn.addEventListener("click", () => openCrmPaymentStatusModal(btn.dataset.leadId));
+  });
+
+  tbody.querySelectorAll(".crm-docs-tracker-btn").forEach(btn => {
+    btn.addEventListener("click", () => openCrmDocumentTrackerModal(btn.dataset.leadId));
   });
 
   tbody.querySelectorAll(".crm-edit-proposal-btn").forEach(btn => {
@@ -12236,6 +12249,356 @@ function initCrmPaymentStatusUI() {
 }
 
 initCrmPaymentStatusUI();
+
+// ==============================================================================
+// CRM Won Lead Site Document Tracker (14 Core + Subsidy + Loan Docs)
+// ==============================================================================
+const docTrackerState = {
+  lead: null,
+  flats: [],
+  activeFlatKey: "MAIN",
+  link: null,
+  checklist: [],
+  stats: null,
+  templates: [],
+};
+
+function getVendorAuthHeaders(extra = {}) {
+  let token = "";
+  try {
+    token = localStorage.getItem("solar_vendor_token") || "";
+  } catch (_) {}
+  const headers = { ...extra };
+  if (token) headers["X-Vendor-Token"] = token;
+  return headers;
+}
+
+function getDocsPortalOrigin() {
+  if (typeof window !== "undefined" && window.location && /^https?:\/\//i.test(window.location.origin)) {
+    return window.location.origin;
+  }
+  return "https://solarcalculator.cnergy.co.in";
+}
+
+function renderDocumentTrackerIframe(opts = {}) {
+  const iframe = $("crmDocumentTrackerIframe");
+  if (!iframe) return;
+  iframe.setAttribute(
+    "srcdoc",
+    buildDocumentTrackerIframeHtml({
+      lead: docTrackerState.lead || {},
+      flats: docTrackerState.flats || [],
+      activeFlatKey: docTrackerState.activeFlatKey || "MAIN",
+      link: docTrackerState.link,
+      checklist: docTrackerState.checklist || [],
+      stats: docTrackerState.stats || undefined,
+      templates: docTrackerState.templates || [],
+      origin: getDocsPortalOrigin(),
+      errorMessage: opts.errorMessage || "",
+      authRequired: Boolean(opts.authRequired),
+      migrationRequired: Boolean(opts.migrationRequired),
+      loading: Boolean(opts.loading),
+    })
+  );
+}
+
+async function resolveProposalForLead(lead) {
+  const serial = lead?.proposal_serial_no;
+  let foundProposal = null;
+  try {
+    const raw = localStorage.getItem("solar_saved_proposals");
+    if (raw) {
+      const list = JSON.parse(raw);
+      if (serial) {
+        foundProposal = list.find((p) =>
+          p.proposalSerialNo === serial ||
+          p.proposal_serial_no === serial ||
+          p.stateData?.reportDisplay?.proposalSerialNo === serial ||
+          p.state_data?.reportDisplay?.proposalSerialNo === serial
+        );
+      }
+      if (!foundProposal && lead?.mobile_number) {
+        const cleanPhone = String(lead.mobile_number).replace(/\D/g, "");
+        if (cleanPhone.length >= 7) {
+          foundProposal = list.find((p) => p.mobileNumber && String(p.mobileNumber).replace(/\D/g, "") === cleanPhone);
+        }
+      }
+    }
+  } catch (_) {}
+
+  const hasLocalState = Boolean(foundProposal && (foundProposal.stateData || foundProposal.state_data));
+  if (!hasLocalState && serial && typeof fetch === "function") {
+    try {
+      const res = await fetch("/api/load-proposals?serial=" + encodeURIComponent(serial));
+      if (res.ok) {
+        const json = await res.json();
+        const item = json?.item || (Array.isArray(json?.data) && json.data.length > 0 ? json.data[0] : null);
+        if (json && json.success && item) foundProposal = item;
+      }
+    } catch (_) {}
+  }
+  return foundProposal;
+}
+
+async function refreshDocumentTrackerSite(flatKey = null) {
+  if (!docTrackerState.lead) return;
+  if (flatKey) docTrackerState.activeFlatKey = flatKey;
+  const activeFlat = docTrackerState.flats.find((f) => f.flatKey === docTrackerState.activeFlatKey) || docTrackerState.flats[0];
+  if (!activeFlat) return;
+
+  renderDocumentTrackerIframe({ loading: true });
+
+  if (typeof fetch !== "function") {
+    renderDocumentTrackerIframe({ errorMessage: "Network unavailable." });
+    return;
+  }
+
+  try {
+    // 1. Ensure unique high-entropy consumer upload link exists for this lead + flat
+    const ensureRes = await fetch("/api/documents", {
+      method: "POST",
+      headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        action: "ensure_link",
+        leadId: docTrackerState.lead.id,
+        flatKey: activeFlat.flatKey,
+        flatLabel: activeFlat.flatLabel,
+        customerName: activeFlat.customerName,
+        phone: activeFlat.phone,
+        proposalSerialNo: docTrackerState.lead.proposal_serial_no || null,
+        includeLoanDocs: activeFlat.includeLoanDocs,
+      }),
+    });
+    const ensureJson = await ensureRes.json().catch(() => ({}));
+    if (ensureRes.status === 401 || ensureJson.authRequired) {
+      renderDocumentTrackerIframe({ authRequired: true });
+      return;
+    }
+    if (ensureJson.migrationRequired) {
+      renderDocumentTrackerIframe({ migrationRequired: true });
+      return;
+    }
+    if (!ensureRes.ok || !ensureJson.success) {
+      renderDocumentTrackerIframe({ errorMessage: ensureJson.error || "Could not create document link." });
+      return;
+    }
+
+    // 2. Fetch full checklist, statuses, stats & reusable blank templates
+    const siteRes = await fetch(
+      "/api/documents?action=get_site&leadId=" +
+        encodeURIComponent(docTrackerState.lead.id) +
+        "&flatKey=" +
+        encodeURIComponent(activeFlat.flatKey),
+      { headers: getVendorAuthHeaders(), cache: "no-store" }
+    );
+    const siteJson = await siteRes.json().catch(() => ({}));
+    if (siteRes.status === 401 || siteJson.authRequired) {
+      renderDocumentTrackerIframe({ authRequired: true });
+      return;
+    }
+    if (siteJson.migrationRequired) {
+      renderDocumentTrackerIframe({ migrationRequired: true });
+      return;
+    }
+    if (!siteRes.ok || !siteJson.success) {
+      renderDocumentTrackerIframe({ errorMessage: siteJson.error || "Could not load document checklist." });
+      return;
+    }
+
+    docTrackerState.link = siteJson.link || ensureJson.link || null;
+    docTrackerState.checklist = Array.isArray(siteJson.checklist) ? siteJson.checklist : [];
+    docTrackerState.stats = siteJson.stats || null;
+    docTrackerState.templates = Array.isArray(siteJson.templates) ? siteJson.templates : [];
+    renderDocumentTrackerIframe();
+  } catch (err) {
+    renderDocumentTrackerIframe({ errorMessage: err?.message || "Failed to connect to document server." });
+  }
+}
+
+async function triggerSignedDownloadUrl(url, filename) {
+  if (!url) return;
+  const a = document.createElement("a");
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  if (filename) a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+async function handleCrmDocsIframeAction(data = {}) {
+  const leadId = data.leadId || docTrackerState.lead?.id;
+  const flatKey = data.flatKey || docTrackerState.activeFlatKey || "MAIN";
+  const op = data.op;
+  if (!leadId || !op) return;
+
+  if (op === "switch_flat") {
+    await refreshDocumentTrackerSite(flatKey);
+    return;
+  }
+  if (op === "refresh") {
+    await refreshDocumentTrackerSite(flatKey);
+    return;
+  }
+
+  try {
+    if (op === "download") {
+      const res = await fetch(
+        "/api/documents?action=download&leadId=" +
+          encodeURIComponent(leadId) +
+          "&flatKey=" +
+          encodeURIComponent(flatKey) +
+          "&docCode=" +
+          encodeURIComponent(data.docCode || ""),
+        { headers: getVendorAuthHeaders(), cache: "no-store" }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success || !json.url) {
+        renderDocumentTrackerIframe({ errorMessage: json.error || "Could not download file." });
+        return;
+      }
+      await triggerSignedDownloadUrl(json.url, json.filename);
+      return;
+    }
+
+    if (op === "download_template") {
+      const res = await fetch(
+        "/api/documents?action=download_template&docCode=" + encodeURIComponent(data.docCode || ""),
+        { headers: getVendorAuthHeaders(), cache: "no-store" }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success || !json.url) {
+        renderDocumentTrackerIframe({ errorMessage: json.error || "Could not download template." });
+        return;
+      }
+      await triggerSignedDownloadUrl(json.url, json.filename);
+      return;
+    }
+
+    if (op === "download_zip") {
+      const res = await fetch(
+        "/api/documents?action=download_zip&leadId=" +
+          encodeURIComponent(leadId) +
+          "&flatKey=" +
+          encodeURIComponent(flatKey),
+        { headers: getVendorAuthHeaders(), cache: "no-store" }
+      );
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        renderDocumentTrackerIframe({ errorMessage: json.error || "No files available for ZIP export yet." });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      await triggerSignedDownloadUrl(url, `${flatKey}_Solar_Documents.zip`);
+      if (typeof URL.revokeObjectURL === "function") setTimeout(() => URL.revokeObjectURL(url), 2000);
+      return;
+    }
+
+    // Mutating POST operations
+    const body = { action: op, leadId, flatKey };
+    if (op === "upload" || op === "upload_template") {
+      body.docCode = data.docCode;
+      body.filename = data.filename;
+      body.mimeType = data.mimeType;
+      body.fileBase64 = data.fileBase64;
+    } else if (op === "review") {
+      body.docCode = data.docCode;
+      body.status = data.status;
+      body.rejectionReason = data.rejectionReason || "";
+    } else if (op === "delete" || op === "delete_template") {
+      body.docCode = data.docCode;
+    } else if (op === "revoke_link") {
+      body.revoked = Boolean(data.revoked);
+    } else if (op === "set_lock") {
+      body.locked = Boolean(data.locked);
+    } else if (op === "toggle_loan_docs") {
+      body.includeLoanDocs = Boolean(data.includeLoanDocs);
+    } else if (op === "update_phone_last4") {
+      body.phoneLast4 = data.phoneLast4;
+    }
+
+    const res = await fetch("/api/documents", {
+      method: "POST",
+      headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(body),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.status === 401 || json.authRequired) {
+      renderDocumentTrackerIframe({ authRequired: true });
+      return;
+    }
+    if (!res.ok || !json.success) {
+      renderDocumentTrackerIframe({ errorMessage: json.error || "Action failed." });
+      return;
+    }
+    await refreshDocumentTrackerSite(flatKey);
+  } catch (err) {
+    renderDocumentTrackerIframe({ errorMessage: err?.message || "Document action failed." });
+  }
+}
+
+async function openCrmDocumentTrackerModal(leadId) {
+  const leads = await fetchCrmLeads();
+  const lead = leads.find((l) => l.id === leadId) || (crmState.leads || []).find((l) => l.id === leadId);
+  if (!lead) return;
+
+  const foundProposal = await resolveProposalForLead(lead);
+  const flats = buildLeadDocumentFlats(lead, foundProposal);
+  docTrackerState.lead = lead;
+  docTrackerState.flats = flats;
+  docTrackerState.activeFlatKey = flats[0]?.flatKey || "MAIN";
+  docTrackerState.link = null;
+  docTrackerState.checklist = [];
+  docTrackerState.stats = null;
+
+  const titleEl = $("crmDocsDialogTitle");
+  if (titleEl) {
+    const serial = lead.proposal_serial_no;
+    titleEl.textContent = `${lead.customer_name || "Customer"}${serial ? ` · ${serial}` : ""}${flats.length > 1 ? ` · ${flats.length} Flats` : ""}`;
+  }
+
+  const d = $("crmDocumentTrackerDialog");
+  if (d) {
+    if (typeof d.showModal === "function") {
+      if (!d.open) d.showModal();
+    } else {
+      d.setAttribute("open", "");
+      d.style.display = "block";
+    }
+  }
+
+  await refreshDocumentTrackerSite(docTrackerState.activeFlatKey);
+}
+
+function closeCrmDocumentTrackerModal() {
+  const d = $("crmDocumentTrackerDialog");
+  if (!d) return;
+  if (typeof d.close === "function" && d.open) d.close();
+  else {
+    d.removeAttribute("open");
+    d.style.display = "none";
+  }
+}
+
+function initCrmDocumentTrackerUI() {
+  $("crmDocsDialogCloseBtn")?.addEventListener("click", closeCrmDocumentTrackerModal);
+  if (typeof window !== "undefined") {
+    window.addEventListener("message", (event) => {
+      const data = event?.data;
+      if (data && data.type === "crm-docs-action") {
+        handleCrmDocsIframeAction(data);
+      }
+    });
+  }
+}
+
+initCrmDocumentTrackerUI();
+
+window.openCrmDocumentTrackerModal = openCrmDocumentTrackerModal;
+window.closeCrmDocumentTrackerModal = closeCrmDocumentTrackerModal;
+window.buildLeadDocumentFlats = buildLeadDocumentFlats;
 
 window.openCrmPaymentStatusModal = openCrmPaymentStatusModal;
 window.closeCrmPaymentStatusModal = closeCrmPaymentStatusModal;

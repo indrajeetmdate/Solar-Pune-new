@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { createVendorToken } from './_docsSecurity.js';
 
 // Pre-seeded cloned users from the enterprise database (app_users)
 // Provides 100% offline availability and instant validation
@@ -54,6 +55,7 @@ export default async function handler(req, res) {
           return res.status(200).json({
             success: true,
             user: safeUser,
+            vendorToken: createVendorToken(safeUser),
             source: 'database',
           });
         }
@@ -73,6 +75,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       success: true,
       user: safeUser,
+      vendorToken: createVendorToken(safeUser),
       source: 'cloned_database',
     });
   }

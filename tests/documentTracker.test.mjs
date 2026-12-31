@@ -1,0 +1,514 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { JSDOM } from "jsdom";
+import {
+  MAX_DOCUMENT_BYTES,
+  STORAGE_BUCKET,
+  CORE_SITE_DOCUMENTS,
+  SUBSIDY_DISBURSAL_DOCUMENTS,
+  LOAN_APPLICATION_DOCUMENTS,
+  DOCUMENT_CATALOG,
+  TEMPLATE_DOC_CODES,
+  validateUploadFile,
+  buildStandardizedFilename,
+  computeChecklistStats,
+  buildWhatsAppShareUrl,
+  buildZipUint8Array,
+} from "../src/documentCatalog.js";
+import {
+  buildLeadDocumentFlats,
+  buildDocumentTrackerIframeHtml,
+} from "../src/documentTrackerView.js";
+import {
+  createVendorToken,
+  verifyVendorToken,
+} from "../api/_docsSecurity.js";
+import { createDocumentsHandler } from "../api/documents.js";
+import { createPublicDocsHandler } from "../api/public-docs.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const projectRoot = path.resolve(__dirname, "..");
+
+// Minimal in-memory Supabase mock covering tables + storage bucket used by both API handlers
+function createMockSupabase() {
+  const tables = {
+    solar_document_links: [],
+    solar_site_documents: [],
+    solar_document_templates: [],
+  };
+  const storageFiles = new Map(); // path -> Buffer
+  const removedPaths = [];
+  let seq = 1;
+
+  function applyFilters(rows, filters) {
+    return rows.filter((row) => filters.every((f) => row[f.col] === f.val));
+  }
+
+  function makeQuery(tableName) {
+    const filters = [];
+    let action = "select";
+    let payload = null;
+    let onConflict = null;
+    let sortCol = null;
+    let sortAsc = true;
+
+    const api = {
+      select() { return api; },
+      eq(col, val) { filters.push({ col, val }); return api; },
+      order(col, opts = {}) { sortCol = col; sortAsc = opts.ascending !== false; return api; },
+      insert(rows) { action = "insert"; payload = rows; return api; },
+      update(vals) { action = "update"; payload = vals; return api; },
+      upsert(vals, opts = {}) { action = "upsert"; payload = vals; onConflict = opts.onConflict || null; return api; },
+      delete() { action = "delete"; return api; },
+      async maybeSingle() {
+        const res = await exec();
+        if (res.error) return res;
+        return { data: Array.isArray(res.data) ? (res.data[0] || null) : res.data, error: null };
+      },
+      async single() {
+        const res = await exec();
+        if (res.error) return res;
+        const item = Array.isArray(res.data) ? res.data[0] : res.data;
+        if (!item) return { data: null, error: { message: "No row found" } };
+        return { data: item, error: null };
+      },
+      then(resolve, reject) {
+        return exec().then(resolve, reject);
+      },
+    };
+
+    async function exec() {
+      const store = tables[tableName];
+      if (!store) return { data: null, error: { code: "42P01", message: `relation "${tableName}" does not exist` } };
+
+      if (action === "select") {
+        let rows = applyFilters(store, filters).map((r) => ({ ...r }));
+        if (sortCol) {
+          rows.sort((a, b) => {
+            const av = String(a[sortCol] || "");
+            const bv = String(b[sortCol] || "");
+            return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
+          });
+        }
+        return { data: rows, error: null };
+      }
+      if (action === "insert") {
+        const inserted = payload.map((item) => {
+          const row = {
+            id: item.id || `uuid-${seq++}`,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            failed_attempts: 0,
+            ...item,
+          };
+          store.push(row);
+          return { ...row };
+        });
+        return { data: inserted, error: null };
+      }
+      if (action === "update") {
+        const matched = applyFilters(store, filters);
+        matched.forEach((row) => Object.assign(row, payload));
+        return { data: matched.map((r) => ({ ...r })), error: null };
+      }
+      if (action === "upsert") {
+        const keys = onConflict ? onConflict.split(",").map((k) => k.trim()) : ["id"];
+        const existing = store.find((r) => keys.every((k) => r[k] === payload[k]));
+        if (existing) {
+          Object.assign(existing, payload);
+          return { data: [{ ...existing }], error: null };
+        }
+        const row = { id: `uuid-${seq++}`, created_at: new Date().toISOString(), ...payload };
+        store.push(row);
+        return { data: [{ ...row }], error: null };
+      }
+      if (action === "delete") {
+        const matched = new Set(applyFilters(store, filters));
+        tables[tableName] = store.filter((r) => !matched.has(r));
+        return { data: [], error: null };
+      }
+      return { data: null, error: null };
+    }
+    return api;
+  }
+
+  return {
+    tables,
+    storageFiles,
+    removedPaths,
+    from: (t) => makeQuery(t),
+    storage: {
+      from(bucket) {
+        assert.equal(bucket, STORAGE_BUCKET, "Must always target private solar-site-documents bucket");
+        return {
+          async upload(storagePath, buffer) {
+            storageFiles.set(storagePath, Buffer.from(buffer));
+            return { data: { path: storagePath }, error: null };
+          },
+          async remove(paths) {
+            for (const p of paths) {
+              removedPaths.push(p);
+              storageFiles.delete(p);
+            }
+            return { data: paths, error: null };
+          },
+          async createSignedUrl(storagePath, ttl, opts) {
+            if (!storageFiles.has(storagePath)) return { data: null, error: { message: "Object not found" } };
+            return {
+              data: { signedUrl: `https://supabase.cnergy.co.in/storage/v1/object/sign/${bucket}/${storagePath}?ttl=${ttl}&dl=${encodeURIComponent(opts?.download || "")}` },
+              error: null,
+            };
+          },
+          async download(storagePath) {
+            const buf = storageFiles.get(storagePath);
+            if (!buf) return { data: null, error: { message: "Not found" } };
+            return { data: new Blob([buf]), error: null };
+          },
+        };
+      },
+    },
+  };
+}
+
+function createMockRes() {
+  const headers = {};
+  const res = {
+    statusCode: 200,
+    body: null,
+    headers,
+    setHeader(k, v) { headers[k.toLowerCase()] = v; },
+    status(code) { res.statusCode = code; return res; },
+    json(data) { res.body = data; return res; },
+    send(data) { res.body = data; return res; },
+    end() { return res; },
+  };
+  return res;
+}
+
+const SAMPLE_PDF_BUF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+const SAMPLE_PDF_B64 = `data:application/pdf;base64,${SAMPLE_PDF_BUF.toString("base64")}`;
+
+test("Solar Site Document Tracking System Suite", async (t) => {
+  await t.test("1. Exact 14 core documents, Google Drive reference links, subsidy & loan groups", () => {
+    assert.equal(CORE_SITE_DOCUMENTS.length, 14, "Must have all 14 core solar site documents");
+    assert.equal(SUBSIDY_DISBURSAL_DOCUMENTS.length, 3, "Must have 3 subsidy disbursal consumer docs");
+    assert.equal(LOAN_APPLICATION_DOCUMENTS.length, 2, "Must have 2 additional loan-only docs (Aadhaar/PAN/Bank reused)");
+    assert.equal(DOCUMENT_CATALOG.length, 19);
+    assert.deepEqual(TEMPLATE_DOC_CODES, ["dcr_declaration", "vendor_customer_agreement", "quotation_document"]);
+
+    const expectedRefs = [
+      "https://drive.google.com/open?id=1ePJxYNq8IYtBF04bLp711QAPsjszfEA1&usp=drive_copy",
+      "https://drive.google.com/open?id=1EggPcC5VKvBUEvDSUq-TQUog0weIQirM&usp=drive_copy",
+      "https://drive.google.com/open?id=1NpcnEQO_UfYCkPrh28CmSGm82NkQiRAL&usp=drive_copy",
+      "https://drive.google.com/open?id=1lZkv_EDxg91H1zQVYgASoHZB1LZr0et1&usp=drive_copy",
+      "https://drive.google.com/open?id=1zjHcK2DYeVWZX3CV3WZNagfVuszdkKFj&usp=drive_copy",
+      "https://drive.google.com/open?id=1VCnfS-NWsC4_5gBRU45G16rrEj7GHTGQ&usp=drive_copy",
+      "https://drive.google.com/open?id=1gQOp1ut4WB0bncd0hBG_XURVxFAKp0DB&usp=drive_copy",
+      "https://drive.google.com/open?id=1tvMjhANdiS3wm79vxQyiknFpBzw62Pwl&usp=drive_copy",
+      "https://drive.google.com/open?id=1Ea4NxcZq_YGKDy2qliHmzFijDNb_1jFc&usp=drive_copy",
+      "https://drive.google.com/open?id=1jicQ9NEy45BgHSlIzut4GB26Ixnb51dS&usp=drive_copy",
+      "https://drive.google.com/open?id=11rRVv4ualMEG0JIwDhdr_AxFAS4n2_-e&usp=drive_copy",
+      "https://drive.google.com/open?id=1YPgw2UPIHzsQCDeVecbfggoit6Pa8dVP&usp=drive_copy",
+      "https://drive.google.com/open?id=1Oq5e7Tf1vy-TtZy_aK1EaJJ69My4e6tN&usp=drive_copy",
+      "https://drive.google.com/open?id=1Mv7LS7tOHaMjib9UTMeh3b_1CJUtL8qh&usp=drive_copy",
+    ];
+    CORE_SITE_DOCUMENTS.forEach((doc, idx) => {
+      assert.equal(doc.srNo, idx + 1);
+      assert.equal(doc.referenceUrl, expectedRefs[idx], `Reference URL mismatch for ${doc.label}`);
+    });
+
+    const consumerCore = CORE_SITE_DOCUMENTS.filter((d) => d.consumerCanUpload).map((d) => d.code);
+    assert.deepEqual(consumerCore, ["etoken", "application_acknowledgement", "net_metering_agreement", "electricity_bill"]);
+    assert.deepEqual(
+      SUBSIDY_DISBURSAL_DOCUMENTS.map((d) => d.label),
+      ["Aadhaar Card", "Pan Card", "Bank Account Details (Subsidy Disbursal)"]
+    );
+    assert.deepEqual(
+      LOAN_APPLICATION_DOCUMENTS.map((d) => d.label),
+      ["Property Tax Receipt", "3 Year IT Return"]
+    );
+  });
+
+  await t.test("2. Strict 300 KB cap, MIME/magic-bytes check, auto-rename & ZIP builder", () => {
+    assert.equal(MAX_DOCUMENT_BYTES, 300 * 1024);
+
+    // Reject 300 KB + 1 byte
+    const tooBig = validateUploadFile({ filename: "bill.pdf", mimeType: "application/pdf", sizeBytes: MAX_DOCUMENT_BYTES + 1 });
+    assert.equal(tooBig.valid, false);
+    assert.match(tooBig.error, /300 KB/);
+
+    // Accept exact 300 KB
+    const exactLimit = validateUploadFile({ filename: "bill.pdf", mimeType: "application/pdf", sizeBytes: MAX_DOCUMENT_BYTES });
+    assert.equal(exactLimit.valid, true);
+
+    // Reject disguised executable claiming .pdf
+    const fakePdf = Buffer.from("MZ\x90\x00not a real pdf");
+    const fakeCheck = validateUploadFile({ filename: "evil.pdf", mimeType: "application/pdf", sizeBytes: fakePdf.length, bytes: fakePdf });
+    assert.equal(fakeCheck.valid, false);
+
+    // Accept real PDF magic bytes
+    const realCheck = validateUploadFile({ filename: "bill.pdf", mimeType: "application/pdf", sizeBytes: SAMPLE_PDF_BUF.length, bytes: SAMPLE_PDF_BUF });
+    assert.equal(realCheck.valid, true);
+    assert.equal(realCheck.mimeType, "application/pdf");
+
+    // Standardized filename
+    const renamed = buildStandardizedFilename({
+      flatKey: "A-101",
+      docCode: "etoken",
+      mimeType: "application/pdf",
+      filename: "14696159_e_token_3.pdf",
+      date: new Date("2026-12-31T00:00:00Z"),
+    });
+    assert.equal(renamed, "A_101_EToken_20261231.pdf");
+
+    // Stats with loan off vs on
+    assert.equal(computeChecklistStats([], false).total, 17);
+    assert.equal(computeChecklistStats([], true).total, 19);
+
+    // WhatsApp share URL
+    const wa = buildWhatsAppShareUrl({
+      phone: "9822012345",
+      customerName: "Amit Kulkarni",
+      flatLabel: "Flat 101",
+      linkUrl: "https://solarcalculator.cnergy.co.in/docs-upload.html?token=abc",
+      includeLoanDocs: true,
+    });
+    assert.ok(wa.startsWith("https://wa.me/919822012345?text="));
+    assert.ok(decodeURIComponent(wa).includes("Property Tax Receipt"));
+
+    // ZIP builder produces valid PK header and EOCD signature
+    const zip = buildZipUint8Array([
+      { name: "A_101_EToken_20261231.pdf", data: SAMPLE_PDF_BUF },
+      { name: "A_101_Aadhaar_Card_20261231.pdf", data: SAMPLE_PDF_BUF },
+    ]);
+    assert.equal(zip[0], 0x50);
+    assert.equal(zip[1], 0x4b);
+    assert.equal(zip[2], 0x03);
+    assert.equal(zip[3], 0x04);
+    assert.ok(zip.length > SAMPLE_PDF_BUF.length * 2 + 50);
+  });
+
+  await t.test("3. Vendor & Consumer API end-to-end (auth, last-4 gate, 300 KB cap, overwrite, approve/reject, ZIP, templates)", async () => {
+    const mockDb = createMockSupabase();
+    const vendorHandler = createDocumentsHandler({ getSupabase: () => mockDb });
+    const publicHandler = createPublicDocsHandler({ getSupabase: () => mockDb });
+
+    const vendorToken = createVendorToken({ username: "indrajeet.date@cnergy.co.in", name: "Indrajeet Date", role: "admin" });
+    assert.ok(verifyVendorToken(vendorToken));
+
+    // Reject unauthenticated vendor request
+    const unauthRes = createMockRes();
+    await vendorHandler({ method: "GET", query: { action: "get_site", leadId: "lead-1" }, headers: {} }, unauthRes);
+    assert.equal(unauthRes.statusCode, 401);
+
+    // Ensure unique link for Flat 101
+    const linkRes = createMockRes();
+    await vendorHandler({
+      method: "POST",
+      headers: { "x-vendor-token": vendorToken },
+      body: {
+        action: "ensure_link",
+        leadId: "lead-bldg-1",
+        flatKey: "101",
+        flatLabel: "Flat 101",
+        customerName: "Sneha Joshi",
+        phone: "9822098765",
+        proposalSerialNo: "DC/2026-27/PROP-1201",
+        includeLoanDocs: true,
+      },
+    }, linkRes);
+    assert.equal(linkRes.statusCode, 200);
+    assert.equal(linkRes.body.success, true);
+    const linkToken = linkRes.body.link.token;
+    assert.ok(linkToken.length >= 24, "Token must be high-entropy");
+    assert.equal(linkRes.body.link.phone_last4, "8765");
+
+    // Consumer status check reveals NO documents before last-4 verification
+    const statusRes = createMockRes();
+    await publicHandler({ method: "GET", query: { action: "status", token: linkToken }, headers: {} }, statusRes);
+    assert.equal(statusRes.statusCode, 200);
+    assert.equal(statusRes.body.requiresVerification, true);
+    assert.equal(statusRes.body.checklist, undefined);
+
+    // Wrong last-4 denied
+    const badVerify = createMockRes();
+    await publicHandler({ method: "POST", body: { action: "verify", token: linkToken, last4: "0000" }, headers: {} }, badVerify);
+    assert.equal(badVerify.statusCode, 401);
+
+    // Correct last-4 unlocks session & returns all 19 docs including Google Drive reference links
+    const goodVerify = createMockRes();
+    await publicHandler({ method: "POST", body: { action: "verify", token: linkToken, last4: "8765" }, headers: {} }, goodVerify);
+    assert.equal(goodVerify.statusCode, 200);
+    assert.equal(goodVerify.body.checklist.length, 19);
+    assert.equal(goodVerify.body.checklist[0].referenceUrl, CORE_SITE_DOCUMENTS[0].referenceUrl);
+    const sessionToken = goodVerify.body.sessionToken;
+
+    // Consumer CANNOT upload Vendor doc
+    const blockedUp = createMockRes();
+    await publicHandler({
+      method: "POST",
+      headers: { "x-docs-session": sessionToken },
+      body: { action: "upload", token: linkToken, docCode: "dcr_declaration", filename: "dcr.pdf", mimeType: "application/pdf", fileBase64: SAMPLE_PDF_B64 },
+    }, blockedUp);
+    assert.equal(blockedUp.statusCode, 403);
+
+    // Consumer CANNOT upload file > 300 KB
+    const bigBuf = Buffer.alloc(MAX_DOCUMENT_BYTES + 100, 0x41);
+    bigBuf.set(Buffer.from("%PDF-1.4"), 0);
+    const bigUp = createMockRes();
+    await publicHandler({
+      method: "POST",
+      headers: { "x-docs-session": sessionToken },
+      body: { action: "upload", token: linkToken, docCode: "etoken", filename: "huge.pdf", mimeType: "application/pdf", fileBase64: bigBuf.toString("base64") },
+    }, bigUp);
+    assert.equal(bigUp.statusCode, 400);
+    assert.match(bigUp.body.error, /300 KB/);
+
+    // Consumer uploads EToken (<= 300 KB) & Aadhaar & 3 Year IT Return
+    for (const code of ["etoken", "aadhaar_card", "it_return_3yr"]) {
+      const upRes = createMockRes();
+      await publicHandler({
+        method: "POST",
+        headers: { "x-docs-session": sessionToken },
+        body: { action: "upload", token: linkToken, docCode: code, filename: `${code}.pdf`, mimeType: "application/pdf", fileBase64: SAMPLE_PDF_B64 },
+      }, upRes);
+      assert.equal(upRes.statusCode, 200, `Upload failed for ${code}: ${upRes.body?.error}`);
+      assert.equal(upRes.body.document.status, "Uploaded");
+    }
+
+    // Vendor uploads Quotation & Photo of Solar PV Plant
+    for (const code of ["quotation_document", "photo_solar_pv_plant"]) {
+      const vUp = createMockRes();
+      await vendorHandler({
+        method: "POST",
+        headers: { "x-vendor-token": vendorToken },
+        body: { action: "upload", leadId: "lead-bldg-1", flatKey: "101", docCode: code, filename: `${code}.pdf`, mimeType: "application/pdf", fileBase64: SAMPLE_PDF_B64 },
+      }, vUp);
+      assert.equal(vUp.statusCode, 200);
+    }
+
+    // Consumer CAN download finalized Quotation, CANNOT download Vendor-only Photo of Solar PV Plant
+    const dlOk = createMockRes();
+    await publicHandler({ method: "GET", query: { action: "download", token: linkToken, docCode: "quotation_document" }, headers: { "x-docs-session": sessionToken } }, dlOk);
+    assert.equal(dlOk.statusCode, 200);
+    assert.ok(dlOk.body.url.includes("sign/solar-site-documents"));
+
+    const dlDenied = createMockRes();
+    await publicHandler({ method: "GET", query: { action: "download", token: linkToken, docCode: "photo_solar_pv_plant" }, headers: { "x-docs-session": sessionToken } }, dlDenied);
+    assert.equal(dlDenied.statusCode, 403);
+
+    // Vendor rejects EToken with reason -> consumer sees reason
+    const rejRes = createMockRes();
+    await vendorHandler({
+      method: "POST",
+      headers: { "x-vendor-token": vendorToken },
+      body: { action: "review", leadId: "lead-bldg-1", flatKey: "101", docCode: "etoken", status: "Rejected", rejectionReason: "Blurry scan" },
+    }, rejRes);
+    assert.equal(rejRes.statusCode, 200);
+    assert.equal(rejRes.body.document.status, "Rejected");
+
+    const checkAfterRej = createMockRes();
+    await publicHandler({ method: "GET", query: { action: "checklist", token: linkToken }, headers: { "x-docs-session": sessionToken } }, checkAfterRej);
+    const etokenItem = checkAfterRej.body.checklist.find((d) => d.code === "etoken");
+    assert.equal(etokenItem.status, "Rejected");
+    assert.equal(etokenItem.rejectionReason, "Blurry scan");
+
+    // Vendor uploads & downloads blank template
+    const tplUp = createMockRes();
+    await vendorHandler({
+      method: "POST",
+      headers: { "x-vendor-token": vendorToken },
+      body: { action: "upload_template", docCode: "dcr_declaration", filename: "dcr_blank.pdf", mimeType: "application/pdf", fileBase64: SAMPLE_PDF_B64 },
+    }, tplUp);
+    assert.equal(tplUp.statusCode, 200);
+
+    // Vendor downloads ZIP archive of all uploaded docs
+    const zipRes = createMockRes();
+    await vendorHandler({
+      method: "GET",
+      query: { action: "download_zip", leadId: "lead-bldg-1", flatKey: "101" },
+      headers: { "x-vendor-token": vendorToken },
+    }, zipRes);
+    assert.equal(zipRes.statusCode, 200);
+    assert.equal(zipRes.headers["content-type"], "application/zip");
+    assert.equal(zipRes.body[0], 0x50);
+    assert.equal(zipRes.body[1], 0x4b);
+
+    // Auto-lock blocks further consumer uploads
+    const lockRes = createMockRes();
+    await vendorHandler({
+      method: "POST",
+      headers: { "x-vendor-token": vendorToken },
+      body: { action: "set_lock", leadId: "lead-bldg-1", flatKey: "101", locked: true },
+    }, lockRes);
+    assert.equal(lockRes.statusCode, 200);
+
+    const lockedUp = createMockRes();
+    await publicHandler({
+      method: "POST",
+      headers: { "x-docs-session": sessionToken },
+      body: { action: "upload", token: linkToken, docCode: "etoken", filename: "reupload.pdf", mimeType: "application/pdf", fileBase64: SAMPLE_PDF_B64 },
+    }, lockedUp);
+    assert.equal(lockedUp.statusCode, 403);
+    assert.equal(lockedUp.body.isLocked, true);
+  });
+
+  await t.test("4. Multi-flat scoping, iframe JS syntax & consumer portal HTML syntax", () => {
+    const flats = buildLeadDocumentFlats(
+      { id: "lead-soc", customer_name: "Heights CHS", mobile_number: "9822001122" },
+      {
+        stateData: {
+          proposalMode: "multi_building",
+          buildingFlats: [
+            { flatNo: "A-101", customerName: "Patil", mobile: "9822001111" },
+            { flatNo: "A-102", customerName: "Desai", mobile: "9822002222" },
+          ],
+        },
+      }
+    );
+    assert.equal(flats.length, 2);
+    assert.equal(flats[0].flatKey, "A-101");
+    assert.equal(flats[0].phoneLast4, "1111");
+    assert.equal(flats[1].flatKey, "A-102");
+    assert.equal(flats[1].phoneLast4, "2222");
+
+    const iframeHtml = buildDocumentTrackerIframeHtml({
+      lead: { id: "lead-soc", customer_name: "Heights CHS", proposal_serial_no: "DC/2026-27/PROP-1300" },
+      flats,
+      activeFlatKey: "A-101",
+      link: { token: "abcdefghijklmnopqrstuvwxyz123456", phone_last4: "1111", include_loan_docs: true, is_locked: false, is_revoked: false },
+      checklist: DOCUMENT_CATALOG.map((d) => ({ ...d, active: true, status: "Pending", hasFile: false })),
+      stats: computeChecklistStats([], true),
+    });
+    const iframeScriptMatch = iframeHtml.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(iframeScriptMatch, "Vendor docs iframe must include inline script");
+    assert.doesNotThrow(() => new Function(iframeScriptMatch[1]), "Vendor docs iframe script must be valid JS");
+    assert.ok(iframeHtml.includes("A-101") && iframeHtml.includes("A-102"), "Iframe must render per-flat tabs");
+    assert.ok(iframeHtml.includes("Property Tax Receipt"), "Iframe must show Loan Application docs");
+    assert.ok(iframeHtml.includes("1ePJxYNq8IYtBF04bLp711QAPsjszfEA1"), "Iframe must include Google Drive ref links");
+
+    // Verify standalone consumer portal HTML & inline script
+    const consumerHtml = fs.readFileSync(path.join(projectRoot, "docs-upload.html"), "utf-8");
+    const consumerDom = new JSDOM(consumerHtml);
+    assert.ok(consumerDom.window.document.getElementById("verifyForm"), "Consumer portal must have last-4 verification form");
+    assert.ok(consumerDom.window.document.getElementById("subsidyDocsList"), "Consumer portal must have Subsidy Disbursal section");
+    assert.ok(consumerDom.window.document.getElementById("loanDocsList"), "Consumer portal must have Loan Application section");
+    const consumerScriptMatch = consumerHtml.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(consumerScriptMatch, "Consumer portal must include inline script");
+    assert.doesNotThrow(() => new Function(consumerScriptMatch[1]), "Consumer portal script must be valid JS");
+
+    // Verify index.html has crmDocumentTrackerDialog
+    const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
+    assert.ok(indexHtml.includes('id="crmDocumentTrackerDialog"'));
+    assert.ok(indexHtml.includes('id="crmDocumentTrackerIframe"'));
+
+    // Verify Won-only Docs button in src/app.js
+    const appJs = fs.readFileSync(path.join(projectRoot, "src/app.js"), "utf-8");
+    assert.ok(appJs.includes("crm-docs-tracker-btn"));
+    assert.ok(appJs.includes("📄 Docs"));
+  });
+});

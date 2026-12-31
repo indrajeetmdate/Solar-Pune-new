@@ -1,0 +1,727 @@
+import {
+  STORAGE_BUCKET,
+  DOCUMENT_CATALOG,
+  TEMPLATE_DOC_CODES,
+  getDocumentDefinition,
+  validateUploadFile,
+  buildStandardizedFilename,
+  extractLast4Digits,
+  normalizeFlatKey,
+  sanitizeSlug,
+  computeChecklistStats,
+  buildZipUint8Array,
+} from '../src/documentCatalog.js';
+import {
+  getDocsSupabase,
+  getVendorFromRequest,
+  generateHighEntropyLinkToken,
+  decodeBase64Payload,
+  isMissingTableError,
+} from './_docsSecurity.js';
+
+function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
+  const byCode = new Map();
+  for (const row of Array.isArray(docs) ? docs : []) {
+    if (row && row.doc_code) byCode.set(row.doc_code, row);
+  }
+  const tplByCode = new Map();
+  for (const tpl of Array.isArray(templates) ? templates : []) {
+    if (tpl && tpl.doc_code) tplByCode.set(tpl.doc_code, tpl);
+  }
+  return DOCUMENT_CATALOG.map((def) => {
+    const row = byCode.get(def.code) || null;
+    const tpl = tplByCode.get(def.code) || null;
+    const active = def.group !== 'loan_application' || Boolean(includeLoanDocs);
+    return {
+      srNo: def.srNo,
+      code: def.code,
+      label: def.label,
+      type: def.type,
+      group: def.group,
+      description: def.description,
+      referenceUrl: def.referenceUrl || null,
+      hasTemplate: Boolean(def.hasTemplate),
+      templateAvailable: Boolean(tpl),
+      templateFilename: tpl?.stored_filename || null,
+      templateSizeBytes: tpl?.size_bytes || null,
+      consumerCanUpload: Boolean(def.consumerCanUpload),
+      consumerCanDownload: Boolean(def.consumerCanDownload),
+      requiredFor: def.requiredFor || [],
+      active,
+      status: row?.status || 'Pending',
+      rejectionReason: row?.rejection_reason || null,
+      hasFile: Boolean(row?.storage_path),
+      storedFilename: row?.stored_filename || null,
+      originalFilename: row?.original_filename || null,
+      mimeType: row?.mime_type || null,
+      sizeBytes: row?.size_bytes || null,
+      uploadedBy: row?.uploaded_by || null,
+      uploadedByName: row?.uploaded_by_name || null,
+      uploadedAt: row?.uploaded_at || null,
+      reviewedBy: row?.reviewed_by || null,
+      reviewedAt: row?.reviewed_at || null,
+    };
+  });
+}
+
+async function fetchTemplates(supabase) {
+  const { data, error } = await supabase
+    .from('solar_document_templates')
+    .select('doc_code, doc_label, storage_path, stored_filename, original_filename, mime_type, size_bytes, uploaded_by_name, uploaded_at, updated_at');
+  if (error) {
+    if (isMissingTableError(error)) return { templates: [], migrationRequired: true };
+    throw error;
+  }
+  return { templates: data || [], migrationRequired: false };
+}
+
+export function createDocumentsHandler({ getSupabase = getDocsSupabase } = {}) {
+  return async function handler(req, res) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Vendor-Token, Authorization');
+
+    if (req.method === 'OPTIONS') return res.status(204).end();
+
+    const vendor = getVendorFromRequest(req);
+    if (!vendor) {
+      return res.status(401).json({
+        success: false,
+        authRequired: true,
+        error: 'Vendor authentication required. Please sign in to Solar Calculator again.',
+      });
+    }
+
+    const supabase = getSupabase();
+    if (!supabase) {
+      return res.status(503).json({
+        success: false,
+        offline: true,
+        error: 'Supabase storage is not configured on the server (missing SUPABASE_SERVICE_ROLE_KEY).',
+      });
+    }
+
+    try {
+      // ======================================================================
+      // GET endpoints
+      // ======================================================================
+      if (req.method === 'GET') {
+        const query = req.query || {};
+        const action = String(query.action || 'get_site');
+
+        if (action === 'list_templates') {
+          const { templates, migrationRequired } = await fetchTemplates(supabase);
+          if (migrationRequired) {
+            return res.status(200).json({
+              success: false,
+              migrationRequired: true,
+              error: 'Document tables are not yet created. Run database_schema_documents.sql in Supabase.',
+              templates: [],
+            });
+          }
+          return res.status(200).json({ success: true, templates });
+        }
+
+        if (action === 'download_template') {
+          const docCode = String(query.docCode || '');
+          if (!TEMPLATE_DOC_CODES.includes(docCode)) {
+            return res.status(400).json({ success: false, error: 'Invalid template document code.' });
+          }
+          const { data: tpl, error } = await supabase
+            .from('solar_document_templates')
+            .select('*')
+            .eq('doc_code', docCode)
+            .maybeSingle();
+          if (error) {
+            if (isMissingTableError(error)) {
+              return res.status(503).json({ success: false, migrationRequired: true, error: 'Run database_schema_documents.sql first.' });
+            }
+            throw error;
+          }
+          if (!tpl || !tpl.storage_path) {
+            return res.status(404).json({ success: false, error: 'Template not uploaded yet.' });
+          }
+          const { data: signed, error: signErr } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .createSignedUrl(tpl.storage_path, 300, { download: tpl.stored_filename });
+          if (signErr) throw signErr;
+          return res.status(200).json({
+            success: true,
+            url: signed.signedUrl,
+            filename: tpl.stored_filename,
+            mimeType: tpl.mime_type,
+          });
+        }
+
+        if (action === 'list_lead') {
+          const leadId = String(query.leadId || '').trim();
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+          const { data: links, error } = await supabase
+            .from('solar_document_links')
+            .select('*')
+            .eq('lead_id', leadId)
+            .order('created_at', { ascending: true });
+          if (error) {
+            if (isMissingTableError(error)) {
+              return res.status(200).json({
+                success: false,
+                migrationRequired: true,
+                error: 'Document tables are not yet created. Run database_schema_documents.sql in Supabase.',
+                links: [],
+              });
+            }
+            throw error;
+          }
+          return res.status(200).json({ success: true, links: links || [] });
+        }
+
+        if (action === 'get_site') {
+          const leadId = String(query.leadId || '').trim();
+          const flatKey = normalizeFlatKey(query.flatKey || 'MAIN');
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+
+          const [{ data: link, error: linkErr }, { data: docs, error: docErr }, tplRes] = await Promise.all([
+            supabase
+              .from('solar_document_links')
+              .select('*')
+              .eq('lead_id', leadId)
+              .eq('flat_key', flatKey)
+              .maybeSingle(),
+            supabase
+              .from('solar_site_documents')
+              .select('*')
+              .eq('lead_id', leadId)
+              .eq('flat_key', flatKey),
+            fetchTemplates(supabase),
+          ]);
+          const firstErr = linkErr || docErr;
+          if (firstErr) {
+            if (isMissingTableError(firstErr)) {
+              return res.status(200).json({
+                success: false,
+                migrationRequired: true,
+                error: 'Document tables are not yet created. Run database_schema_documents.sql in Supabase.',
+              });
+            }
+            throw firstErr;
+          }
+          const includeLoanDocs = Boolean(link?.include_loan_docs);
+          const checklist = mergeChecklist(docs || [], tplRes.templates, includeLoanDocs);
+          const stats = computeChecklistStats(docs || [], includeLoanDocs);
+          return res.status(200).json({
+            success: true,
+            link: link || null,
+            checklist,
+            stats,
+            templates: tplRes.templates,
+          });
+        }
+
+        if (action === 'download') {
+          const leadId = String(query.leadId || '').trim();
+          const flatKey = normalizeFlatKey(query.flatKey || 'MAIN');
+          const docCode = String(query.docCode || '').trim();
+          if (!leadId || !docCode) {
+            return res.status(400).json({ success: false, error: 'leadId and docCode are required.' });
+          }
+          const { data: row, error } = await supabase
+            .from('solar_site_documents')
+            .select('*')
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .eq('doc_code', docCode)
+            .maybeSingle();
+          if (error) throw error;
+          if (!row || !row.storage_path) {
+            return res.status(404).json({ success: false, error: 'File not uploaded yet.' });
+          }
+          const { data: signed, error: signErr } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .createSignedUrl(row.storage_path, 300, { download: row.stored_filename || true });
+          if (signErr) throw signErr;
+          return res.status(200).json({
+            success: true,
+            url: signed.signedUrl,
+            filename: row.stored_filename,
+            mimeType: row.mime_type,
+            sizeBytes: row.size_bytes,
+          });
+        }
+
+        if (action === 'download_zip') {
+          const leadId = String(query.leadId || '').trim();
+          const flatKey = normalizeFlatKey(query.flatKey || 'MAIN');
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+          const { data: docs, error } = await supabase
+            .from('solar_site_documents')
+            .select('*')
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey);
+          if (error) throw error;
+          const uploadedRows = (docs || []).filter((d) => d && d.storage_path);
+          if (uploadedRows.length === 0) {
+            return res.status(404).json({ success: false, error: 'No uploaded documents to bundle yet.' });
+          }
+          const entries = [];
+          for (const row of uploadedRows) {
+            const { data: blob, error: dlErr } = await supabase.storage
+              .from(STORAGE_BUCKET)
+              .download(row.storage_path);
+            if (dlErr || !blob) continue;
+            const ab = await blob.arrayBuffer();
+            entries.push({
+              name: row.stored_filename || `${row.doc_code}.pdf`,
+              data: new Uint8Array(ab),
+              date: row.uploaded_at ? new Date(row.uploaded_at) : new Date(),
+            });
+          }
+          if (entries.length === 0) {
+            return res.status(404).json({ success: false, error: 'Could not download any stored files for ZIP.' });
+          }
+          const zipBytes = buildZipUint8Array(entries);
+          const zipName = `${sanitizeSlug(flatKey, 'SITE')}_Solar_Documents.zip`;
+          res.setHeader('Content-Type', 'application/zip');
+          res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
+          res.setHeader('Content-Length', String(zipBytes.length));
+          return res.status(200).send(Buffer.from(zipBytes));
+        }
+
+        return res.status(400).json({ success: false, error: `Unknown GET action: ${action}` });
+      }
+
+      // ======================================================================
+      // POST endpoints
+      // ======================================================================
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const action = String(body.action || '');
+
+        if (action === 'ensure_link') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+
+          const { data: existing, error: exErr } = await supabase
+            .from('solar_document_links')
+            .select('*')
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .maybeSingle();
+          if (exErr) {
+            if (isMissingTableError(exErr)) {
+              return res.status(200).json({
+                success: false,
+                migrationRequired: true,
+                error: 'Document tables are not yet created. Run database_schema_documents.sql in Supabase.',
+              });
+            }
+            throw exErr;
+          }
+          const phoneLast4 = body.phone !== undefined ? extractLast4Digits(body.phone) : undefined;
+          if (existing) {
+            const updates = {};
+            if (phoneLast4 !== undefined && phoneLast4.length === 4 && phoneLast4 !== existing.phone_last4) {
+              updates.phone_last4 = phoneLast4;
+            }
+            if (body.customerName && body.customerName !== existing.customer_name) {
+              updates.customer_name = String(body.customerName).slice(0, 255);
+            }
+            if (body.flatLabel && body.flatLabel !== existing.flat_label) {
+              updates.flat_label = String(body.flatLabel).slice(0, 128);
+            }
+            if (body.proposalSerialNo && body.proposalSerialNo !== existing.proposal_serial_no) {
+              updates.proposal_serial_no = String(body.proposalSerialNo).slice(0, 100);
+            }
+            if (Object.keys(updates).length > 0) {
+              updates.updated_at = new Date().toISOString();
+              const { data: updated, error: updErr } = await supabase
+                .from('solar_document_links')
+                .update(updates)
+                .eq('id', existing.id)
+                .select()
+                .single();
+              if (updErr) throw updErr;
+              return res.status(200).json({ success: true, link: updated, created: false });
+            }
+            return res.status(200).json({ success: true, link: existing, created: false });
+          }
+
+          const newRecord = {
+            lead_id: leadId,
+            proposal_serial_no: body.proposalSerialNo ? String(body.proposalSerialNo).slice(0, 100) : null,
+            flat_key: flatKey,
+            flat_label: String(body.flatLabel || (flatKey === 'MAIN' ? 'Primary Site' : `Flat ${flatKey}`)).slice(0, 128),
+            customer_name: String(body.customerName || 'Customer').slice(0, 255),
+            phone_last4: extractLast4Digits(body.phone || body.phoneLast4 || ''),
+            token: generateHighEntropyLinkToken(),
+            include_loan_docs: Boolean(body.includeLoanDocs),
+            is_revoked: false,
+            is_locked: false,
+          };
+          const { data: inserted, error: insErr } = await supabase
+            .from('solar_document_links')
+            .insert([newRecord])
+            .select()
+            .single();
+          if (insErr) throw insErr;
+          return res.status(200).json({ success: true, link: inserted, created: true });
+        }
+
+        if (action === 'toggle_loan_docs') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+          const { data: updated, error } = await supabase
+            .from('solar_document_links')
+            .update({
+              include_loan_docs: Boolean(body.includeLoanDocs),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .select()
+            .single();
+          if (error) throw error;
+          return res.status(200).json({ success: true, link: updated });
+        }
+
+        if (action === 'update_phone_last4') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          const last4 = extractLast4Digits(body.phoneLast4 || body.phone || '');
+          if (last4.length !== 4) {
+            return res.status(400).json({ success: false, error: 'Please provide exactly 4 digits for verification.' });
+          }
+          const { data: updated, error } = await supabase
+            .from('solar_document_links')
+            .update({
+              phone_last4: last4,
+              failed_attempts: 0,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .select()
+            .single();
+          if (error) throw error;
+          return res.status(200).json({ success: true, link: updated });
+        }
+
+        if (action === 'regenerate_link') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+          const { data: updated, error } = await supabase
+            .from('solar_document_links')
+            .update({
+              token: generateHighEntropyLinkToken(),
+              is_revoked: false,
+              failed_attempts: 0,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .select()
+            .single();
+          if (error) throw error;
+          return res.status(200).json({ success: true, link: updated });
+        }
+
+        if (action === 'revoke_link') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+          const { data: updated, error } = await supabase
+            .from('solar_document_links')
+            .update({
+              is_revoked: Boolean(body.revoked),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .select()
+            .single();
+          if (error) throw error;
+          return res.status(200).json({ success: true, link: updated });
+        }
+
+        if (action === 'set_lock') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          const locked = Boolean(body.locked);
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+          const { data: updated, error } = await supabase
+            .from('solar_document_links')
+            .update({
+              is_locked: locked,
+              locked_at: locked ? new Date().toISOString() : null,
+              locked_by: locked ? (vendor.name || vendor.username) : null,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .select()
+            .single();
+          if (error) throw error;
+          return res.status(200).json({ success: true, link: updated });
+        }
+
+        if (action === 'upload') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          const docCode = String(body.docCode || '').trim();
+          const docDef = getDocumentDefinition(docCode);
+          if (!leadId || !docDef) {
+            return res.status(400).json({ success: false, error: 'Valid leadId and docCode are required.' });
+          }
+
+          const fileBuf = decodeBase64Payload(body.fileBase64);
+          if (!fileBuf) {
+            return res.status(400).json({ success: false, error: 'Missing or invalid base64 file content.' });
+          }
+
+          const check = validateUploadFile({
+            filename: body.filename || '',
+            mimeType: body.mimeType || '',
+            sizeBytes: fileBuf.length,
+            bytes: fileBuf,
+          });
+          if (!check.valid) {
+            return res.status(400).json({ success: false, error: check.error });
+          }
+
+          // Lookup existing doc row to delete old storage object (no version history!)
+          const { data: existingDoc } = await supabase
+            .from('solar_site_documents')
+            .select('storage_path')
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .eq('doc_code', docCode)
+            .maybeSingle();
+
+          // Lookup link row id if present
+          const { data: linkRow } = await supabase
+            .from('solar_document_links')
+            .select('id')
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .maybeSingle();
+
+          const storedFilename = buildStandardizedFilename({
+            flatKey,
+            docCode,
+            mimeType: check.mimeType,
+            filename: body.filename || `file.${check.extension}`,
+          });
+          const storagePath = `leads/${sanitizeSlug(leadId, 'lead')}/${sanitizeSlug(flatKey, 'MAIN')}/${storedFilename}`;
+
+          if (existingDoc?.storage_path && existingDoc.storage_path !== storagePath) {
+            try {
+              await supabase.storage.from(STORAGE_BUCKET).remove([existingDoc.storage_path]);
+            } catch (_) {}
+          }
+
+          const { error: uploadErr } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .upload(storagePath, fileBuf, {
+              contentType: check.mimeType,
+              upsert: true,
+            });
+          if (uploadErr) throw uploadErr;
+
+          const nowIso = new Date().toISOString();
+          const upsertRow = {
+            link_id: linkRow?.id || null,
+            lead_id: leadId,
+            flat_key: flatKey,
+            doc_code: docCode,
+            status: 'Uploaded',
+            rejection_reason: null,
+            storage_path: storagePath,
+            stored_filename: storedFilename,
+            original_filename: String(body.filename || storedFilename).slice(0, 255),
+            mime_type: check.mimeType,
+            size_bytes: fileBuf.length,
+            uploaded_by: 'vendor',
+            uploaded_by_name: vendor.name || vendor.username,
+            uploaded_at: nowIso,
+            reviewed_by: null,
+            reviewed_at: null,
+            updated_at: nowIso,
+          };
+
+          const { data: saved, error: saveErr } = await supabase
+            .from('solar_site_documents')
+            .upsert(upsertRow, { onConflict: 'lead_id,flat_key,doc_code' })
+            .select()
+            .single();
+          if (saveErr) throw saveErr;
+          return res.status(200).json({ success: true, document: saved });
+        }
+
+        if (action === 'review') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          const docCode = String(body.docCode || '').trim();
+          const status = String(body.status || '').trim();
+          if (!leadId || !getDocumentDefinition(docCode)) {
+            return res.status(400).json({ success: false, error: 'Valid leadId and docCode are required.' });
+          }
+          if (status !== 'Approved' && status !== 'Rejected') {
+            return res.status(400).json({ success: false, error: 'Status must be Approved or Rejected.' });
+          }
+          const reason = status === 'Rejected' ? String(body.rejectionReason || '').trim() : null;
+          if (status === 'Rejected' && !reason) {
+            return res.status(400).json({ success: false, error: 'Please provide a reason when rejecting a document.' });
+          }
+
+          const { data: updated, error } = await supabase
+            .from('solar_site_documents')
+            .update({
+              status,
+              rejection_reason: reason,
+              reviewed_by: vendor.name || vendor.username,
+              reviewed_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .eq('doc_code', docCode)
+            .select()
+            .single();
+          if (error) throw error;
+          return res.status(200).json({ success: true, document: updated });
+        }
+
+        if (action === 'delete') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          const docCode = String(body.docCode || '').trim();
+          if (!leadId || !getDocumentDefinition(docCode)) {
+            return res.status(400).json({ success: false, error: 'Valid leadId and docCode are required.' });
+          }
+          const { data: existingDoc } = await supabase
+            .from('solar_site_documents')
+            .select('storage_path')
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .eq('doc_code', docCode)
+            .maybeSingle();
+          if (existingDoc?.storage_path) {
+            try {
+              await supabase.storage.from(STORAGE_BUCKET).remove([existingDoc.storage_path]);
+            } catch (_) {}
+          }
+          const { error } = await supabase
+            .from('solar_site_documents')
+            .delete()
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .eq('doc_code', docCode);
+          if (error) throw error;
+          return res.status(200).json({ success: true, deleted: true });
+        }
+
+        if (action === 'upload_template') {
+          const docCode = String(body.docCode || '').trim();
+          const docDef = getDocumentDefinition(docCode);
+          if (!docDef || !TEMPLATE_DOC_CODES.includes(docCode)) {
+            return res.status(400).json({ success: false, error: 'Invalid template document code.' });
+          }
+          const fileBuf = decodeBase64Payload(body.fileBase64);
+          if (!fileBuf) {
+            return res.status(400).json({ success: false, error: 'Missing or invalid template file content.' });
+          }
+          const check = validateUploadFile({
+            filename: body.filename || '',
+            mimeType: body.mimeType || '',
+            sizeBytes: fileBuf.length,
+            bytes: fileBuf,
+          });
+          if (!check.valid) {
+            return res.status(400).json({ success: false, error: check.error });
+          }
+          const { data: existingTpl } = await supabase
+            .from('solar_document_templates')
+            .select('storage_path')
+            .eq('doc_code', docCode)
+            .maybeSingle();
+          const storedFilename = buildStandardizedFilename({
+            flatKey: 'TEMPLATE',
+            docCode,
+            mimeType: check.mimeType,
+            filename: body.filename || `template.${check.extension}`,
+          });
+          const storagePath = `templates/${docCode}/${storedFilename}`;
+          if (existingTpl?.storage_path && existingTpl.storage_path !== storagePath) {
+            try {
+              await supabase.storage.from(STORAGE_BUCKET).remove([existingTpl.storage_path]);
+            } catch (_) {}
+          }
+          const { error: uploadErr } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .upload(storagePath, fileBuf, {
+              contentType: check.mimeType,
+              upsert: true,
+            });
+          if (uploadErr) throw uploadErr;
+
+          const nowIso = new Date().toISOString();
+          const { data: saved, error: saveErr } = await supabase
+            .from('solar_document_templates')
+            .upsert({
+              doc_code: docCode,
+              doc_label: docDef.label,
+              storage_path: storagePath,
+              stored_filename: storedFilename,
+              original_filename: String(body.filename || storedFilename).slice(0, 255),
+              mime_type: check.mimeType,
+              size_bytes: fileBuf.length,
+              uploaded_by_name: vendor.name || vendor.username,
+              uploaded_at: nowIso,
+              updated_at: nowIso,
+            }, { onConflict: 'doc_code' })
+            .select()
+            .single();
+          if (saveErr) throw saveErr;
+          return res.status(200).json({ success: true, template: saved });
+        }
+
+        if (action === 'delete_template') {
+          const docCode = String(body.docCode || '').trim();
+          if (!TEMPLATE_DOC_CODES.includes(docCode)) {
+            return res.status(400).json({ success: false, error: 'Invalid template document code.' });
+          }
+          const { data: existingTpl } = await supabase
+            .from('solar_document_templates')
+            .select('storage_path')
+            .eq('doc_code', docCode)
+            .maybeSingle();
+          if (existingTpl?.storage_path) {
+            try {
+              await supabase.storage.from(STORAGE_BUCKET).remove([existingTpl.storage_path]);
+            } catch (_) {}
+          }
+          const { error } = await supabase
+            .from('solar_document_templates')
+            .delete()
+            .eq('doc_code', docCode);
+          if (error) throw error;
+          return res.status(200).json({ success: true, deleted: true });
+        }
+
+        return res.status(400).json({ success: false, error: `Unknown POST action: ${action}` });
+      }
+
+      return res.status(405).json({ success: false, error: 'Method Not Allowed' });
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Unexpected document tracker error.',
+      });
+    }
+  };
+}
+
+export default createDocumentsHandler();

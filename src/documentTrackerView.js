@@ -1,0 +1,587 @@
+// ==============================================================================
+// Solar CRM Vendor Document Tracker — Flat Resolver & Iframe HTML Builder
+// ==============================================================================
+
+import {
+  MAX_DOCUMENT_BYTES,
+  TEMPLATE_DOC_CODES,
+  DOCUMENT_CATALOG,
+  extractLast4Digits,
+  normalizeFlatKey,
+  formatBytes,
+  buildWhatsAppShareUrl,
+} from './documentCatalog.js';
+
+/**
+ * Resolves the list of flats/sites for a CRM lead (separate 14+ doc checklist &
+ * unique upload link for every flat in a multi-flat building proposal).
+ */
+export function buildLeadDocumentFlats(lead = {}, proposalObj = null) {
+  let sData = proposalObj?.stateData || proposalObj?.state_data || null;
+  if (typeof sData === 'string') {
+    try { sData = JSON.parse(sData); } catch (_) { sData = null; }
+  }
+
+  const defaultPhone = String(lead?.mobile_number || sData?.input?.mobileNumber || sData?.formValues?.mobileNumber || '');
+  const loanFlagDefault = Boolean(
+    Number(sData?.loans?.loanAmount || sData?.state?.loanAmount || 0) > 0 ||
+    sData?.formValues?.enableLoan ||
+    sData?.input?.enableLoan
+  );
+
+  // 1. Direct buildingData.flatLedger
+  const directFlats = sData?.buildingData?.flatLedger || sData?.state?.buildingData?.flatLedger || null;
+  if (Array.isArray(directFlats) && directFlats.length > 0) {
+    return directFlats.map((f, idx) => {
+      const rawFlat = String(f.flatNo || f.flat_no || idx + 1).trim();
+      const phone = String(f.mobile || f.mobileNumber || f.phone || defaultPhone);
+      return {
+        flatKey: normalizeFlatKey(rawFlat),
+        flatLabel: rawFlat.toLowerCase().startsWith('flat') ? rawFlat : `Flat ${rawFlat}`,
+        customerName: String(f.customerName || f.name || f.residentName || `Resident ${rawFlat}`),
+        phone,
+        phoneLast4: extractLast4Digits(phone),
+        includeLoanDocs: Boolean(f.includeLoanDocs ?? (Number(f.loanAmount || 0) > 0 || loanFlagDefault)),
+      };
+    });
+  }
+
+  // 2. Saved Multi-Customer Building proposal format (buildingFlats)
+  const savedFlats = sData?.buildingFlats || sData?.state?.buildingFlats || null;
+  const isMultiBldg = sData?.proposalMode === 'multi_building' || (Array.isArray(savedFlats) && savedFlats.length > 0);
+  if (isMultiBldg && Array.isArray(savedFlats) && savedFlats.length > 0) {
+    return savedFlats.map((f, idx) => {
+      const rawFlat = String(f.flatNo || f.flat_no || idx + 1).trim();
+      const phone = String(f.mobile || f.mobileNumber || f.phone || defaultPhone);
+      return {
+        flatKey: normalizeFlatKey(rawFlat),
+        flatLabel: rawFlat.toLowerCase().startsWith('flat') ? rawFlat : `Flat ${rawFlat}`,
+        customerName: String(f.customerName || f.residentName || f.name || `Resident ${rawFlat}`),
+        phone,
+        phoneLast4: extractLast4Digits(phone),
+        includeLoanDocs: Boolean(f.includeLoanDocs ?? loanFlagDefault),
+      };
+    });
+  }
+
+  // 3. Single-customer lead
+  return [
+    {
+      flatKey: 'MAIN',
+      flatLabel: 'Primary Site',
+      customerName: String(lead?.customer_name || sData?.input?.customerName || 'Customer'),
+      phone: defaultPhone,
+      phoneLast4: extractLast4Digits(defaultPhone),
+      includeLoanDocs: loanFlagDefault,
+    },
+  ];
+}
+
+function escapeJsonForScript(obj) {
+  return JSON.stringify(obj)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+/**
+ * Generates self-contained srcdoc HTML for the Vendor Document Tracker iframe.
+ */
+export function buildDocumentTrackerIframeHtml({
+  lead = {},
+  flats = [],
+  activeFlatKey = 'MAIN',
+  link = null,
+  checklist = [],
+  stats = { total: 17, pending: 17, uploaded: 0, approved: 0, rejected: 0, submitted: 0, progressPct: 0 },
+  templates = [],
+  origin = '',
+  errorMessage = '',
+  authRequired = false,
+  migrationRequired = false,
+  loading = false,
+} = {}) {
+  const activeFlat = flats.find((f) => f.flatKey === activeFlatKey) || flats[0] || {
+    flatKey: 'MAIN',
+    flatLabel: 'Primary Site',
+    customerName: lead?.customer_name || 'Customer',
+    phone: lead?.mobile_number || '',
+    phoneLast4: extractLast4Digits(lead?.mobile_number || ''),
+    includeLoanDocs: false,
+  };
+
+  const baseOrigin = origin || 'https://solarcalculator.cnergy.co.in';
+  const consumerLinkUrl = link?.token
+    ? `${baseOrigin}/docs-upload.html?token=${encodeURIComponent(link.token)}`
+    : '';
+  const waUrl = consumerLinkUrl
+    ? buildWhatsAppShareUrl({
+        phone: activeFlat.phone || lead?.mobile_number || '',
+        customerName: link?.customer_name || activeFlat.customerName || lead?.customer_name || 'Customer',
+        flatLabel: activeFlat.flatLabel,
+        linkUrl: consumerLinkUrl,
+        includeLoanDocs: Boolean(link?.include_loan_docs),
+      })
+    : '';
+
+  const templateDefs = DOCUMENT_CATALOG
+    .filter((d) => TEMPLATE_DOC_CODES.includes(d.code))
+    .map((d) => {
+      const tpl = (templates || []).find((t) => t.doc_code === d.code) || null;
+      return {
+        code: d.code,
+        label: d.label,
+        referenceUrl: d.referenceUrl || null,
+        uploaded: Boolean(tpl),
+        filename: tpl?.stored_filename || null,
+        sizeLabel: tpl?.size_bytes ? formatBytes(tpl.size_bytes) : null,
+      };
+    });
+
+  const payload = {
+    leadId: lead?.id || '',
+    leadName: lead?.customer_name || 'Customer',
+    serialNo: lead?.proposal_serial_no || '',
+    flats,
+    activeFlatKey: activeFlat.flatKey,
+    activeFlat,
+    link,
+    consumerLinkUrl,
+    waUrl,
+    checklist,
+    stats,
+    templateDefs,
+    errorMessage,
+    authRequired,
+    migrationRequired,
+    loading,
+    maxBytes: MAX_DOCUMENT_BYTES,
+  };
+
+  const serialized = escapeJsonForScript(payload);
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #f8fafc; color: #0f172a; font-size: 12.5px; }
+  .wrap { padding: 14px 16px 28px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
+  .tab { padding: 6px 11px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .tab.active { background: #0f766e; border-color: #0f766e; color: #fff; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .kpi { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; background: #f8fafc; }
+  .kpi-val { font-size: 17px; font-weight: 800; }
+  .kpi-lbl { font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: 700; }
+  .prog-track { height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .prog-fill { height: 100%; background: linear-gradient(90deg, #14b8a6, #047857); transition: width 0.25s; }
+  .link-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+  .link-input { flex: 1 1 260px; padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 11.5px; background: #f8fafc; color: #0f172a; }
+  .btn { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; font-size: 11.5px; font-weight: 700; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn:hover:not(:disabled) { background: #f1f5f9; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: #0f766e; border-color: #0f766e; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #115e59; }
+  .btn-wa { background: #16a34a; border-color: #16a34a; color: #fff; }
+  .btn-wa:hover:not(:disabled) { background: #15803d; }
+  .btn-ref { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+  .btn-danger { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+  .btn-approve { background: #ecfdf5; border-color: #6ee7b7; color: #047857; }
+  .btn-warn { background: #fffbeb; border-color: #fcd34d; color: #b45309; }
+  .banner { padding: 9px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 10px; }
+  .banner-err { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+  .banner-warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  .banner-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+  .section-title { font-size: 13px; font-weight: 800; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.03em; color: #475569; background: #f1f5f9; padding: 7px 8px; border-bottom: 1px solid #cbd5e1; }
+  td { padding: 7px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+  tr.row-inactive td { opacity: 0.52; background: #f8fafc; }
+  .pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 800; text-transform: uppercase; }
+  .type-consumer { background: #dcfce7; color: #166534; }
+  .type-vendor { background: #e0f2fe; color: #075985; }
+  .type-discom { background: #ede9fe; color: #5b21b6; }
+  .st-pending { background: #f1f5f9; color: #475569; }
+  .st-uploaded { background: #dbeafe; color: #1d4ed8; }
+  .st-approved { background: #dcfce7; color: #15803d; }
+  .st-rejected { background: #fee2e2; color: #b91c1c; }
+  .actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .meta { font-size: 10.5px; color: #64748b; margin-top: 2px; }
+  .reject-txt { font-size: 10.5px; color: #b91c1c; font-weight: 600; margin-top: 2px; }
+  .tpl-drawer { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 9px; padding: 10px 12px; margin-bottom: 12px; }
+  .tpl-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #cbd5e1; }
+  .tpl-row:last-child { border-bottom: 0; }
+  .hidden { display: none !important; }
+  .toggle-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+  .toast { position: fixed; bottom: 14px; right: 16px; background: #0f172a; color: #fff; padding: 8px 13px; border-radius: 7px; font-size: 12px; font-weight: 700; z-index: 9999; }
+</style>
+</head>
+<body>
+<div class="wrap" id="appRoot"></div>
+<input type="file" id="docFileInput" class="hidden" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" />
+<input type="file" id="tplFileInput" class="hidden" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" />
+<div id="toast" class="toast hidden"></div>
+
+<script>
+const DATA = ${serialized};
+let pendingDocCode = "";
+let pendingTplCode = "";
+let tplDrawerOpen = false;
+
+function esc(str) {
+  return String(str == null ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function fmtBytes(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return n + " B";
+  const kb = n / 1024;
+  return (kb >= 100 ? Math.round(kb) : kb.toFixed(1)) + " KB";
+}
+
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  setTimeout(() => el.classList.add("hidden"), 2800);
+}
+
+function post(payload) {
+  window.parent.postMessage(Object.assign({ type: "crm-docs-action", leadId: DATA.leadId, flatKey: DATA.activeFlatKey }, payload), "*");
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Read failed"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function typeClass(type) {
+  const t = String(type || "").toLowerCase();
+  if (t === "consumer") return "type-consumer";
+  if (t === "discom") return "type-discom";
+  return "type-vendor";
+}
+
+function stClass(st) {
+  const s = String(st || "Pending").toLowerCase();
+  if (s === "approved") return "st-approved";
+  if (s === "uploaded") return "st-uploaded";
+  if (s === "rejected") return "st-rejected";
+  return "st-pending";
+}
+
+function renderRows(docs, dimInactive) {
+  return docs.map((d) => {
+    const inactive = dimInactive && !d.active;
+    const refBtn = d.referenceUrl
+      ? '<a class="btn btn-ref" href="' + esc(d.referenceUrl) + '" target="_blank" rel="noopener noreferrer">↗ Ref</a>'
+      : "";
+    const tplBadge = d.hasTemplate
+      ? (d.templateAvailable
+          ? '<button type="button" class="btn" data-tpl-dl="' + esc(d.code) + '" title="Download blank format">📄 Format</button>'
+          : '<span class="meta">No blank template yet</span>')
+      : "";
+    const meta = d.hasFile
+      ? '<div class="meta"><strong>' + esc(d.storedFilename || "uploaded") + '</strong>' + (d.sizeBytes ? " · " + fmtBytes(d.sizeBytes) : "") + (d.uploadedBy ? " · by " + esc(d.uploadedBy) : "") + "</div>"
+      : '<div class="meta">' + esc(d.description || "") + "</div>";
+    const rej = d.status === "Rejected" && d.rejectionReason
+      ? '<div class="reject-txt">Reason: ' + esc(d.rejectionReason) + "</div>"
+      : "";
+    const dlBtn = d.hasFile
+      ? '<button type="button" class="btn" data-dl-code="' + esc(d.code) + '">↓</button>'
+      : "";
+    const approveBtn = d.hasFile && d.status !== "Approved"
+      ? '<button type="button" class="btn btn-approve" data-approve-code="' + esc(d.code) + '" title="Approve document">✓</button>'
+      : "";
+    const rejectBtn = d.hasFile && d.status !== "Rejected"
+      ? '<button type="button" class="btn btn-warn" data-reject-code="' + esc(d.code) + '" title="Reject with reason">✕</button>'
+      : "";
+    const delBtn = d.hasFile
+      ? '<button type="button" class="btn btn-danger" data-del-code="' + esc(d.code) + '" title="Delete file">🗑</button>'
+      : "";
+    return (
+      '<tr class="' + (inactive ? "row-inactive" : "") + '">' +
+        "<td><strong>" + esc(d.srNo) + "</strong></td>" +
+        "<td><strong>" + esc(d.label) + "</strong>" + (inactive ? ' <span class="meta">(Loan off)</span>' : "") + meta + rej + "</td>" +
+        '<td><span class="pill ' + typeClass(d.type) + '">' + esc(d.type) + "</span></td>" +
+        '<td><span class="pill ' + stClass(d.status) + '">' + esc(d.status || "Pending") + "</span></td>" +
+        '<td><div class="actions">' + refBtn + tplBadge + "</div></td>" +
+        '<td><div class="actions">' +
+          '<button type="button" class="btn btn-primary" data-up-code="' + esc(d.code) + '">' + (d.hasFile ? "↻ Replace" : "↑ Upload") + "</button>" +
+          dlBtn + approveBtn + rejectBtn + delBtn +
+        "</div></td>" +
+      "</tr>"
+    );
+  }).join("");
+}
+
+function render() {
+  const root = document.getElementById("appRoot");
+  const tabsHtml = DATA.flats.length > 1
+    ? '<div class="tabs">' + DATA.flats.map((f) =>
+        '<button type="button" class="tab ' + (f.flatKey === DATA.activeFlatKey ? "active" : "") + '" data-flat-key="' + esc(f.flatKey) + '">' +
+          esc(f.flatLabel) + " · " + esc(f.customerName) +
+        "</button>"
+      ).join("") + "</div>"
+    : "";
+
+  if (DATA.loading) {
+    root.innerHTML = tabsHtml + '<div class="card">Loading site document checklist…</div>';
+    bindTabClicks();
+    return;
+  }
+
+  let banners = "";
+  if (DATA.authRequired) {
+    banners += '<div class="banner banner-warn"><strong>Vendor Session Required:</strong> Please sign out and sign in once so your session receives a secure document token.</div>';
+  }
+  if (DATA.migrationRequired) {
+    banners += '<div class="banner banner-warn"><strong>Supabase Setup Needed:</strong> Run <code>database_schema_documents.sql</code> in the Supabase SQL Editor to create the document tables &amp; private <code>solar-site-documents</code> bucket (300 KB limit).</div>';
+  }
+  if (DATA.errorMessage) {
+    banners += '<div class="banner banner-err">' + esc(DATA.errorMessage) + "</div>";
+  }
+
+  const link = DATA.link;
+  const isLocked = Boolean(link?.is_locked);
+  const isRevoked = Boolean(link?.is_revoked);
+  const includeLoan = Boolean(link?.include_loan_docs);
+
+  if (isLocked) {
+    banners += '<div class="banner banner-ok"><strong>Site Complete &amp; Locked:</strong> Consumer upload link is locked. Click Unlock below to reopen uploads.</div>';
+  }
+  if (isRevoked) {
+    banners += '<div class="banner banner-err"><strong>Link Revoked:</strong> The consumer cannot access this link until you Restore or Regenerate it.</div>';
+  }
+
+  const stats = DATA.stats || { total: 17, submitted: 0, approved: 0, rejected: 0, pending: 17, progressPct: 0 };
+  const coreDocs = (DATA.checklist || []).filter((d) => d.group === "core_site");
+  const subsidyDocs = (DATA.checklist || []).filter((d) => d.group === "subsidy_disbursal");
+  const loanDocs = (DATA.checklist || []).filter((d) => d.group === "loan_application");
+  const sharedSummary = subsidyDocs.map((d) => esc(d.label) + ": <strong>" + esc(d.status) + "</strong>").join(" · ");
+
+  const tplHtml = tplDrawerOpen
+    ? '<div class="tpl-drawer">' +
+        '<div class="section-title"><span>Reusable Blank Templates ("Format available") — Max 300 KB each</span><button type="button" class="btn" id="closeTplDrawerBtn">Close</button></div>' +
+        DATA.templateDefs.map((t) =>
+          '<div class="tpl-row">' +
+            "<div><strong>" + esc(t.label) + '</strong><div class="meta">' + (t.uploaded ? esc(t.filename) + " (" + esc(t.sizeLabel || "") + ")" : "Not uploaded yet") + "</div></div>" +
+            '<div class="actions">' +
+              (t.referenceUrl ? '<a class="btn btn-ref" href="' + esc(t.referenceUrl) + '" target="_blank" rel="noopener noreferrer">↗ Drive Ref</a>' : "") +
+              (t.uploaded ? '<button type="button" class="btn" data-tpl-dl="' + esc(t.code) + '">↓ Download</button>' : "") +
+              '<button type="button" class="btn btn-primary" data-tpl-up="' + esc(t.code) + '">' + (t.uploaded ? "↻ Replace" : "↑ Upload Template") + "</button>" +
+              (t.uploaded ? '<button type="button" class="btn btn-danger" data-tpl-del="' + esc(t.code) + '">🗑</button>' : "") +
+            "</div>" +
+          "</div>"
+        ).join("") +
+      "</div>"
+    : "";
+
+  const linkControls = link
+    ? '<div class="link-row">' +
+        '<input type="text" class="link-input" id="consumerLinkInput" readonly value="' + esc(DATA.consumerLinkUrl) + '" />' +
+        '<button type="button" class="btn btn-primary" id="copyLinkBtn">📋 Copy Link</button>' +
+        (DATA.waUrl ? '<a class="btn btn-wa" href="' + esc(DATA.waUrl) + '" target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>' : "") +
+        '<button type="button" class="btn" id="regenLinkBtn" title="Invalidate old link and generate a new token">↻ Regenerate</button>' +
+        '<button type="button" class="btn ' + (isRevoked ? "btn-approve" : "btn-danger") + '" id="revokeLinkBtn">' + (isRevoked ? "Restore Link" : "Revoke") + "</button>" +
+        '<button type="button" class="btn ' + (isLocked ? "btn-warn" : "btn-approve") + '" id="lockLinkBtn">' + (isLocked ? "🔓 Unlock Site" : "✓ Mark Complete & Lock") + "</button>" +
+      "</div>" +
+      '<div class="link-row" style="margin-top:8px; justify-content:space-between;">' +
+        '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">' +
+          '<span class="meta">Mobile Last-4 Gate: <strong>' + esc(link.phone_last4 || "Not set") + '</strong> <button type="button" class="btn" id="editLast4Btn" style="padding:2px 7px; font-size:10.5px;">Edit</button></span>' +
+          '<label class="toggle-lbl"><input type="checkbox" id="loanToggle" ' + (includeLoan ? "checked" : "") + " /> Include Loan Application Docs</label>" +
+        "</div>" +
+        '<div class="actions">' +
+          '<button type="button" class="btn" id="toggleTplBtn">📁 Blank Templates</button>' +
+          '<button type="button" class="btn" id="zipBtn">↓ Download All ZIP</button>' +
+          '<button type="button" class="btn" id="refreshBtn">↻ Refresh</button>' +
+        "</div>" +
+      "</div>"
+    : '<div class="meta">Link will be created once connected to Supabase.</div>';
+
+  root.innerHTML =
+    tabsHtml +
+    banners +
+    '<div class="card">' +
+      '<div class="kpis">' +
+        '<div class="kpi"><div class="kpi-val">' + esc(stats.total) + '</div><div class="kpi-lbl">Active Docs</div></div>' +
+        '<div class="kpi"><div class="kpi-val" style="color:#1d4ed8;">' + esc(stats.submitted) + '</div><div class="kpi-lbl">Uploaded</div></div>' +
+        '<div class="kpi"><div class="kpi-val" style="color:#15803d;">' + esc(stats.approved) + '</div><div class="kpi-lbl">Approved</div></div>' +
+        '<div class="kpi"><div class="kpi-val" style="color:#b91c1c;">' + esc(stats.rejected) + '</div><div class="kpi-lbl">Rejected</div></div>' +
+        '<div class="kpi"><div class="kpi-val">' + esc(stats.progressPct) + '%</div><div class="kpi-lbl">Progress</div></div>' +
+      "</div>" +
+      '<div class="prog-track"><div class="prog-fill" style="width:' + esc(stats.progressPct) + '%"></div></div>' +
+      linkControls +
+    "</div>" +
+    tplHtml +
+    '<div class="card">' +
+      '<div class="section-title"><span>1. Solar Site Processing Documents (14 Documents)</span><span class="meta">Max 300 KB · PDF / JPG / PNG / WEBP · Overwrite latest</span></div>' +
+      "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Reference / Format</th><th>Actions</th></tr></thead><tbody>" +
+        renderRows(coreDocs, false) +
+      "</tbody></table>" +
+    "</div>" +
+    '<div class="card">' +
+      '<div class="section-title"><span>2. For Subsidy Disbursal (Consumer Required)</span><span class="meta">Shared with Loan Application</span></div>' +
+      "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Ref</th><th>Actions</th></tr></thead><tbody>" +
+        renderRows(subsidyDocs, false) +
+      "</tbody></table>" +
+    "</div>" +
+    '<div class="card">' +
+      '<div class="section-title"><span>3. For Application With Loan</span><span class="meta">' + (includeLoan ? "Active for this flat" : "Turn on Loan toggle above to require") + "</span></div>" +
+      '<div class="banner" style="background:#f0f9ff; border:1px dashed #7dd3fc; color:#0c4a6e;">Also required for Loan (reused from Section 2 — no duplicate upload): ' + sharedSummary + "</div>" +
+      "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Ref</th><th>Actions</th></tr></thead><tbody>" +
+        renderRows(loanDocs, true) +
+      "</tbody></table>" +
+    "</div>";
+
+  bindEvents();
+}
+
+function bindTabClicks() {
+  document.querySelectorAll("[data-flat-key]").forEach((btn) => {
+    btn.addEventListener("click", () => post({ op: "switch_flat", flatKey: btn.getAttribute("data-flat-key") }));
+  });
+}
+
+function bindEvents() {
+  bindTabClicks();
+  const copyBtn = document.getElementById("copyLinkBtn");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", async () => {
+      const val = document.getElementById("consumerLinkInput").value;
+      try { await navigator.clipboard.writeText(val); } catch (_) {
+        const inp = document.getElementById("consumerLinkInput");
+        inp.select();
+        try { document.execCommand("copy"); } catch (__) {}
+      }
+      toast("✓ Unique consumer link copied!");
+    });
+  }
+  const regenBtn = document.getElementById("regenLinkBtn");
+  if (regenBtn) regenBtn.addEventListener("click", () => {
+    if (confirm("Generate a new unique link? The previous link will stop working immediately.")) {
+      post({ op: "regenerate_link" });
+    }
+  });
+  const revokeBtn = document.getElementById("revokeLinkBtn");
+  if (revokeBtn) revokeBtn.addEventListener("click", () => post({ op: "revoke_link", revoked: !DATA.link?.is_revoked }));
+  const lockBtn = document.getElementById("lockLinkBtn");
+  if (lockBtn) lockBtn.addEventListener("click", () => post({ op: "set_lock", locked: !DATA.link?.is_locked }));
+  const editLast4Btn = document.getElementById("editLast4Btn");
+  if (editLast4Btn) editLast4Btn.addEventListener("click", () => {
+    const val = prompt("Enter the 4-digit mobile verification code for this customer:", DATA.link?.phone_last4 || "");
+    if (val !== null) post({ op: "update_phone_last4", phoneLast4: val });
+  });
+  const loanToggle = document.getElementById("loanToggle");
+  if (loanToggle) loanToggle.addEventListener("change", (e) => post({ op: "toggle_loan_docs", includeLoanDocs: e.target.checked }));
+  const zipBtn = document.getElementById("zipBtn");
+  if (zipBtn) zipBtn.addEventListener("click", () => post({ op: "download_zip" }));
+  const refreshBtn = document.getElementById("refreshBtn");
+  if (refreshBtn) refreshBtn.addEventListener("click", () => post({ op: "refresh" }));
+  const toggleTplBtn = document.getElementById("toggleTplBtn");
+  if (toggleTplBtn) toggleTplBtn.addEventListener("click", () => { tplDrawerOpen = !tplDrawerOpen; render(); });
+  const closeTplBtn = document.getElementById("closeTplDrawerBtn");
+  if (closeTplBtn) closeTplBtn.addEventListener("click", () => { tplDrawerOpen = false; render(); });
+
+  document.querySelectorAll("[data-up-code]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pendingDocCode = btn.getAttribute("data-up-code") || "";
+      const inp = document.getElementById("docFileInput");
+      inp.value = "";
+      inp.click();
+    });
+  });
+  document.querySelectorAll("[data-dl-code]").forEach((btn) => {
+    btn.addEventListener("click", () => post({ op: "download", docCode: btn.getAttribute("data-dl-code") }));
+  });
+  document.querySelectorAll("[data-approve-code]").forEach((btn) => {
+    btn.addEventListener("click", () => post({ op: "review", docCode: btn.getAttribute("data-approve-code"), status: "Approved" }));
+  });
+  document.querySelectorAll("[data-reject-code]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const code = btn.getAttribute("data-reject-code");
+      const reason = prompt("Reason for rejecting this document (shown to consumer to re-upload):");
+      if (reason && reason.trim()) {
+        post({ op: "review", docCode: code, status: "Rejected", rejectionReason: reason.trim() });
+      }
+    });
+  });
+  document.querySelectorAll("[data-del-code]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (confirm("Delete this uploaded document permanently?")) {
+        post({ op: "delete", docCode: btn.getAttribute("data-del-code") });
+      }
+    });
+  });
+  document.querySelectorAll("[data-tpl-up]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pendingTplCode = btn.getAttribute("data-tpl-up") || "";
+      const inp = document.getElementById("tplFileInput");
+      inp.value = "";
+      inp.click();
+    });
+  });
+  document.querySelectorAll("[data-tpl-dl]").forEach((btn) => {
+    btn.addEventListener("click", () => post({ op: "download_template", docCode: btn.getAttribute("data-tpl-dl") }));
+  });
+  document.querySelectorAll("[data-tpl-del]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (confirm("Delete this reusable blank template?")) {
+        post({ op: "delete_template", docCode: btn.getAttribute("data-tpl-del") });
+      }
+    });
+  });
+}
+
+document.getElementById("docFileInput").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file || !pendingDocCode) return;
+  if (file.size > DATA.maxBytes) {
+    toast("File too large (" + fmtBytes(file.size) + "). Max allowed is 300 KB.");
+    return;
+  }
+  try {
+    const fileBase64 = await fileToBase64(file);
+    toast("Uploading " + file.name + "…");
+    post({ op: "upload", docCode: pendingDocCode, filename: file.name, mimeType: file.type, fileBase64 });
+  } catch (_) {
+    toast("Could not read file.");
+  }
+});
+
+document.getElementById("tplFileInput").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file || !pendingTplCode) return;
+  if (file.size > DATA.maxBytes) {
+    toast("Template too large (" + fmtBytes(file.size) + "). Max allowed is 300 KB.");
+    return;
+  }
+  try {
+    const fileBase64 = await fileToBase64(file);
+    toast("Uploading template…");
+    post({ op: "upload_template", docCode: pendingTplCode, filename: file.name, mimeType: file.type, fileBase64 });
+  } catch (_) {
+    toast("Could not read template file.");
+  }
+});
+
+render();
+</script>
+</body>
+</html>`;
+}

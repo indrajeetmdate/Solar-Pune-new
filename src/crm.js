@@ -164,7 +164,10 @@ export async function authenticateInternalUser(username, password) {
       if (resp.ok) {
         const json = await resp.json();
         if (json.success && json.user) {
-          return { success: true, user: json.user, source: 'server' };
+          if (json.vendorToken && typeof localStorage !== 'undefined') {
+            try { localStorage.setItem('solar_vendor_token', json.vendorToken); } catch (_) {}
+          }
+          return { success: true, user: json.user, vendorToken: json.vendorToken || null, source: 'server' };
         }
       }
     } catch (_) {
