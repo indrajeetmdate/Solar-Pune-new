@@ -266,8 +266,8 @@ export function buildQuotationDocHtml(raw = {}) {
       <!-- Signatory & Seal Block -->
       <div style="margin-top:20px; font-size:11.5px;">
         <div style="font-weight:700; margin-bottom:6px;">For Datlion Cnergy Private Limited</div>
-        <div style="display:flex; align-items:center; gap:18px; min-height:76px;">
-          <img src="${esc(d.signUrl)}" alt="Authorized Signature" style="height:44px; width:auto; object-fit:contain;" />
+        <div style="display:flex; align-items:flex-end; gap:20px; min-height:76px;">
+          <div style="min-width:155px; padding-bottom:6px; border-bottom:1px solid #334155; font-size:10.5px; color:#64748b;">Sign:</div>
           ${d.includeStamp
             ? `<img src="${esc(d.stampUrl)}" onerror="this.onerror=null; this.src='${esc(DCR_DEFAULTS.dcStampFallbackUrl)}';" alt="Datlion Cnergy Seal" style="height:82px; width:82px; object-fit:contain;" />`
             : ''}
@@ -347,7 +347,6 @@ export function buildQuotationDocPdf(raw = {}, jsPdfCtor = null, assets = {}) {
   const bodyBottom = pageH - 22;
   const logoImg = assets?.logoImg || null;
   const stampImg = assets?.stampImg || null;
-  const signImg = assets?.signImg || null;
 
   drawLetterhead(doc, pageW, pageH, margin, logoImg);
   let y = bodyTop;
@@ -536,11 +535,9 @@ export function buildQuotationDocPdf(raw = {}, jsPdfCtor = null, assets = {}) {
   y += 4;
 
   let sigBlockH = 22;
-  if (signImg && signImg.dataUrl) {
-    const signH = 12;
-    const signW = Math.min(44, signH * ((signImg.width || 3) / (signImg.height || 1)));
-    doc.addImage(signImg.dataUrl, 'JPEG', margin, y + 6, signW, signH, 'quo_lh_sign', 'FAST');
-  }
+  doc.setFont('times', 'normal');
+  doc.setFontSize(9.8);
+  doc.text('Sign: ___________________', margin, y + 17);
   if (d.includeStamp && stampImg && stampImg.dataUrl) {
     const stSize = 24;
     doc.addImage(stampImg.dataUrl, 'JPEG', margin + 48, y, stSize, stSize, 'quo_lh_stamp', 'FAST');

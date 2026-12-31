@@ -13348,12 +13348,11 @@ function initDcrGeneratorUI() {
   $("dcrDownloadPdfBtn")?.addEventListener("click", async () => {
     try {
       const data = readDcrFormData();
-      const [logoImg, stampImg, signImg] = await Promise.all([
+      const [logoImg, stampImg] = await Promise.all([
         loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
         data.includeStamp ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
-        loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82),
       ]);
-      const doc = buildDcrDeclarationPdf(data, null, { logoImg, stampImg, signImg });
+      const doc = buildDcrDeclarationPdf(data, null, { logoImg, stampImg });
       const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
       doc.save(`DCR_Declaration_${safeName}.pdf`);
       showLoadToast("Downloaded DCR Declaration PDF on letterhead!");
@@ -13372,12 +13371,11 @@ function initDcrGeneratorUI() {
     if (btn) btn.disabled = true;
     try {
       const data = readDcrFormData();
-      const [logoImg, stampImg, signImg] = await Promise.all([
+      const [logoImg, stampImg] = await Promise.all([
         loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
         data.includeStamp ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
-        loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82),
       ]);
-      const doc = buildDcrDeclarationPdf(data, null, { logoImg, stampImg, signImg });
+      const doc = buildDcrDeclarationPdf(data, null, { logoImg, stampImg });
       const dataUri = doc.output("datauristring");
       const activeFlat = docTrackerState.flats.find((f) => f.flatKey === dcrGenState.flatKey) || docTrackerState.flats[0] || {};
       const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
@@ -13547,12 +13545,11 @@ function initQuotationDocUI() {
   $("quoDownloadPdfBtn")?.addEventListener("click", async () => {
     try {
       const data = readQuoFormData();
-      const [logoImg, stampImg, signImg] = await Promise.all([
+      const [logoImg, stampImg] = await Promise.all([
         loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
         data.includeStamp ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
-        loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82),
       ]);
-      const doc = buildQuotationDocPdf(data, null, { logoImg, stampImg, signImg });
+      const doc = buildQuotationDocPdf(data, null, { logoImg, stampImg });
       const safeName = (data.customerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
       doc.save(`Quotation_${safeName}.pdf`);
       showLoadToast("Downloaded Commercial Quotation PDF!");
@@ -13571,12 +13568,11 @@ function initQuotationDocUI() {
     if (btn) btn.disabled = true;
     try {
       const data = readQuoFormData();
-      const [logoImg, stampImg, signImg] = await Promise.all([
+      const [logoImg, stampImg] = await Promise.all([
         loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
         data.includeStamp ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
-        loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82),
       ]);
-      const doc = buildQuotationDocPdf(data, null, { logoImg, stampImg, signImg });
+      const doc = buildQuotationDocPdf(data, null, { logoImg, stampImg });
       const dataUri = doc.output("datauristring");
       const activeFlat = docTrackerState.flats.find((f) => f.flatKey === quoGenState.flatKey) || docTrackerState.flats[0] || {};
       const safeName = (data.customerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
@@ -13719,12 +13715,11 @@ function initVendorAgreementUI() {
   $("agrDownloadPdfBtn")?.addEventListener("click", async () => {
     try {
       const data = readAgrFormData();
-      const [logoImg, stampImg, signImg] = await Promise.all([
+      const [logoImg, stampImg] = await Promise.all([
         loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
         data.includeVendorSignSeal ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
-        data.includeVendorSignSeal ? loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82) : Promise.resolve(null),
       ]);
-      const doc = buildVendorAgreementPdf(data, null, { logoImg, stampImg, signImg });
+      const doc = buildVendorAgreementPdf(data, null, { logoImg, stampImg });
       const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
       doc.save(`Vendor_Customer_Agreement_${safeName}.pdf`);
       showLoadToast("Downloaded Vendor & Customer Agreement PDF!");
@@ -13743,12 +13738,11 @@ function initVendorAgreementUI() {
     if (btn) btn.disabled = true;
     try {
       const data = readAgrFormData();
-      const [logoImg, stampImg, signImg] = await Promise.all([
+      const [logoImg, stampImg] = await Promise.all([
         loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
         data.includeVendorSignSeal ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
-        data.includeVendorSignSeal ? loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82) : Promise.resolve(null),
       ]);
-      const doc = buildVendorAgreementPdf(data, null, { logoImg, stampImg, signImg });
+      const doc = buildVendorAgreementPdf(data, null, { logoImg, stampImg });
       const dataUri = doc.output("datauristring");
       const activeFlat = docTrackerState.flats.find((f) => f.flatKey === agrGenState.flatKey) || docTrackerState.flats[0] || {};
       const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");

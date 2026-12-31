@@ -805,7 +805,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       consumerNumber: "160260022510",
       modules: serials.map((serial) => ({ capacityWp: 590, make: "Sova Solar Ltd.", serial })),
       inverters: [{ capacityKw: 4, make: "ENERTECH", serial: "6202605086" }],
-      includeStamp: false,
+      includeStamp: true,
     };
 
     assert.equal(computeTotalModuleKw(sampleDcr.modules), 3.54);
@@ -834,8 +834,9 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       "6202605086",
       "Agneya Date",
       "Director",
-      "AC_sign.png",
+      "DC_Stamp.png",
     ].forEach((phrase) => assert.ok(html.includes(phrase), `HTML missing required phrase: ${phrase}`));
+    assert.ok(!html.includes("AC_sign.png"), "DCR HTML must NOT include AC_sign.png");
 
     const pdf = buildDcrDeclarationPdf(sampleDcr, jsPDF);
     const pdfBuf = Buffer.from(pdf.output("arraybuffer"));
@@ -884,9 +885,10 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       "22,000/-",
       "1,42,000/-",
       "3.54 kWp total (6 x 590 Wp)",
-      "AC_sign.png",
+      "DC_Stamp.png",
       "For Datlion Cnergy Private Limited",
     ].forEach((phrase) => assert.ok(html.includes(phrase), `Quotation HTML missing: ${phrase}`));
+    assert.ok(!html.includes("AC_sign.png"), "Quotation HTML must NOT include AC_sign.png");
 
     const pdf = buildQuotationDocPdf(sampleQuo, jsPDF);
     const pdfBuf = Buffer.from(pdf.output("arraybuffer"));
@@ -933,8 +935,9 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       "22,000/-",
       "First Party",
       "Second Party",
-      "AC_sign.png",
+      "DC_Stamp.png",
     ].forEach((phrase) => assert.ok(html.includes(phrase), `Agreement HTML missing: ${phrase}`));
+    assert.ok(!html.includes("AC_sign.png"), "Agreement HTML must NOT include AC_sign.png");
 
     const pdf = buildVendorAgreementPdf(sampleAgr, jsPDF);
     const pdfBuf = Buffer.from(pdf.output("arraybuffer"));

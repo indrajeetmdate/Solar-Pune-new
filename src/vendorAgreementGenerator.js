@@ -1,7 +1,7 @@
 // ==============================================================================
 // Vendor And Customer Agreement Generator — Annexure 2 (Slot #10)
 // PM – Surya Ghar: Muft Bijli Yojana — 30% / 60% / 10% Payment Terms
-// Official Datlion Cnergy Pvt. Ltd. Letterhead with AC_sign.png & DC_Stamp.png
+// Official Datlion Cnergy Pvt. Ltd. Letterhead with DC_Stamp.png (manual signature)
 // ==============================================================================
 
 import {
@@ -217,11 +217,11 @@ export function buildVendorAgreementHtml(raw = {}) {
         <div style="font-weight:700; margin-bottom:4px;">Second Party</div>
         <div><strong>Name:</strong> ${esc(d.vendorName)}</div>
         <div style="margin-top:2px;"><strong>Address:</strong> ${esc(d.vendorAddress)}</div>
-        <div style="display:flex; align-items:center; gap:10px; min-height:64px; margin-top:8px;">
+        <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:10px; min-height:64px; margin-top:8px;">
+          <div style="flex:1; padding-bottom:6px;">Sign: ___________________</div>
           ${d.includeVendorSignSeal
-            ? `<img src="${esc(d.signUrl)}" alt="Signature" style="height:36px; width:auto; object-fit:contain;" />
-               <img src="${esc(d.stampUrl)}" onerror="this.onerror=null; this.src='${esc(DCR_DEFAULTS.dcStampFallbackUrl)}';" alt="Company Seal" style="height:62px; width:62px; object-fit:contain;" />`
-            : `<div style="margin-top:20px;">Sign: ___________________ (Company Seal)</div>`}
+            ? `<img src="${esc(d.stampUrl)}" onerror="this.onerror=null; this.src='${esc(DCR_DEFAULTS.dcStampFallbackUrl)}';" alt="Company Seal" style="height:62px; width:62px; object-fit:contain;" />`
+            : `<div style="font-size:10px; color:#64748b; padding-bottom:6px;">(Company Seal)</div>`}
         </div>
         <div style="margin-top:2px; font-size:10px; color:#475569;">${d.includeVendorSignSeal ? '(Authorized Signatory &amp; Company Seal)' : ''}</div>
         <div style="margin-top:4px;">Date: ${esc(d.signDate)}</div>
@@ -297,7 +297,6 @@ export function buildVendorAgreementPdf(raw = {}, jsPdfCtor = null, assets = {})
   const bodyBottom = pageH - 20;
   const logoImg = assets?.logoImg || null;
   const stampImg = assets?.stampImg || null;
-  const signImg = assets?.signImg || null;
 
   drawLetterhead(doc, pageW, pageH, margin, logoImg);
   let y = bodyTop;
@@ -462,11 +461,7 @@ export function buildVendorAgreementPdf(raw = {}, jsPdfCtor = null, assets = {})
   for (const ln of spAddr.slice(0, 3)) { doc.text(ln, rightX + 4, ry); ry += 4; }
 
   if (d.includeVendorSignSeal) {
-    if (signImg && signImg.dataUrl) {
-      const sH = 10;
-      const sW = Math.min(34, sH * ((signImg.width || 3) / (signImg.height || 1)));
-      doc.addImage(signImg.dataUrl, 'JPEG', rightX + 4, boxTop + boxH - 22, sW, sH, 'agr_lh_sign', 'FAST');
-    }
+    doc.text('Sign: ________________', rightX + 4, boxTop + boxH - 15);
     if (stampImg && stampImg.dataUrl) {
       const stSz = 20;
       doc.addImage(stampImg.dataUrl, 'JPEG', rightX + colW - stSz - 6, boxTop + boxH - 27, stSz, stSz, 'agr_lh_stamp', 'FAST');

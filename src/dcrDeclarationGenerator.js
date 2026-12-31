@@ -254,9 +254,7 @@ export function buildDcrDeclarationHtml(raw = {}) {
       <div style="margin-top:12px; font-size:11.5px;">
         <div style="margin-bottom:14px;">Yours sincerely,</div>
         <div style="margin-bottom:4px;">Signature:</div>
-        <div style="min-height:42px; margin-bottom:4px;">
-          <img src="${esc(d.signUrl)}" alt="Authorized Signature" style="height:40px; width:auto; object-fit:contain; display:block;" />
-        </div>
+        <div style="min-height:42px; margin-bottom:4px;"></div>
         <div>Name: ${esc(d.signatoryName)}</div>
         <div>Designation: ${esc(d.signatoryDesignation)}</div>
         <div>Company/firm name: ${esc(d.vendorName)}</div>
@@ -382,7 +380,6 @@ export function buildDcrDeclarationPdf(raw = {}, jsPdfCtor = null, assets = {}) 
 
   const logoImg = assets?.logoImg || null;
   const stampImg = assets?.stampImg || null;
-  const signImg = assets?.signImg || null;
 
   drawLetterheadOnPage(doc, pageW, pageH, margin, logoImg);
   let y = bodyTop;
@@ -575,15 +572,7 @@ export function buildDcrDeclarationPdf(raw = {}, jsPdfCtor = null, assets = {}) 
   doc.text('Yours sincerely,', margin, y);
   y += 7;
   doc.text('Signature:', margin, y);
-  y += 2;
-  if (signImg && signImg.dataUrl) {
-    const signH = 12;
-    const signW = Math.min(46, signH * ((signImg.width || 3) / (signImg.height || 1)));
-    doc.addImage(signImg.dataUrl, 'JPEG', margin, y, signW, signH, 'dc_lh_sign', 'FAST');
-    y += signH + 3;
-  } else {
-    y += 12;
-  }
+  y += 14;
   doc.text(`Name: ${d.signatoryName}`, margin, y);
   y += 4.8;
   doc.text(`Designation: ${d.signatoryDesignation}`, margin, y);
