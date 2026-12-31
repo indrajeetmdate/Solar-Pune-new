@@ -611,10 +611,8 @@
           cache: "no-store",
         });
         const json = await res.json();
-        if (res.status === 401 && json.requiresVerification) {
-          sessionToken = "";
-          if (sessionKey) sessionStorage.removeItem(sessionKey);
-          showView("verifyView");
+        if (res.status === 403 || res.status === 404) {
+          showErrorState(json.revoked ? "Link Revoked" : "Invalid Link", json.error || "This document link is unavailable.");
           return false;
         }
         if (!res.ok || !json.success) {
@@ -748,40 +746,8 @@
           showErrorState("Missing Document Link", "Please open the full personalized link shared by your solar coordinator.");
           return;
         }
-        try {
-          const res = await fetch("/api/public-docs?action=status&token=" + encodeURIComponent(token), {
-            headers: sessionToken ? { "X-Docs-Session": sessionToken } : {},
-            cache: "no-store",
-          });
-          const json = await res.json();
-          if (!res.ok || !json.success) {
-            showErrorState(
-              json.revoked ? "Link Revoked" : "Invalid Link",
-              json.error || "This document link is unavailable."
-            );
-            return;
-          }
-          el("portalSiteChip").textContent = json.flatLabel || "Secure Link";
-          if (json.tooManyAttempts) {
-            showErrorState("Link Locked for Security", "Too many failed verification attempts. Please request a fresh link from your solar coordinator.");
-            return;
-          }
-          if (!json.requiresVerification && sessionToken) {
-            await loadChecklist();
-            return;
-          }
-          el("verifySubtitle").innerHTML =
-            "Hello <strong>" + escapeHtml(json.customerDisplay || "Customer") + "</strong>" +
-            (json.flatLabel && json.flatLabel !== "Primary Site" ? " (" + escapeHtml(json.flatLabel) + ")" : "") +
-            ". Enter your simple passcode to unlock your solar site documents.";
-          if (json.accessHint && el("verifyHint")) {
-            el("verifyHint").textContent = "Hint: " + json.accessHint;
-          }
-          showView("verifyView");
-          el("last4Input").focus();
-        } catch (err) {
-          showErrorState("Connection Error", "Could not connect to the document server. Please try again.");
-        }
+        // Passwordless direct access via unique 192-bit URL token
+        await loadChecklist();
       }
 
       init();

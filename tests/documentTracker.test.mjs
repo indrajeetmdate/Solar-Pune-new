@@ -337,37 +337,23 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.ok(linkToken.length >= 24, "Token must be high-entropy");
     assert.equal(linkRes.body.link.phone_last4, "8765");
 
-    // Consumer status check reveals NO documents before last-4 verification
+    // Passwordless mode: status reports requiresVerification: false and invalid token is still 404
+    const invalidRes = createMockRes();
+    await publicHandler({ method: "GET", query: { action: "checklist", token: "invalid_token_1234567890" }, headers: {} }, invalidRes);
+    assert.equal(invalidRes.statusCode, 404);
+
     const statusRes = createMockRes();
     await publicHandler({ method: "GET", query: { action: "status", token: linkToken }, headers: {} }, statusRes);
     assert.equal(statusRes.statusCode, 200);
-    assert.equal(statusRes.body.requiresVerification, true);
-    assert.equal(statusRes.body.checklist, undefined);
+    assert.equal(statusRes.body.requiresVerification, false);
 
-    // Wrong passcode denied
-    const badVerify = createMockRes();
-    await publicHandler({ method: "POST", body: { action: "verify", token: linkToken, passcode: "WRONG-0000" }, headers: {} }, badVerify);
-    assert.equal(badVerify.statusCode, 401);
-
-    // Friendly auto-generated passcode (case/hyphen/space insensitive) unlocks session
-    assert.equal(linkRes.body.link.effective_access_code, "101-1201");
-    assert.equal(
-      generateDefaultAccessCode({ customerName: "Rohan Kale", flatKey: "MAIN", proposalSerialNo: "DC/2026-27/PROP-1186" }),
-      "ROHAN-1186"
-    );
-    assert.equal(
-      generateDefaultAccessCode({ customerName: "Patil", flatKey: "A-101", proposalSerialNo: "DC/2026-27/PROP-1186" }),
-      "A101-1186"
-    );
-    assert.equal(normalizeAccessCode("rohan 1186"), normalizeAccessCode("ROHAN-1186"));
-
-    // Unlock using lowercase + space variant of passcode
-    const goodVerify = createMockRes();
-    await publicHandler({ method: "POST", body: { action: "verify", token: linkToken, passcode: "101 1201" }, headers: {} }, goodVerify);
-    assert.equal(goodVerify.statusCode, 200);
-    assert.equal(goodVerify.body.checklist.length, 19);
-    assert.equal(goodVerify.body.checklist[0].referenceUrl, CORE_SITE_DOCUMENTS[0].referenceUrl);
-    const sessionToken = goodVerify.body.sessionToken;
+    // Direct checklist access with valid 192-bit URL token (no password needed!)
+    const directChecklist = createMockRes();
+    await publicHandler({ method: "GET", query: { action: "checklist", token: linkToken }, headers: {} }, directChecklist);
+    assert.equal(directChecklist.statusCode, 200);
+    assert.equal(directChecklist.body.checklist.length, 19);
+    assert.equal(directChecklist.body.checklist[0].referenceUrl, CORE_SITE_DOCUMENTS[0].referenceUrl);
+    const sessionToken = "";
 
     // Consumer CANNOT upload Vendor doc
     const blockedUp = createMockRes();

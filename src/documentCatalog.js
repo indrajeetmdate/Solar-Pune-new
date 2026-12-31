@@ -604,7 +604,7 @@ export function buildWhatsAppShareUrl({ phone = '', customerName = 'Customer', f
     : '';
   const unlockLine = passcode
     ? `Please upload your solar site documents using your secure personal link below:\n${linkUrl}\nPasscode: ${passcode}`
-    : `Please upload your solar site documents using your secure personal link below:\n${linkUrl}`;
+    : `Please upload your solar site documents using your secure personal link below (no password needed):\n${linkUrl}`;
   const text = [
     `Hello ${customerName}${flatSuffix},`,
     '',

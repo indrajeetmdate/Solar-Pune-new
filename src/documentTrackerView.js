@@ -124,7 +124,6 @@ export function buildDocumentTrackerIframeHtml({
         customerName: link?.customer_name || activeFlat.customerName || lead?.customer_name || 'Customer',
         flatLabel: activeFlat.flatLabel,
         linkUrl: consumerLinkUrl,
-        passcode: effectivePasscode,
         includeLoanDocs: Boolean(link?.include_loan_docs),
       })
     : '';
@@ -420,7 +419,7 @@ function render() {
       "</div>" +
       '<div class="link-row" style="margin-top:8px; justify-content:space-between;">' +
         '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">' +
-          '<span class="meta">Passcode: <strong style="letter-spacing:0.06em; color:#0f766e;">' + esc(DATA.effectivePasscode || "Not set") + '</strong> <button type="button" class="btn" id="editPasscodeBtn" style="padding:2px 7px; font-size:10.5px;">Edit</button></span>' +
+          '<span class="meta" style="color:#0f766e; font-weight:700;">🔓 Passwordless secure link</span>' +
           '<label class="toggle-lbl"><input type="checkbox" id="loanToggle" ' + (includeLoan ? "checked" : "") + " /> Include Loan Application Docs</label>" +
         "</div>" +
         '<div class="actions">' +

@@ -138,14 +138,8 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
           });
         }
 
-        // Public non-sensitive metadata only (no docs, no files until passcode verified!)
+        // Link-token-only passwordless access (protected by 192-bit secret URL token, revoke & lock controls)
         if (action === 'status') {
-          const sessionToken = getConsumerSessionFromRequest(req);
-          const alreadyVerified = Boolean(verifyConsumerSessionToken(sessionToken, link));
-          const isFlat = link.flat_key && String(link.flat_key).toUpperCase() !== 'MAIN';
-          const accessHint = link.proposal_serial_no
-            ? (isFlat ? 'Flat number + proposal number (e.g. A101-1186)' : 'First name + proposal number (e.g. ROHAN-1186)')
-            : (isFlat ? 'Flat number + code shared by your solar team' : 'Passcode shared by your solar team');
           return res.status(200).json({
             success: true,
             flatLabel: link.flat_label,
@@ -153,20 +147,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
             proposalSerialNo: link.proposal_serial_no || null,
             includeLoanDocs: Boolean(link.include_loan_docs),
             isLocked: Boolean(link.is_locked),
-            requiresVerification: !alreadyVerified,
-            tooManyAttempts: Number(link.failed_attempts || 0) >= MAX_FAILED_ATTEMPTS,
-            hasPhoneLast4: Boolean(link.phone_last4 && link.phone_last4.length === 4),
-            accessHint,
-          });
-        }
-
-        // Protected consumer endpoints require valid HMAC session token from last-4 verification
-        const sessionToken = getConsumerSessionFromRequest(req);
-        if (!verifyConsumerSessionToken(sessionToken, link)) {
-          return res.status(401).json({
-            success: false,
-            requiresVerification: true,
-            error: 'Please verify the last 4 digits of your registered mobile number first.',
+            requiresVerification: false,
           });
         }
 
@@ -252,55 +233,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
         }
 
         if (action === 'verify') {
-          if (Number(link.failed_attempts || 0) >= MAX_FAILED_ATTEMPTS) {
-            return res.status(429).json({
-              success: false,
-              tooManyAttempts: true,
-              error: 'Too many failed verification attempts. Please ask your solar coordinator to regenerate the link.',
-            });
-          }
-          const rawInput = String(body.passcode ?? body.last4 ?? '').trim();
-          const normInput = normalizeAccessCode(rawInput);
-          if (normInput.length < 4) {
-            return res.status(400).json({
-              success: false,
-              error: 'Please enter your passcode (e.g. your name or flat number + proposal number).',
-            });
-          }
-
-          const effectiveCode = resolveLinkAccessCode(link);
-          const normExpected = normalizeAccessCode(effectiveCode);
-          const matchesAccessCode = normExpected.length >= 4 && constantTimeEqual(normInput, normExpected);
-          // Backwards compatibility: allow mobile last-4 for links without a custom access_code saved
-          const matchesLegacyLast4 =
-            !link.access_code &&
-            link.phone_last4 &&
-            link.phone_last4.length === 4 &&
-            /^\d{4}$/.test(normInput) &&
-            constantTimeEqual(normInput, link.phone_last4);
-
-          if (!matchesAccessCode && !matchesLegacyLast4) {
-            const nextAttempts = Number(link.failed_attempts || 0) + 1;
-            await supabase
-              .from('solar_document_links')
-              .update({ failed_attempts: nextAttempts, updated_at: new Date().toISOString() })
-              .eq('id', link.id);
-            return res.status(401).json({
-              success: false,
-              error: 'Incorrect passcode. Check the passcode shared with your link (spaces/hyphens and letter case are ignored).',
-              attemptsRemaining: Math.max(0, MAX_FAILED_ATTEMPTS - nextAttempts),
-            });
-          }
-
-          await supabase
-            .from('solar_document_links')
-            .update({
-              failed_attempts: 0,
-              last_verified_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', link.id);
-
+          // Passwordless mode: return checklist directly for any already-open legacy tab
           const { data: docs, error: docErr } = await fetchConsumerDocs(supabase, link.lead_id, link.flat_key);
           if (docErr) throw docErr;
 
@@ -324,14 +257,6 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
         }
 
         if (action === 'upload') {
-          const sessionToken = getConsumerSessionFromRequest(req);
-          if (!verifyConsumerSessionToken(sessionToken, link)) {
-            return res.status(401).json({
-              success: false,
-              requiresVerification: true,
-              error: 'Session expired. Please verify the last 4 digits of your mobile number again.',
-            });
-          }
           if (link.is_locked) {
             return res.status(403).json({
               success: false,
