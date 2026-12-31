@@ -474,6 +474,80 @@ export async function saveCrmLeadLocallyAndRemote(leadData) {
 }
 
 /**
+ * Reads the persisted Subsidy / Non-Subsidy Drive folder flag from a CRM lead.
+ * Returns null if not explicitly toggled yet (caller can fall back to proposal default).
+ */
+export function getExplicitLeadSubsidyFlag(lead) {
+  if (!lead) return null;
+  if (typeof lead.is_subsidy === 'boolean') return lead.is_subsidy;
+  if (Array.isArray(lead.notes)) {
+    const flag = lead.notes
+      .filter((n) => n && n.type === 'subsidy_flag_meta' && typeof n.isSubsidy === 'boolean')
+      .sort((a, b) => new Date(b.updatedAt || b.created_at || 0) - new Date(a.updatedAt || a.created_at || 0))[0];
+    if (flag) return Boolean(flag.isSubsidy);
+  }
+  return null;
+}
+
+export function getLeadSubsidyFlag(lead, fallback = true) {
+  const explicit = getExplicitLeadSubsidyFlag(lead);
+  return explicit !== null ? explicit : Boolean(fallback);
+}
+
+/**
+ * Toggles and persists Subsidy / Non-Subsidy Drive folder flag on a CRM lead
+ * both locally and on the server (/api/crm action: 'save_subsidy_flag').
+ */
+export async function setLeadSubsidyFlag(leadId, isSubsidy) {
+  const cleanBool = Boolean(isSubsidy);
+  const localBefore = readLocalLeadsCache();
+  const lead = localBefore.find((l) => l.id === leadId) || null;
+  if (lead) {
+    const notes = Array.isArray(lead.notes) ? lead.notes : [];
+    lead.notes = [
+      ...notes.filter((n) => n && n.type !== 'subsidy_flag_meta'),
+      {
+        id: 'sub_flag_' + lead.id,
+        type: 'subsidy_flag_meta',
+        isSubsidy: cleanBool,
+        text: `Drive folder mode set to ${cleanBool ? 'Subsidy' : 'Non-Subsidy'}`,
+        author: 'Lead Manager',
+        created_at: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+    lead.is_subsidy = cleanBool;
+    lead.updated_at = new Date().toISOString();
+    try { localStorage.setItem('solar_crm_leads', JSON.stringify(localBefore)); } catch (_) {}
+  }
+
+  let serverLead = lead;
+  if (typeof fetch === 'function') {
+    try {
+      const resp = await fetch('/api/crm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_subsidy_flag',
+          id: leadId,
+          isSubsidy: cleanBool,
+          leadSnapshot: lead,
+        }),
+      });
+      if (resp.ok) {
+        const json = await resp.json();
+        if (json?.success && json.data?.id) {
+          serverLead = { ...json.data, is_subsidy: cleanBool };
+          const updated = upsertLeadInList(readLocalLeadsCache(), json.data, leadId, { is_subsidy: cleanBool });
+          try { localStorage.setItem('solar_crm_leads', JSON.stringify(updated)); } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+  return { success: true, isSubsidy: cleanBool, lead: serverLead };
+}
+
+/**
  * Adds a note to a CRM lead and updates its status (persisted to server before returning).
  */
 export async function addNoteToLead(leadId, noteText, authorName, newStatus) {

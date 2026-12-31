@@ -26,6 +26,7 @@ import {
 import { archiveLeadDocumentsToGDrive } from './_gdriveArchiver.js';
 import {
   isGDriveApiConfigured,
+  ensureFolderPath,
   uploadFileToGDrive,
   downloadFileFromGDrive,
   deleteFileFromGDrive,
@@ -506,6 +507,35 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
           });
         }
 
+        if (action === 'ensure_drive_folder') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          if (!isGDriveApiConfigured()) {
+            return res.status(200).json({
+              success: true,
+              created: false,
+              message: 'Google Drive OAuth not configured; folder will be created once Drive env vars are set.',
+            });
+          }
+          const driveMeta = await resolveProposalDriveMeta(supabase, {
+            leadId,
+            proposalSerialNo: body.proposalSerialNo || '',
+            flatKey,
+            customerName: body.customerName || 'Customer',
+            consumerNumber: body.consumerNumber || '',
+            isSubsidy: typeof body.isSubsidy === 'boolean' ? body.isSubsidy : undefined,
+          });
+          const ensured = await ensureFolderPath([driveMeta.folderName], fetch, { isSubsidy: driveMeta.isSubsidy });
+          return res.status(200).json({
+            success: true,
+            created: true,
+            folderId: ensured.folderId,
+            folderPath: ensured.folderPath,
+            folderName: driveMeta.folderName,
+            isSubsidy: driveMeta.isSubsidy,
+          });
+        }
+
         if (action === 'toggle_loan_docs') {
           const leadId = String(body.leadId || '').trim();
           const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
@@ -693,11 +723,12 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
 
           if (isGDriveApiConfigured()) {
             const driveMeta = await resolveProposalDriveMeta(supabase, {
+              leadId,
               proposalSerialNo: linkRow?.proposal_serial_no || body.proposalSerialNo || '',
               flatKey,
               customerName: body.customerName || linkRow?.customer_name || 'Customer',
               consumerNumber: body.consumerNumber || '',
-              isSubsidy: body.isSubsidy,
+              isSubsidy: typeof body.isSubsidy === 'boolean' ? body.isSubsidy : undefined,
             });
             const prevDriveRef = parseGDriveRef(existingDoc?.gdrive_path || '');
             const uploaded = await uploadFileToGDrive({

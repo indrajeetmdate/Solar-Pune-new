@@ -72,6 +72,7 @@ export function buildGDriveCustomerFolderName({ customerName = 'Customer', consu
  * (without needing extra columns on solar_document_links).
  */
 export async function resolveProposalDriveMeta(supabase, {
+  leadId = '',
   proposalSerialNo = '',
   flatKey = 'MAIN',
   customerName = 'Customer',
@@ -81,6 +82,32 @@ export async function resolveProposalDriveMeta(supabase, {
   let resolvedName = String(customerName || 'Customer').trim() || 'Customer';
   let resolvedConsumerNo = String(consumerNumber || '').trim();
   let resolvedIsSubsidy = isSubsidy !== undefined ? Boolean(isSubsidy) : undefined;
+
+  // 1. Respect explicit Subsidy / Non-Subsidy toggle saved on CRM lead notes first
+  if (supabase && leadId && resolvedIsSubsidy === undefined) {
+    try {
+      const { data: leadRow } = await supabase
+        .from('crm_leads')
+        .select('notes, customer_name, proposal_serial_no')
+        .eq('id', leadId)
+        .maybeSingle();
+      if (leadRow) {
+        if ((!resolvedName || resolvedName === 'Customer') && leadRow.customer_name) {
+          resolvedName = String(leadRow.customer_name).trim();
+        }
+        if (!proposalSerialNo && leadRow.proposal_serial_no) {
+          proposalSerialNo = String(leadRow.proposal_serial_no).trim();
+        }
+        const notes = Array.isArray(leadRow.notes) ? leadRow.notes : [];
+        const flagNote = notes
+          .filter((n) => n && n.type === 'subsidy_flag_meta' && typeof n.isSubsidy === 'boolean')
+          .sort((a, b) => new Date(b.updatedAt || b.created_at || 0) - new Date(a.updatedAt || a.created_at || 0))[0];
+        if (flagNote) {
+          resolvedIsSubsidy = Boolean(flagNote.isSubsidy);
+        }
+      }
+    } catch (_) {}
+  }
 
   if (supabase && proposalSerialNo && (!resolvedConsumerNo || resolvedIsSubsidy === undefined)) {
     try {

@@ -33,9 +33,21 @@ export function buildLeadDocumentFlats(lead = {}, proposalObj = null) {
   ).trim();
   const rec = sData?.state?.estimates?.recommended || null;
   const panelType = String(sData?.formValues?.panelType || sData?.input?.panelType || rec?.panelType || '').toLowerCase();
-  const defaultIsSubsidy = rec
-    ? (Number(rec.subsidy) > 0 && rec.subsidyType !== 'none' && panelType !== 'nondcr')
-    : panelType !== 'nondcr';
+  const explicitLeadFlag = typeof lead?.is_subsidy === 'boolean'
+    ? lead.is_subsidy
+    : (Array.isArray(lead?.notes)
+        ? (() => {
+            const found = lead.notes
+              .filter((n) => n && n.type === 'subsidy_flag_meta' && typeof n.isSubsidy === 'boolean')
+              .sort((a, b) => new Date(b.updatedAt || b.created_at || 0) - new Date(a.updatedAt || a.created_at || 0))[0];
+            return found ? Boolean(found.isSubsidy) : null;
+          })()
+        : null);
+  const defaultIsSubsidy = explicitLeadFlag !== null
+    ? explicitLeadFlag
+    : (rec
+        ? (Number(rec.subsidy) > 0 && rec.subsidyType !== 'none' && panelType !== 'nondcr')
+        : panelType !== 'nondcr');
   const loanFlagDefault = Boolean(
     Number(sData?.loans?.loanAmount || sData?.state?.loanAmount || 0) > 0 ||
     sData?.formValues?.enableLoan ||
@@ -165,6 +177,11 @@ export function buildDocumentTrackerIframeHtml({
       };
     });
 
+  const isSubsidyMode = activeFlat.isSubsidy !== false;
+  const driveFolderPreview = activeFlat.consumerNumber
+    ? `${activeFlat.customerName || lead?.customer_name || 'Customer'} ${activeFlat.consumerNumber}`
+    : `${activeFlat.customerName || lead?.customer_name || 'Customer'}`;
+
   const payload = {
     leadId: lead?.id || '',
     leadName: lead?.customer_name || 'Customer',
@@ -173,6 +190,8 @@ export function buildDocumentTrackerIframeHtml({
     flats,
     activeFlatKey: activeFlat.flatKey,
     activeFlat,
+    isSubsidyMode,
+    driveFolderPreview,
     link,
     effectivePasscode,
     consumerLinkUrl,
@@ -443,6 +462,10 @@ function render() {
       '<div class="link-row" style="margin-top:8px; justify-content:space-between;">' +
         '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">' +
           '<span class="meta" style="color:#0f766e; font-weight:700;">🔓 Passwordless secure link</span>' +
+          '<button type="button" class="btn ' + (DATA.isSubsidyMode ? "btn-approve" : "btn-warn") + '" id="subsidyToggleBtn" title="Click to switch Google Drive folder between Subsidy and Non-Subsidy">' +
+            (DATA.isSubsidyMode ? "🟢 Subsidy" : "⚪ Non-Subsidy") +
+          "</button>" +
+          '<span class="meta">Drive folder: <strong>' + (DATA.isSubsidyMode ? "Subsidy" : "Non-Subsidy") + " / " + esc(DATA.driveFolderPreview || "") + "</strong></span>" +
           '<label class="toggle-lbl"><input type="checkbox" id="loanToggle" ' + (includeLoan ? "checked" : "") + " /> Include Loan Application Docs</label>" +
         "</div>" +
         '<div class="actions">' +
@@ -534,6 +557,12 @@ function bindEvents() {
   });
   const loanToggle = document.getElementById("loanToggle");
   if (loanToggle) loanToggle.addEventListener("change", (e) => post({ op: "toggle_loan_docs", includeLoanDocs: e.target.checked }));
+  const subsidyToggleBtn = document.getElementById("subsidyToggleBtn");
+  if (subsidyToggleBtn) subsidyToggleBtn.addEventListener("click", () => {
+    const nextVal = !DATA.isSubsidyMode;
+    toast("Switching Drive folder to " + (nextVal ? "Subsidy" : "Non-Subsidy") + "…");
+    post({ op: "toggle_subsidy_mode", isSubsidy: nextVal });
+  });
   const zipBtn = document.getElementById("zipBtn");
   if (zipBtn) zipBtn.addEventListener("click", () => post({ op: "download_zip" }));
   const refreshBtn = document.getElementById("refreshBtn");

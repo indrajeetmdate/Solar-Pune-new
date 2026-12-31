@@ -22,6 +22,8 @@ import {
   fetchCrmLeads,
   getLastCrmSyncStatus,
   pushUnsyncedLocalLeadsToServer,
+  getLeadSubsidyFlag,
+  setLeadSubsidyFlag,
   saveCrmLeadLocallyAndRemote,
   addNoteToLead,
   deleteCrmLeadById,
@@ -5209,6 +5211,11 @@ function renderCrmLeadsTable(leads) {
             <option value="finished" ${lead.status === "finished" ? "selected" : ""}>✅ Finished / Archived</option>
             <option value="lost" ${lead.status === "lost" ? "selected" : ""}>🔴 Lost / Dropped</option>
           </select>
+          <div style="margin-top: 3px;">
+            <button type="button" class="crm-subsidy-toggle-btn" data-lead-id="${lead.id}" data-is-subsidy="${getLeadSubsidyFlag(lead, true) ? "1" : "0"}" title="Toggle Google Drive folder: Subsidy vs Non-Subsidy" style="padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 700; cursor: pointer; border: 1px solid ${getLeadSubsidyFlag(lead, true) ? "#6ee7b7" : "#cbd5e1"}; background: ${getLeadSubsidyFlag(lead, true) ? "#ecfdf5" : "#f1f5f9"}; color: ${getLeadSubsidyFlag(lead, true) ? "#047857" : "#475569"};">
+              ${getLeadSubsidyFlag(lead, true) ? "🟢 Subsidy" : "⚪ Non-Subsidy"}
+            </button>
+          </div>
         </td>
         <td>
           <div style="display: flex; align-items: center; gap: 4px; max-width: 210px;">
@@ -5265,6 +5272,45 @@ function renderCrmLeadsTable(leads) {
         await handleCrmStatusChange(id, newStatus);
       } finally {
         sel.disabled = false;
+      }
+    });
+  });
+
+  tbody.querySelectorAll(".crm-subsidy-toggle-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.leadId;
+      const current = btn.dataset.isSubsidy === "1";
+      const nextVal = !current;
+      btn.disabled = true;
+      try {
+        const res = await setLeadSubsidyFlag(id, nextVal);
+        const leadObj = res?.lead || (crmState.leads || []).find((l) => l.id === id);
+        if (leadObj) {
+          leadObj.is_subsidy = nextVal;
+          // Proactively create the matching Google Drive folder right away
+          try {
+            const prop = await resolveProposalForLead(leadObj);
+            const flats = buildLeadDocumentFlats(leadObj, prop);
+            const targetFlat = flats[0] || { flatKey: "MAIN", customerName: leadObj.customer_name, consumerNumber: "" };
+            await fetch("/api/documents", {
+              method: "POST",
+              headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify({
+                action: "ensure_drive_folder",
+                leadId: leadObj.id,
+                flatKey: targetFlat.flatKey,
+                customerName: targetFlat.customerName,
+                consumerNumber: targetFlat.consumerNumber || "",
+                proposalSerialNo: leadObj.proposal_serial_no || "",
+                isSubsidy: nextVal,
+              }),
+            });
+          } catch (_) {}
+        }
+        await renderCrmDashboard();
+        showLoadToast(`Drive folder set to ${nextVal ? "Subsidy" : "Non-Subsidy"}`);
+      } finally {
+        btn.disabled = false;
       }
     });
   });
@@ -12616,6 +12662,36 @@ async function handleCrmDocsIframeAction(data = {}) {
   }
   if (op === "refresh") {
     await refreshDocumentTrackerSite(flatKey);
+    return;
+  }
+  if (op === "toggle_subsidy_mode") {
+    const nextVal = Boolean(data.isSubsidy);
+    const activeFlat = docTrackerState.flats.find((f) => f.flatKey === flatKey) || docTrackerState.flats[0] || {};
+    activeFlat.isSubsidy = nextVal;
+    docTrackerState.flats.forEach((f) => { f.isSubsidy = nextVal; });
+    if (docTrackerState.lead) docTrackerState.lead.is_subsidy = nextVal;
+    await setLeadSubsidyFlag(leadId, nextVal);
+    try {
+      const fRes = await fetch("/api/documents", {
+        method: "POST",
+        headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          action: "ensure_drive_folder",
+          leadId,
+          flatKey,
+          customerName: activeFlat.customerName || docTrackerState.lead?.customer_name || "",
+          consumerNumber: activeFlat.consumerNumber || "",
+          proposalSerialNo: docTrackerState.lead?.proposal_serial_no || "",
+          isSubsidy: nextVal,
+        }),
+      });
+      const fJson = await fRes.json().catch(() => ({}));
+      if (fJson?.folderPath) {
+        showLoadToast(`Created Drive folder: ${nextVal ? "Subsidy" : "Non-Subsidy"} / ${fJson.folderName || ""}`);
+      }
+    } catch (_) {}
+    renderDocumentTrackerIframe();
+    await renderCrmDashboard();
     return;
   }
   if (op === "finish_and_archive") {

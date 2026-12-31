@@ -30,7 +30,7 @@ import {
   buildGDriveCustomerFolderName,
   resolveGDriveRootFolderId,
 } from "../api/_gdriveApi.js";
-import { CRM_STATUS_MAP } from "../src/crm.js";
+import { CRM_STATUS_MAP, getLeadSubsidyFlag } from "../src/crm.js";
 import { archiveLeadDocumentsToGDrive } from "../api/_gdriveArchiver.js";
 import {
   buildLeadDocumentFlats,
@@ -582,9 +582,16 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.ok(indexHtml.includes('id="crmDocumentTrackerDialog"'));
     assert.ok(indexHtml.includes('id="crmDocumentTrackerIframe"'));
 
+    // Verify Lead Manager & Docs Tracker Subsidy / Non-Subsidy toggle markers & flag reading
+    assert.equal(getLeadSubsidyFlag({ notes: [] }, true), true);
+    assert.equal(getLeadSubsidyFlag({ notes: [{ type: "subsidy_flag_meta", isSubsidy: false }] }, true), false);
+    assert.equal(getLeadSubsidyFlag({ notes: [{ type: "subsidy_flag_meta", isSubsidy: true }] }, false), true);
+    assert.ok(iframeHtml.includes("subsidyToggleBtn"));
+
     // Verify Won-only Docs button in src/app.js
     const appJs = fs.readFileSync(path.join(projectRoot, "src/app.js"), "utf-8");
     assert.ok(appJs.includes("crm-docs-tracker-btn"));
+    assert.ok(appJs.includes("crm-subsidy-toggle-btn"));
     assert.ok(appJs.includes("📄 Docs"));
   });
 

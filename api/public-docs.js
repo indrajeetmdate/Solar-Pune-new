@@ -329,6 +329,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
 
           if (isGDriveApiConfigured()) {
             const driveMeta = await resolveProposalDriveMeta(supabase, {
+              leadId: link.lead_id,
               proposalSerialNo: link.proposal_serial_no || '',
               flatKey: link.flat_key,
               customerName: link.customer_name || 'Customer',

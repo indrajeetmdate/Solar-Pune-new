@@ -102,6 +102,43 @@ export default async function handler(req, res) {
       const body = req.body || {};
       const { action } = body;
 
+      // Sub-action: Persist Subsidy / Non-Subsidy Drive folder toggle inside crm_leads.notes (zero schema migration)
+      if (action === 'save_subsidy_flag') {
+        const { id, isSubsidy, leadSnapshot } = body;
+        if (!id) {
+          return res.status(400).json({ success: false, error: 'Lead ID required' });
+        }
+        const existingLead = await findExistingLead(supabase, {
+          id,
+          ...(leadSnapshot || {}),
+        });
+        if (!existingLead || !existingLead.id) {
+          return res.status(200).json({ success: true, message: 'Lead not found on server; saved locally' });
+        }
+        const currentNotes = Array.isArray(existingLead.notes) ? existingLead.notes : [];
+        const filteredNotes = currentNotes.filter((n) => n && n.type !== 'subsidy_flag_meta');
+        const flagNote = {
+          id: 'sub_flag_' + existingLead.id,
+          type: 'subsidy_flag_meta',
+          isSubsidy: Boolean(isSubsidy),
+          text: `Drive folder mode set to ${isSubsidy ? 'Subsidy' : 'Non-Subsidy'}`,
+          author: 'Lead Manager',
+          created_at: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        const { data: updated, error: updateErr } = await supabase
+          .from('crm_leads')
+          .update({
+            notes: [...filteredNotes, flagNote],
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existingLead.id)
+          .select()
+          .single();
+        if (updateErr) throw updateErr;
+        return res.status(200).json({ success: true, data: updated, isSubsidy: Boolean(isSubsidy) });
+      }
+
       // Sub-action: Persist Won Lead payment status snapshot inside crm_leads.notes (zero schema migration)
       if (action === 'save_payment_status') {
         const { id, leadKey, statuses, leadSnapshot } = body;
