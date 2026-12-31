@@ -30,9 +30,12 @@ import {
   uploadFileToGDrive,
   downloadFileFromGDrive,
   deleteFileFromGDrive,
+  listCustomerGDriveFiles,
+  encodeGDriveRef,
   parseGDriveRef,
   resolveProposalDriveMeta,
 } from './_gdriveApi.js';
+import { matchDriveFileToDocCode } from '../src/documentCatalog.js';
 
 function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
   const byCode = new Map();
@@ -94,6 +97,109 @@ async function fetchTemplates(supabase) {
     throw error;
   }
   return { templates: data || [], migrationRequired: false };
+}
+
+/**
+ * 2-way Google Drive <-> Supabase metadata sync:
+ *   - Files deleted/trashed on Drive -> removed from solar_site_documents (flips back to Pending!)
+ *   - Files added directly on Drive -> matched to doc_code and added to solar_site_documents
+ *   - Unmatched files on Drive -> returned in unmatchedDriveFiles so every Drive file is visible!
+ */
+async function syncDocsWithGoogleDrive({ supabase, link, docs = [], driveMeta }) {
+  if (!isGDriveApiConfigured() || !link || !driveMeta?.folderName) {
+    return { docs, unmatchedDriveFiles: [], driveSynced: false, driveFolderName: driveMeta?.folderName || null };
+  }
+  try {
+    const { folderId, files } = await listCustomerGDriveFiles({
+      folderName: driveMeta.folderName,
+      isSubsidy: driveMeta.isSubsidy,
+    });
+    const liveByFileId = new Map((files || []).map((f) => [f.id, f]));
+    const keptDocs = [];
+    const trackedFileIds = new Set();
+
+    // 1. Remove DB rows whose Google Drive file was deleted/trashed
+    for (const row of docs) {
+      const ref = parseGDriveRef(row?.gdrive_path || '');
+      if (ref.fileId) {
+        if (!liveByFileId.has(ref.fileId)) {
+          await supabase.from('solar_site_documents').delete().eq('id', row.id);
+          continue;
+        }
+        trackedFileIds.add(ref.fileId);
+      }
+      keptDocs.push(row);
+    }
+
+    // 2. Discover new files added directly on Google Drive
+    const occupiedCodes = new Set(keptDocs.map((d) => d.doc_code));
+    const unmatchedDriveFiles = [];
+    const bucketLabel = driveMeta.isSubsidy ? 'Subsidy' : 'Non-Subsidy';
+
+    for (const file of files || []) {
+      if (trackedFileIds.has(file.id)) continue;
+      const matchedCode = matchDriveFileToDocCode(file.name);
+      if (matchedCode && !occupiedCodes.has(matchedCode)) {
+        const nowIso = file.modifiedTime || new Date().toISOString();
+        const upsertRow = {
+          link_id: link.id,
+          lead_id: link.lead_id,
+          flat_key: link.flat_key,
+          doc_code: matchedCode,
+          status: 'Uploaded',
+          rejection_reason: null,
+          storage_path: null,
+          storage_backend: 'gdrive',
+          gdrive_path: encodeGDriveRef({
+            fileId: file.id,
+            webViewLink: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
+            folderPath: `gdrive://${bucketLabel}/${driveMeta.folderName}/${file.name}`,
+          }),
+          stored_filename: String(file.name || `${matchedCode}.pdf`).slice(0, 255),
+          original_filename: String(file.name || `${matchedCode}.pdf`).slice(0, 255),
+          mime_type: file.mimeType || 'application/pdf',
+          size_bytes: Math.min(307200, Number(file.size) || 0),
+          uploaded_by: 'drive',
+          uploaded_by_name: 'Google Drive Sync',
+          uploaded_at: nowIso,
+          updated_at: new Date().toISOString(),
+        };
+        const { data: synced, error: sErr } = await supabase
+          .from('solar_site_documents')
+          .upsert(upsertRow, { onConflict: 'lead_id,flat_key,doc_code' })
+          .select()
+          .single();
+        if (!sErr && synced) {
+          keptDocs.push(synced);
+          occupiedCodes.add(matchedCode);
+          continue;
+        }
+      }
+      unmatchedDriveFiles.push({
+        fileId: file.id,
+        name: file.name,
+        mimeType: file.mimeType || '',
+        sizeBytes: Number(file.size) || 0,
+        webViewLink: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
+      });
+    }
+
+    return {
+      docs: keptDocs,
+      unmatchedDriveFiles,
+      driveSynced: true,
+      driveFolderId: folderId,
+      driveFolderName: driveMeta.folderName,
+    };
+  } catch (err) {
+    return {
+      docs,
+      unmatchedDriveFiles: [],
+      driveSynced: false,
+      driveSyncError: err?.message || 'Drive sync error',
+      driveFolderName: driveMeta?.folderName || null,
+    };
+  }
 }
 
 export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiverOptions = {} } = {}) {
@@ -410,6 +516,126 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
       if (req.method === 'POST') {
         const body = req.body || {};
         const action = String(body.action || '');
+
+        // Fast single-round-trip open_site: ensures link + fetches checklist + templates + optional Drive sync in 1 call!
+        if (action === 'open_site') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+
+          const [{ data: existingLink, error: exErr }, { data: rawDocs, error: docErr }, tplRes] = await Promise.all([
+            supabase.from('solar_document_links').select('*').eq('lead_id', leadId).eq('flat_key', flatKey).maybeSingle(),
+            supabase.from('solar_site_documents').select('*').eq('lead_id', leadId).eq('flat_key', flatKey),
+            fetchTemplates(supabase),
+          ]);
+          const firstErr = exErr || docErr;
+          if (firstErr) {
+            if (isMissingTableError(firstErr)) {
+              return res.status(200).json({
+                success: false,
+                migrationRequired: true,
+                error: 'Document tables are not yet created. Run database_schema_documents.sql in Supabase.',
+              });
+            }
+            throw firstErr;
+          }
+
+          let link = existingLink || null;
+          if (!link) {
+            const defaultPhoneLast4 = extractLast4Digits(body.phone || body.phoneLast4 || '');
+            const defaultFlatLabel = String(body.flatLabel || (flatKey === 'MAIN' ? 'Primary Site' : `Flat ${flatKey}`)).slice(0, 128);
+            const defaultCustomerName = String(body.customerName || 'Customer').slice(0, 255);
+            const defaultProposalSerial = body.proposalSerialNo ? String(body.proposalSerialNo).slice(0, 100) : null;
+            const newRecord = {
+              lead_id: leadId,
+              proposal_serial_no: defaultProposalSerial,
+              flat_key: flatKey,
+              flat_label: defaultFlatLabel,
+              customer_name: defaultCustomerName,
+              phone_last4: defaultPhoneLast4,
+              access_code: generateDefaultAccessCode({
+                customerName: defaultCustomerName,
+                flatKey,
+                flatLabel: defaultFlatLabel,
+                proposalSerialNo: defaultProposalSerial || '',
+                phoneLast4: defaultPhoneLast4,
+              }),
+              token: generateHighEntropyLinkToken(),
+              include_loan_docs: Boolean(body.includeLoanDocs),
+              is_revoked: false,
+              is_locked: false,
+            };
+            let ins = await supabase.from('solar_document_links').insert([newRecord]).select().single();
+            if (ins.error && isMissingColumnError(ins.error)) {
+              const { access_code, ...baseRecord } = newRecord;
+              ins = await supabase.from('solar_document_links').insert([baseRecord]).select().single();
+            }
+            if (ins.error) throw ins.error;
+            link = ins.data;
+          }
+
+          let docs = rawDocs || [];
+          let unmatchedDriveFiles = [];
+          let driveSynced = false;
+          if (body.syncDrive === true && isGDriveApiConfigured()) {
+            const driveMeta = await resolveProposalDriveMeta(supabase, {
+              leadId,
+              proposalSerialNo: body.proposalSerialNo || link.proposal_serial_no || '',
+              flatKey,
+              customerName: body.customerName || link.customer_name || 'Customer',
+              consumerNumber: body.consumerNumber || '',
+              isSubsidy: typeof body.isSubsidy === 'boolean' ? body.isSubsidy : undefined,
+            });
+            const syncRes = await syncDocsWithGoogleDrive({ supabase, link, docs, driveMeta });
+            docs = syncRes.docs;
+            unmatchedDriveFiles = syncRes.unmatchedDriveFiles;
+            driveSynced = syncRes.driveSynced;
+          }
+
+          const includeLoanDocs = Boolean(link?.include_loan_docs);
+          return res.status(200).json({
+            success: true,
+            link: link ? { ...link, effective_access_code: resolveLinkAccessCode(link) } : null,
+            checklist: mergeChecklist(docs, tplRes.templates, includeLoanDocs),
+            stats: computeChecklistStats(docs, includeLoanDocs),
+            templates: tplRes.templates,
+            unmatchedDriveFiles,
+            driveSynced,
+          });
+        }
+
+        if (action === 'sync_drive') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          if (!leadId) return res.status(400).json({ success: false, error: 'leadId is required.' });
+          const [{ data: link }, { data: rawDocs }, tplRes] = await Promise.all([
+            supabase.from('solar_document_links').select('*').eq('lead_id', leadId).eq('flat_key', flatKey).maybeSingle(),
+            supabase.from('solar_site_documents').select('*').eq('lead_id', leadId).eq('flat_key', flatKey),
+            fetchTemplates(supabase),
+          ]);
+          if (!link) return res.status(404).json({ success: false, error: 'Document link not found.' });
+          const driveMeta = await resolveProposalDriveMeta(supabase, {
+            leadId,
+            proposalSerialNo: body.proposalSerialNo || link.proposal_serial_no || '',
+            flatKey,
+            customerName: body.customerName || link.customer_name || 'Customer',
+            consumerNumber: body.consumerNumber || '',
+            isSubsidy: typeof body.isSubsidy === 'boolean' ? body.isSubsidy : undefined,
+          });
+          const syncRes = await syncDocsWithGoogleDrive({ supabase, link, docs: rawDocs || [], driveMeta });
+          const includeLoanDocs = Boolean(link.include_loan_docs);
+          return res.status(200).json({
+            success: true,
+            link: { ...link, effective_access_code: resolveLinkAccessCode(link) },
+            checklist: mergeChecklist(syncRes.docs, tplRes.templates, includeLoanDocs),
+            stats: computeChecklistStats(syncRes.docs, includeLoanDocs),
+            templates: tplRes.templates,
+            unmatchedDriveFiles: syncRes.unmatchedDriveFiles,
+            driveSynced: syncRes.driveSynced,
+            driveSyncError: syncRes.driveSyncError || null,
+            driveFolderName: syncRes.driveFolderName || null,
+          });
+        }
 
         if (action === 'ensure_link') {
           const leadId = String(body.leadId || '').trim();

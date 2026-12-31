@@ -330,6 +330,43 @@ export function getDocumentDefinition(docCode) {
   return DOC_MAP.get(String(docCode || '').trim()) || null;
 }
 
+/**
+ * Matches a Google Drive filename (either standardized or human-uploaded)
+ * back to its checklist doc_code for 2-way Drive <-> App sync.
+ */
+export function matchDriveFileToDocCode(filename = '') {
+  const lower = String(filename || '').toLowerCase().replace(/[_-]+/g, ' ');
+  if (!lower.trim()) return null;
+
+  // 1. Exact standardized label match
+  for (const def of DOCUMENT_CATALOG) {
+    const lbl = def.label.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (lbl && lower.includes(lbl)) return def.code;
+  }
+
+  // 2. Practical keyword rules matching common real-world filenames
+  if (/\be\s*token\b|etoken/.test(lower)) return 'etoken';
+  if (/acknowledg/.test(lower)) return 'application_acknowledgement';
+  if (/net\s*meter/.test(lower)) return 'net_metering_agreement';
+  if (/electricity|mseb|msedcl|light\s*bill|\bbill\b/.test(lower)) return 'electricity_bill';
+  if (/meter\s*(test|install)|testing\s*cert/.test(lower)) return 'meter_installation_certificate';
+  if (/\bdcr\b/.test(lower)) return 'dcr_declaration';
+  if (/invert(o|e)r/.test(lower)) return 'solar_invertor_warranty';
+  if (/module\s*warranty|panel\s*warranty/.test(lower)) return 'solar_module_warranty';
+  if (/vendor.*agreement|customer.*agreement/.test(lower)) return 'vendor_customer_agreement';
+  if (/sit(e)?\s*feasibility\s*report/.test(lower)) return 'site_feasibility_report';
+  if (/pre[\s-]*install|feasibility.*photo/.test(lower)) return 'feasibility_site_photo';
+  if (/feasibility\s*(letter|doc)/.test(lower)) return 'feasibility_document';
+  if (/quotation|\bquote\b/.test(lower)) return 'quotation_document';
+  if (/geo|pv\s*system|pv\s*plant|installed\s*pv/.test(lower)) return 'photo_solar_pv_plant';
+  if (/aadha?ar|adhar/.test(lower)) return 'aadhaar_card';
+  if (/\bpan\b|pancard/.test(lower)) return 'pan_card';
+  if (/cheque|passbook|bank\s*account|bank\s*detail/.test(lower)) return 'bank_account_details';
+  if (/property\s*tax|tax\s*receipt/.test(lower)) return 'property_tax_receipt';
+  if (/\bitr\b|it\s*return|income\s*tax/.test(lower)) return 'it_return_3yr';
+  return null;
+}
+
 export function isDocActiveForLink(docDef, includeLoanDocs = false) {
   if (!docDef) return false;
   if (docDef.group === 'loan_application') {

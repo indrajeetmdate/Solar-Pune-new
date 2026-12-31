@@ -133,6 +133,8 @@ export function buildDocumentTrackerIframeHtml({
   checklist = [],
   stats = { total: 17, pending: 17, uploaded: 0, approved: 0, rejected: 0, submitted: 0, progressPct: 0 },
   templates = [],
+  unmatchedDriveFiles = [],
+  driveSynced = false,
   origin = '',
   errorMessage = '',
   authRequired = false,
@@ -199,6 +201,8 @@ export function buildDocumentTrackerIframeHtml({
     checklist,
     stats,
     templateDefs,
+    unmatchedDriveFiles: Array.isArray(unmatchedDriveFiles) ? unmatchedDriveFiles : [],
+    driveSynced: Boolean(driveSynced),
     errorMessage,
     authRequired,
     migrationRequired,
@@ -471,6 +475,7 @@ function render() {
         '<div class="actions">' +
           '<button type="button" class="btn" id="toggleTplBtn">📁 Blank Templates</button>' +
           '<button type="button" class="btn" id="zipBtn">↓ Download All ZIP</button>' +
+          '<button type="button" class="btn btn-ref" id="syncDriveBtn" title="2-way sync with Google Drive folder">↻ Sync Drive</button>' +
           '<button type="button" class="btn" id="refreshBtn">↻ Refresh</button>' +
         "</div>" +
       "</div>"
@@ -509,7 +514,17 @@ function render() {
       "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Ref</th><th>Actions</th></tr></thead><tbody>" +
         renderRows(loanDocs, true) +
       "</tbody></table>" +
-    "</div>";
+    "</div>" +
+    (Array.isArray(DATA.unmatchedDriveFiles) && DATA.unmatchedDriveFiles.length > 0
+      ? '<div class="card">' +
+          '<div class="section-title"><span>☁️ Additional Files Found on Google Drive</span><span class="meta">Synced live from customer folder</span></div>' +
+          '<table><thead><tr><th>File Name</th><th>Size</th><th>Link</th></tr></thead><tbody>' +
+            DATA.unmatchedDriveFiles.map((f) =>
+              '<tr><td><strong>' + esc(f.name) + '</strong></td><td>' + fmtBytes(f.sizeBytes || 0) + '</td><td><a class="btn btn-ref" href="' + esc(f.webViewLink) + '" target="_blank" rel="noopener noreferrer">↗ Open on Drive</a></td></tr>'
+            ).join("") +
+          '</tbody></table>' +
+        '</div>'
+      : "");
 
   bindEvents();
 }
@@ -565,6 +580,11 @@ function bindEvents() {
   });
   const zipBtn = document.getElementById("zipBtn");
   if (zipBtn) zipBtn.addEventListener("click", () => post({ op: "download_zip" }));
+  const syncDriveBtn = document.getElementById("syncDriveBtn");
+  if (syncDriveBtn) syncDriveBtn.addEventListener("click", () => {
+    toast("Syncing with Google Drive…");
+    post({ op: "sync_drive" });
+  });
   const refreshBtn = document.getElementById("refreshBtn");
   if (refreshBtn) refreshBtn.addEventListener("click", () => post({ op: "refresh" }));
   const toggleTplBtn = document.getElementById("toggleTplBtn");

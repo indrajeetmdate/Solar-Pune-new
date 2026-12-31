@@ -5043,6 +5043,20 @@ async function renderCrmDashboard(filterStatus = null, searchTerm = null, repFil
   if (searchTerm !== null) crmState.searchTerm = searchTerm;
   if (repFilter !== null) crmState.repFilter = repFilter;
 
+  // Instant first paint from cached localStorage while live data loads in background
+  if (!crmState.leads || crmState.leads.length === 0) {
+    try {
+      const cachedRaw = localStorage.getItem("solar_crm_leads");
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (Array.isArray(cached) && cached.length > 0 && crmState.activeFilter !== "proposals_archive") {
+          crmState.leads = cached;
+          renderCrmLeadsTable(cached);
+        }
+      }
+    } catch (_) {}
+  }
+
   // Single /api/crm call, reused for lightweight proposal summary sync (zero duplicate fetches)
   const fetchedLeads = await fetchCrmLeads();
   const syncStatus = getLastCrmSyncStatus();
@@ -7798,6 +7812,9 @@ function attachEvents() {
   });
 
   // CRM Buttons and Controls
+  $("crmAddDocsShortcutBtn")?.addEventListener("click", () => openQuickDocsPickerModal());
+  $("crmQuickDocsCloseBtn")?.addEventListener("click", () => closeQuickDocsPickerModal());
+  $("crmQuickDocsSearchInput")?.addEventListener("input", (e) => renderQuickDocsPickerList(e.target.value));
   $("crmNewProposalHeaderBtn")?.addEventListener("click", () => startNewProposalFlow());
   $("crmAddNewLeadBtn")?.addEventListener("click", openCrmNewLeadModal);
   $("crmRefreshBtn")?.addEventListener("click", () => renderCrmDashboard());
@@ -12484,7 +12501,34 @@ const docTrackerState = {
   checklist: [],
   stats: null,
   templates: [],
+  unmatchedDriveFiles: [],
+  driveSynced: false,
 };
+const docTrackerSnapshotCache = new Map();
+
+function getDocsCacheKey(leadId, flatKey) {
+  return `${leadId || ""}::${flatKey || "MAIN"}`;
+}
+
+function readCachedDocsSnapshot(leadId, flatKey) {
+  const key = getDocsCacheKey(leadId, flatKey);
+  if (docTrackerSnapshotCache.has(key)) return docTrackerSnapshotCache.get(key);
+  try {
+    const raw = localStorage.getItem("solar_docs_snap_" + key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      docTrackerSnapshotCache.set(key, parsed);
+      return parsed;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function writeCachedDocsSnapshot(leadId, flatKey, snap) {
+  const key = getDocsCacheKey(leadId, flatKey);
+  docTrackerSnapshotCache.set(key, snap);
+  try { localStorage.setItem("solar_docs_snap_" + key, JSON.stringify(snap)); } catch (_) {}
+}
 
 function getVendorAuthHeaders(extra = {}) {
   let token = "";
@@ -12516,6 +12560,8 @@ function renderDocumentTrackerIframe(opts = {}) {
       checklist: docTrackerState.checklist || [],
       stats: docTrackerState.stats || undefined,
       templates: docTrackerState.templates || [],
+      unmatchedDriveFiles: docTrackerState.unmatchedDriveFiles || [],
+      driveSynced: Boolean(docTrackerState.driveSynced),
       origin: getDocsPortalOrigin(),
       errorMessage: opts.errorMessage || "",
       authRequired: Boolean(opts.authRequired),
@@ -12563,13 +12609,25 @@ async function resolveProposalForLead(lead) {
   return foundProposal;
 }
 
-async function refreshDocumentTrackerSite(flatKey = null) {
+async function refreshDocumentTrackerSite(flatKey = null, opts = {}) {
   if (!docTrackerState.lead) return;
   if (flatKey) docTrackerState.activeFlatKey = flatKey;
   const activeFlat = docTrackerState.flats.find((f) => f.flatKey === docTrackerState.activeFlatKey) || docTrackerState.flats[0];
   if (!activeFlat) return;
 
-  renderDocumentTrackerIframe({ loading: true });
+  // Instant paint from cached snapshot if available (zero blank delay!)
+  const cached = readCachedDocsSnapshot(docTrackerState.lead.id, activeFlat.flatKey);
+  if (cached && !opts.forceSpinner) {
+    docTrackerState.link = cached.link || null;
+    docTrackerState.checklist = Array.isArray(cached.checklist) ? cached.checklist : [];
+    docTrackerState.stats = cached.stats || null;
+    docTrackerState.templates = Array.isArray(cached.templates) ? cached.templates : [];
+    docTrackerState.unmatchedDriveFiles = Array.isArray(cached.unmatchedDriveFiles) ? cached.unmatchedDriveFiles : [];
+    docTrackerState.driveSynced = Boolean(cached.driveSynced);
+    renderDocumentTrackerIframe();
+  } else {
+    renderDocumentTrackerIframe({ loading: true });
+  }
 
   if (typeof fetch !== "function") {
     renderDocumentTrackerIframe({ errorMessage: "Network unavailable." });
@@ -12577,62 +12635,94 @@ async function refreshDocumentTrackerSite(flatKey = null) {
   }
 
   try {
-    // 1. Ensure unique high-entropy consumer upload link exists for this lead + flat
-    const ensureRes = await fetch("/api/documents", {
+    // Single fast round-trip: ensures link + fetches checklist + templates + stats at once
+    const openRes = await fetch("/api/documents", {
       method: "POST",
       headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
-        action: "ensure_link",
+        action: opts.syncDrive ? "sync_drive" : "open_site",
         leadId: docTrackerState.lead.id,
         flatKey: activeFlat.flatKey,
         flatLabel: activeFlat.flatLabel,
         customerName: activeFlat.customerName,
+        consumerNumber: activeFlat.consumerNumber || "",
+        isSubsidy: activeFlat.isSubsidy,
         phone: activeFlat.phone,
         proposalSerialNo: docTrackerState.lead.proposal_serial_no || null,
         includeLoanDocs: activeFlat.includeLoanDocs,
+        syncDrive: Boolean(opts.syncDrive),
       }),
     });
-    const ensureJson = await ensureRes.json().catch(() => ({}));
-    if (ensureRes.status === 401 || ensureJson.authRequired) {
+    const openJson = await openRes.json().catch(() => ({}));
+    if (openRes.status === 401 || openJson.authRequired) {
       renderDocumentTrackerIframe({ authRequired: true });
       return;
     }
-    if (ensureJson.migrationRequired) {
+    if (openJson.migrationRequired) {
       renderDocumentTrackerIframe({ migrationRequired: true });
       return;
     }
-    if (!ensureRes.ok || !ensureJson.success) {
-      renderDocumentTrackerIframe({ errorMessage: ensureJson.error || "Could not create document link." });
+    if (!openRes.ok || !openJson.success) {
+      renderDocumentTrackerIframe({ errorMessage: openJson.error || "Could not load document checklist." });
       return;
     }
 
-    // 2. Fetch full checklist, statuses, stats & reusable blank templates
-    const siteRes = await fetch(
-      "/api/documents?action=get_site&leadId=" +
-        encodeURIComponent(docTrackerState.lead.id) +
-        "&flatKey=" +
-        encodeURIComponent(activeFlat.flatKey),
-      { headers: getVendorAuthHeaders(), cache: "no-store" }
-    );
-    const siteJson = await siteRes.json().catch(() => ({}));
-    if (siteRes.status === 401 || siteJson.authRequired) {
-      renderDocumentTrackerIframe({ authRequired: true });
-      return;
-    }
-    if (siteJson.migrationRequired) {
-      renderDocumentTrackerIframe({ migrationRequired: true });
-      return;
-    }
-    if (!siteRes.ok || !siteJson.success) {
-      renderDocumentTrackerIframe({ errorMessage: siteJson.error || "Could not load document checklist." });
-      return;
-    }
-
-    docTrackerState.link = siteJson.link || ensureJson.link || null;
-    docTrackerState.checklist = Array.isArray(siteJson.checklist) ? siteJson.checklist : [];
-    docTrackerState.stats = siteJson.stats || null;
-    docTrackerState.templates = Array.isArray(siteJson.templates) ? siteJson.templates : [];
+    docTrackerState.link = openJson.link || null;
+    docTrackerState.checklist = Array.isArray(openJson.checklist) ? openJson.checklist : [];
+    docTrackerState.stats = openJson.stats || null;
+    docTrackerState.templates = Array.isArray(openJson.templates) ? openJson.templates : [];
+    docTrackerState.unmatchedDriveFiles = Array.isArray(openJson.unmatchedDriveFiles) ? openJson.unmatchedDriveFiles : [];
+    docTrackerState.driveSynced = Boolean(openJson.driveSynced);
+    writeCachedDocsSnapshot(docTrackerState.lead.id, activeFlat.flatKey, {
+      link: docTrackerState.link,
+      checklist: docTrackerState.checklist,
+      stats: docTrackerState.stats,
+      templates: docTrackerState.templates,
+      unmatchedDriveFiles: docTrackerState.unmatchedDriveFiles,
+      driveSynced: docTrackerState.driveSynced,
+    });
     renderDocumentTrackerIframe();
+
+    // Non-blocking background 2-way Google Drive sync after initial paint so opening stays instant!
+    if (!opts.syncDrive && !opts.skipBackgroundSync) {
+      fetch("/api/documents", {
+        method: "POST",
+        headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          action: "sync_drive",
+          leadId: docTrackerState.lead.id,
+          flatKey: activeFlat.flatKey,
+          customerName: activeFlat.customerName,
+          consumerNumber: activeFlat.consumerNumber || "",
+          isSubsidy: activeFlat.isSubsidy,
+          proposalSerialNo: docTrackerState.lead.proposal_serial_no || "",
+        }),
+      })
+        .then((r) => r.json().catch(() => null))
+        .then((syncJson) => {
+          if (syncJson && syncJson.success && syncJson.driveSynced && docTrackerState.lead?.id === openJson.link?.lead_id) {
+            const changed =
+              JSON.stringify(syncJson.checklist) !== JSON.stringify(docTrackerState.checklist) ||
+              JSON.stringify(syncJson.unmatchedDriveFiles || []) !== JSON.stringify(docTrackerState.unmatchedDriveFiles || []);
+            if (changed) {
+              docTrackerState.checklist = syncJson.checklist;
+              docTrackerState.stats = syncJson.stats;
+              docTrackerState.unmatchedDriveFiles = syncJson.unmatchedDriveFiles || [];
+              docTrackerState.driveSynced = true;
+              writeCachedDocsSnapshot(docTrackerState.lead.id, activeFlat.flatKey, {
+                link: docTrackerState.link,
+                checklist: docTrackerState.checklist,
+                stats: docTrackerState.stats,
+                templates: docTrackerState.templates,
+                unmatchedDriveFiles: docTrackerState.unmatchedDriveFiles,
+                driveSynced: true,
+              });
+              renderDocumentTrackerIframe();
+            }
+          }
+        })
+        .catch(() => {});
+    }
   } catch (err) {
     renderDocumentTrackerIframe({ errorMessage: err?.message || "Failed to connect to document server." });
   }
@@ -12661,7 +12751,12 @@ async function handleCrmDocsIframeAction(data = {}) {
     return;
   }
   if (op === "refresh") {
-    await refreshDocumentTrackerSite(flatKey);
+    await refreshDocumentTrackerSite(flatKey, { skipBackgroundSync: true });
+    return;
+  }
+  if (op === "sync_drive") {
+    await refreshDocumentTrackerSite(flatKey, { syncDrive: true });
+    showLoadToast("Synced with Google Drive!");
     return;
   }
   if (op === "toggle_subsidy_mode") {
@@ -12812,23 +12907,29 @@ async function handleCrmDocsIframeAction(data = {}) {
 }
 
 async function openCrmDocumentTrackerModal(leadId) {
-  const leads = await fetchCrmLeads();
-  const lead = leads.find((l) => l.id === leadId) || (crmState.leads || []).find((l) => l.id === leadId);
+  // Fast lookup from already-loaded CRM state (0 ms — avoids re-fetching all leads!)
+  let lead = (crmState.leads || []).find((l) => l.id === leadId) || null;
+  if (!lead) {
+    const leads = await fetchCrmLeads();
+    lead = leads.find((l) => l.id === leadId) || null;
+  }
   if (!lead) return;
 
-  const foundProposal = await resolveProposalForLead(lead);
-  const flats = buildLeadDocumentFlats(lead, foundProposal);
+  // Immediate default flat so modal + cached checklist appear instantaneously
+  const initialFlats = buildLeadDocumentFlats(lead, null);
   docTrackerState.lead = lead;
-  docTrackerState.flats = flats;
-  docTrackerState.activeFlatKey = flats[0]?.flatKey || "MAIN";
+  docTrackerState.flats = initialFlats;
+  docTrackerState.activeFlatKey = initialFlats[0]?.flatKey || "MAIN";
   docTrackerState.link = null;
   docTrackerState.checklist = [];
   docTrackerState.stats = null;
+  docTrackerState.unmatchedDriveFiles = [];
+  docTrackerState.driveSynced = false;
 
   const titleEl = $("crmDocsDialogTitle");
   if (titleEl) {
     const serial = lead.proposal_serial_no;
-    titleEl.textContent = `${lead.customer_name || "Customer"}${serial ? ` · ${serial}` : ""}${flats.length > 1 ? ` · ${flats.length} Flats` : ""}`;
+    titleEl.textContent = `${lead.customer_name || "Customer"}${serial ? ` · ${serial}` : ""}`;
   }
 
   const d = $("crmDocumentTrackerDialog");
@@ -12841,7 +12942,91 @@ async function openCrmDocumentTrackerModal(leadId) {
     }
   }
 
-  await refreshDocumentTrackerSite(docTrackerState.activeFlatKey);
+  // Run site open_site AND proposal flat-discovery in parallel!
+  const sitePromise = refreshDocumentTrackerSite(docTrackerState.activeFlatKey);
+  const propPromise = resolveProposalForLead(lead).then((foundProposal) => {
+    if (!foundProposal || docTrackerState.lead?.id !== lead.id) return;
+    const enrichedFlats = buildLeadDocumentFlats(lead, foundProposal);
+    if (enrichedFlats.length > 0) {
+      docTrackerState.flats = enrichedFlats;
+      if (titleEl && enrichedFlats.length > 1) {
+        const serial = lead.proposal_serial_no;
+        titleEl.textContent = `${lead.customer_name || "Customer"}${serial ? ` · ${serial}` : ""} · ${enrichedFlats.length} Flats`;
+      }
+      renderDocumentTrackerIframe();
+    }
+  }).catch(() => {});
+
+  await Promise.all([sitePromise, propPromise]);
+}
+
+function renderQuickDocsPickerList(searchTerm = "") {
+  const container = $("crmQuickDocsList");
+  if (!container) return;
+  const q = String(searchTerm || "").toLowerCase().trim();
+  const all = Array.isArray(crmState.leads) && crmState.leads.length > 0 ? crmState.leads : [];
+  const prioritized = [...all].sort((a, b) => {
+    const rank = (s) => (s === "won" ? 0 : s === "finished" ? 1 : 2);
+    return rank(a.status) - rank(b.status);
+  });
+  const filtered = prioritized.filter((l) => {
+    if (!q) return true;
+    return (
+      (l.customer_name || "").toLowerCase().includes(q) ||
+      (l.mobile_number || "").toLowerCase().includes(q) ||
+      (l.proposal_serial_no || "").toLowerCase().includes(q)
+    );
+  });
+  if (filtered.length === 0) {
+    container.innerHTML = `<div style="padding: 18px; text-align: center; color: #64748b; font-size: 13px;">No matching customer leads found.</div>`;
+    return;
+  }
+  container.innerHTML = filtered.slice(0, 40).map((l) => {
+    const sub = getLeadSubsidyFlag(l, true);
+    const meta = CRM_STATUS_MAP[l.status] || { label: l.status || "lead", color: "#64748b", bg: "#f1f5f9", icon: "⚪" };
+    return `
+      <button type="button" class="quick-docs-pick-btn" data-lead-id="${escapeHtml(l.id)}" style="display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; text-align:left; padding:9px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; cursor:pointer;">
+        <div>
+          <div style="font-size:13px; font-weight:700; color:#0f172a;">${escapeHtml(l.customer_name || "Customer")}</div>
+          <div style="font-size:11px; color:#64748b;">${escapeHtml(l.proposal_serial_no || l.mobile_number || "—")} · ${sub ? "🟢 Subsidy" : "⚪ Non-Subsidy"}</div>
+        </div>
+        <span style="padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:700; background:${meta.bg}; color:${meta.color};">${meta.icon} ${escapeHtml(meta.label)}</span>
+      </button>
+    `;
+  }).join("");
+  container.querySelectorAll(".quick-docs-pick-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      closeQuickDocsPickerModal();
+      openCrmDocumentTrackerModal(btn.dataset.leadId);
+    });
+  });
+}
+
+async function openQuickDocsPickerModal() {
+  const d = $("crmQuickDocsPickerDialog");
+  if (!d) return;
+  if ($("crmQuickDocsSearchInput")) $("crmQuickDocsSearchInput").value = "";
+  renderQuickDocsPickerList("");
+  if (typeof d.showModal === "function") {
+    if (!d.open) d.showModal();
+  } else {
+    d.setAttribute("open", "");
+    d.style.display = "block";
+  }
+  if (!crmState.leads || crmState.leads.length === 0) {
+    crmState.leads = await fetchCrmLeads();
+    renderQuickDocsPickerList($("crmQuickDocsSearchInput")?.value || "");
+  }
+}
+
+function closeQuickDocsPickerModal() {
+  const d = $("crmQuickDocsPickerDialog");
+  if (!d) return;
+  if (typeof d.close === "function" && d.open) d.close();
+  else {
+    d.removeAttribute("open");
+    d.style.display = "none";
+  }
 }
 
 function closeCrmDocumentTrackerModal() {

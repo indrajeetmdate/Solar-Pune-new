@@ -18,6 +18,7 @@ import {
   computeChecklistStats,
   computeConsumerChecklistStats,
   isConsumerVisibleDoc,
+  matchDriveFileToDocCode,
   checkLeadPaymentsComplete,
   generateDefaultAccessCode,
   normalizeAccessCode,
@@ -587,6 +588,22 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.equal(getLeadSubsidyFlag({ notes: [{ type: "subsidy_flag_meta", isSubsidy: false }] }, true), false);
     assert.equal(getLeadSubsidyFlag({ notes: [{ type: "subsidy_flag_meta", isSubsidy: true }] }, false), true);
     assert.ok(iframeHtml.includes("subsidyToggleBtn"));
+    assert.ok(iframeHtml.includes("syncDriveBtn"));
+
+    // Verify 2-way Google Drive filename matcher
+    assert.equal(matchDriveFileToDocCode("A_101_EToken_20261231.pdf"), "etoken");
+    assert.equal(matchDriveFileToDocCode("Aadhaar_Card_scan.jpg"), "aadhaar_card");
+    assert.equal(matchDriveFileToDocCode("Adobe_Scan_Electricity_Bill.pdf"), "electricity_bill");
+    assert.equal(matchDriveFileToDocCode("Meter Testing Certificate.pdf"), "meter_installation_certificate");
+    assert.equal(matchDriveFileToDocCode("Property tax receipt 2026.pdf"), "property_tax_receipt");
+    assert.equal(matchDriveFileToDocCode("3 Year ITR.pdf"), "it_return_3yr");
+    assert.equal(matchDriveFileToDocCode("random_unmatched_note.txt"), null);
+
+    // Verify homeLandingBanner is hidden and Add Docs shortcut + picker exist
+    const indexHtmlCheck = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
+    assert.ok(indexHtmlCheck.includes('id="homeLandingBanner" class="home-landing-banner" style="display: none;"'));
+    assert.ok(indexHtmlCheck.includes('id="crmAddDocsShortcutBtn"'));
+    assert.ok(indexHtmlCheck.includes('id="crmQuickDocsPickerDialog"'));
 
     // Verify Won-only Docs button in src/app.js
     const appJs = fs.readFileSync(path.join(projectRoot, "src/app.js"), "utf-8");

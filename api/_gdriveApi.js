@@ -390,3 +390,59 @@ export async function downloadFileFromGDrive(fileId, fetchImpl = fetch) {
   const ab = await res.arrayBuffer();
   return Buffer.from(ab);
 }
+
+/**
+ * Finds an existing customer folder without creating one (fast read-only lookup for sync).
+ */
+export async function findFolderIdByName(name, parentId = null, fetchImpl = fetch) {
+  const cleanName = String(name || '').replace(/[\/\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleanName) return null;
+  const cacheKey = `${parentId || 'ROOT'}::${cleanName}`;
+  if (folderIdCache.has(cacheKey)) {
+    return folderIdCache.get(cacheKey);
+  }
+  const token = await getAccessToken(fetchImpl);
+  const parentClause = parentId
+    ? `'${escapeDriveQueryValue(parentId)}' in parents`
+    : `'root' in parents`;
+  const q = `mimeType = 'application/vnd.google-apps.folder' and name = '${escapeDriveQueryValue(cleanName)}' and ${parentClause} and trashed = false`;
+  const searchUrl = `${DRIVE_API_BASE}/files?q=${encodeURIComponent(q)}&fields=files(id,name)&pageSize=1`;
+  const res = await fetchImpl(searchUrl, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const json = await res.json().catch(() => ({}));
+  const id = res.ok && Array.isArray(json.files) && json.files[0]?.id ? json.files[0].id : null;
+  if (id) folderIdCache.set(cacheKey, id);
+  return id;
+}
+
+/**
+ * Lists all non-trashed files inside a Google Drive folder (for 2-way Drive <-> App sync).
+ */
+export async function listFilesInGDriveFolder(folderId, fetchImpl = fetch) {
+  if (!folderId) return [];
+  const token = await getAccessToken(fetchImpl);
+  const q = `'${escapeDriveQueryValue(folderId)}' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'`;
+  const url = `${DRIVE_API_BASE}/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType,size,modifiedTime,webViewLink)&pageSize=100`;
+  const res = await fetchImpl(url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(`Google Drive list failed: ${json.error?.message || `HTTP ${res.status}`}`);
+  }
+  return Array.isArray(json.files) ? json.files : [];
+}
+
+/**
+ * Looks up a customer folder inside Subsidy or Non-Subsidy root and lists all its files.
+ */
+export async function listCustomerGDriveFiles({ folderName, isSubsidy = true, fetchImpl = fetch } = {}) {
+  const rootId = resolveGDriveRootFolderId(isSubsidy);
+  const effectiveRoot = rootId || (await findFolderIdByName('Solar_Site_Documents', null, fetchImpl));
+  if (!effectiveRoot) return { folderId: null, files: [] };
+  const folderId = await findFolderIdByName(folderName, effectiveRoot, fetchImpl);
+  if (!folderId) return { folderId: null, files: [] };
+  const files = await listFilesInGDriveFolder(folderId, fetchImpl);
+  return { folderId, files };
+}
