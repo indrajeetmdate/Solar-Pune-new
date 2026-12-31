@@ -800,6 +800,11 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     const html = buildDcrDeclarationHtml(sampleDcr);
     [
       "Annexure-I",
+      "DATLION CNERGY PVT. LTD.",
+      "Clean Energy Solutions",
+      "U27201PN2025PTC243879",
+      "datlioncnergy@gmail.com",
+      "Mahadeo Nagar, Hingane",
       "Declaration by Empanelled Vendor",
       "Mission Director",
       "PM Surya Ghar: Muft Bijli Yojana",

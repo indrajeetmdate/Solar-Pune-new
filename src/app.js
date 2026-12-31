@@ -44,6 +44,7 @@ import {
   formatPlantKw,
   buildDcrDeclarationHtml,
   buildDcrDeclarationPdf,
+  loadCompactImageDataUrl,
 } from "./dcrDeclarationGenerator.js";
 
 const INTERNAL_PASSPHRASE_KEY = "puneSolarInternalPassphrase";
@@ -13270,13 +13271,17 @@ function initDcrGeneratorUI() {
     win.document.close();
   });
 
-  $("dcrDownloadPdfBtn")?.addEventListener("click", () => {
+  $("dcrDownloadPdfBtn")?.addEventListener("click", async () => {
     try {
       const data = readDcrFormData();
-      const doc = buildDcrDeclarationPdf(data);
+      const [logoImg, stampImg] = await Promise.all([
+        loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
+        data.includeStamp ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
+      ]);
+      const doc = buildDcrDeclarationPdf(data, null, { logoImg, stampImg });
       const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
       doc.save(`DCR_Declaration_${safeName}.pdf`);
-      showLoadToast("Downloaded DCR Declaration PDF!");
+      showLoadToast("Downloaded DCR Declaration PDF on letterhead!");
     } catch (err) {
       safeAlert("Could not generate PDF: " + (err?.message || err));
     }
@@ -13292,7 +13297,11 @@ function initDcrGeneratorUI() {
     if (btn) btn.disabled = true;
     try {
       const data = readDcrFormData();
-      const doc = buildDcrDeclarationPdf(data);
+      const [logoImg, stampImg] = await Promise.all([
+        loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
+        data.includeStamp ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
+      ]);
+      const doc = buildDcrDeclarationPdf(data, null, { logoImg, stampImg });
       const dataUri = doc.output("datauristring");
       const activeFlat = docTrackerState.flats.find((f) => f.flatKey === dcrGenState.flatKey) || docTrackerState.flats[0] || {};
       const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
