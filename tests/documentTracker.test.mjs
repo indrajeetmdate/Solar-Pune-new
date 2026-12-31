@@ -30,6 +30,11 @@ import {
   buildQuotationDocHtml,
   buildQuotationDocPdf,
 } from "../src/quotationDocGenerator.js";
+import {
+  formatOrdinalDay,
+  buildVendorAgreementHtml,
+  buildVendorAgreementPdf,
+} from "../src/vendorAgreementGenerator.js";
 import { jsPDF } from "jspdf";
 import {
   parseBulkSerials,
@@ -887,5 +892,55 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
     assert.ok(indexHtml.includes('id="quotationDocDialog"'));
     assert.ok(indexHtml.includes('id="quoSaveToDriveBtn"'));
+  });
+
+  await t.test("8. Vendor And Customer Agreement (Annexure 2) uses 30/60/10 terms & stays < 300 KB", () => {
+    assert.equal(formatOrdinalDay(1), "1st");
+    assert.equal(formatOrdinalDay(2), "2nd");
+    assert.equal(formatOrdinalDay(3), "3rd");
+    assert.equal(formatOrdinalDay(8), "8th");
+    assert.equal(formatOrdinalDay(11), "11th");
+    assert.equal(formatOrdinalDay(22), "22nd");
+
+    const sampleAgr = {
+      execDay: "8th",
+      execMonth: "August",
+      execYear: "2026",
+      signDate: "08.09.2026",
+      consumerName: "DATE MILIND YASHWANT",
+      consumerAddress: "SN.32/2B; PL.4; ERANDAWANA; SHRAMASAPHALYA SOCY.; PUNE 411004",
+      grossCost: 220000,
+    };
+
+    const html = buildVendorAgreementHtml(sampleAgr);
+    [
+      "Annexure 2",
+      "DATLION CNERGY PVT. LTD.",
+      "8th",
+      "August",
+      "2026",
+      "DATE MILIND YASHWANT",
+      "Performance Ratio (PR) of Plant must be 75%",
+      "30%",
+      "60%",
+      "10%",
+      "66,000/-",
+      "1,32,000/-",
+      "22,000/-",
+      "First Party",
+      "Second Party",
+      "AC_sign.png",
+    ].forEach((phrase) => assert.ok(html.includes(phrase), `Agreement HTML missing: ${phrase}`));
+
+    const pdf = buildVendorAgreementPdf(sampleAgr, jsPDF);
+    const pdfBuf = Buffer.from(pdf.output("arraybuffer"));
+    assert.equal(pdfBuf.subarray(0, 4).toString("utf8"), "%PDF");
+    assert.ok(pdfBuf.length > 1000 && pdfBuf.length <= MAX_DOCUMENT_BYTES, `Agreement PDF must be <= 300 KB (got ${pdfBuf.length})`);
+
+    const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
+    assert.ok(indexHtml.includes('id="vendorAgreementDialog"'));
+    assert.ok(indexHtml.includes('id="agrSaveToDriveBtn"'));
+    const trackerSrc = fs.readFileSync(path.join(projectRoot, "src/documentTrackerView.js"), "utf-8");
+    assert.ok(trackerSrc.includes("data-gen-agr"));
   });
 });

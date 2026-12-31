@@ -52,6 +52,12 @@ import {
   buildQuotationDocHtml,
   buildQuotationDocPdf,
 } from "./quotationDocGenerator.js";
+import {
+  AGREEMENT_DEFAULTS,
+  getTodayAgreementDateParts,
+  buildVendorAgreementHtml,
+  buildVendorAgreementPdf,
+} from "./vendorAgreementGenerator.js";
 
 const INTERNAL_PASSPHRASE_KEY = "puneSolarInternalPassphrase";
 
@@ -12784,6 +12790,10 @@ async function handleCrmDocsIframeAction(data = {}) {
     await openQuotationDocModal(docTrackerState.lead, flatKey);
     return;
   }
+  if (op === "generate_agreement") {
+    await openVendorAgreementModal(docTrackerState.lead, flatKey);
+    return;
+  }
   if (op === "toggle_subsidy_mode") {
     const nextVal = Boolean(data.isSubsidy);
     const activeFlat = docTrackerState.flats.find((f) => f.flatKey === flatKey) || docTrackerState.flats[0] || {};
@@ -13540,6 +13550,177 @@ function initQuotationDocUI() {
 
 initQuotationDocUI();
 window.openQuotationDocModal = openQuotationDocModal;
+
+// ==============================================================================
+// Vendor And Customer Agreement Generator Modal Controller (Annexure 2, Slot #10)
+// ==============================================================================
+const agrGenState = {
+  lead: null,
+  flatKey: "MAIN",
+};
+
+function readAgrFormData() {
+  return {
+    execDay: $("agrDayInput")?.value?.trim() || getTodayAgreementDateParts().day,
+    execMonth: $("agrMonthInput")?.value?.trim() || getTodayAgreementDateParts().month,
+    execYear: $("agrYearInput")?.value?.trim() || getTodayAgreementDateParts().year,
+    signDate: $("agrSignDateInput")?.value?.trim() || formatDottedDate(),
+    consumerName: $("agrConsumerNameInput")?.value?.trim() || "",
+    consumerAddress: $("agrConsumerAddrInput")?.value?.trim() || "",
+    vendorName: $("agrVendorNameInput")?.value?.trim() || AGREEMENT_DEFAULTS.vendorName,
+    vendorAddress: $("agrVendorAddrInput")?.value?.trim() || AGREEMENT_DEFAULTS.vendorAddress,
+    grossCost: Number($("agrGrossInput")?.value) || 0,
+    includeVendorSignSeal: Boolean($("agrIncludeSignSealInput")?.checked),
+  };
+}
+
+function renderAgrPreview() {
+  const data = readAgrFormData();
+  const p = calculateQuotation306010(data.grossCost);
+  if ($("agrPaySplitHint")) {
+    $("agrPaySplitHint").innerHTML =
+      `<strong>30/60/10 Split:</strong> P1 (30%) <strong>Rs. ${formatIndianRupeesPlain(p.phase1)}</strong> · ` +
+      `P2 (60%) <strong>Rs. ${formatIndianRupeesPlain(p.phase2)}</strong> · ` +
+      `P3 (10%) <strong>Rs. ${formatIndianRupeesPlain(p.phase3)}</strong>`;
+  }
+  const host = $("agrPreviewHost");
+  if (host) host.innerHTML = buildVendorAgreementHtml(data);
+}
+
+async function openVendorAgreementModal(lead = null, flatKey = "MAIN") {
+  agrGenState.lead = lead || docTrackerState.lead || null;
+  agrGenState.flatKey = flatKey || docTrackerState.activeFlatKey || "MAIN";
+  const activeFlat = docTrackerState.flats.find((f) => f.flatKey === agrGenState.flatKey) || docTrackerState.flats[0] || {};
+  const prop = agrGenState.lead ? await resolveProposalForLead(agrGenState.lead) : null;
+  let sData = prop?.stateData || prop?.state_data || null;
+  if (typeof sData === "string") {
+    try { sData = JSON.parse(sData); } catch (_) { sData = null; }
+  }
+  const rec = sData?.state?.estimates?.recommended || null;
+  const gross = Math.round(Number(rec?.totalPreSubsidy || prop?.total_cost || agrGenState.lead?.estimated_cost || 220000));
+  const today = getTodayAgreementDateParts();
+
+  if ($("agrDayInput")) $("agrDayInput").value = today.day;
+  if ($("agrMonthInput")) $("agrMonthInput").value = today.month;
+  if ($("agrYearInput")) $("agrYearInput").value = today.year;
+  if ($("agrSignDateInput")) $("agrSignDateInput").value = today.signDate;
+  if ($("agrConsumerNameInput")) $("agrConsumerNameInput").value = (activeFlat.customerName || agrGenState.lead?.customer_name || "").toUpperCase();
+  if ($("agrConsumerAddrInput")) $("agrConsumerAddrInput").value = agrGenState.lead?.customer_address || sData?.input?.customerAddress || "Pune, Maharashtra";
+  if ($("agrGrossInput")) $("agrGrossInput").value = String(gross);
+
+  renderAgrPreview();
+
+  const d = $("vendorAgreementDialog");
+  if (d) {
+    if (typeof d.showModal === "function") {
+      if (!d.open) d.showModal();
+    } else {
+      d.setAttribute("open", "");
+      d.style.display = "block";
+    }
+  }
+}
+
+function closeVendorAgreementModal() {
+  const d = $("vendorAgreementDialog");
+  if (!d) return;
+  if (typeof d.close === "function" && d.open) d.close();
+  else {
+    d.removeAttribute("open");
+    d.style.display = "none";
+  }
+}
+
+function initVendorAgreementUI() {
+  $("agrCloseBtn")?.addEventListener("click", closeVendorAgreementModal);
+  [
+    "agrDayInput", "agrMonthInput", "agrYearInput", "agrSignDateInput",
+    "agrConsumerNameInput", "agrConsumerAddrInput", "agrGrossInput",
+    "agrVendorNameInput", "agrVendorAddrInput", "agrIncludeSignSealInput",
+  ].forEach((id) => {
+    $(id)?.addEventListener("input", renderAgrPreview);
+    $(id)?.addEventListener("change", renderAgrPreview);
+  });
+
+  $("agrPrintBtn")?.addEventListener("click", () => {
+    const html = buildVendorAgreementHtml(readAgrFormData());
+    const win = window.open("", "_blank", "width=860,height=1000");
+    if (!win) return;
+    win.document.write(`<!doctype html><html><head><title>Vendor & Customer Agreement - Annexure 2</title><style>@page{size:A4;margin:10mm;}body{margin:0;}</style></head><body>${html}<script>window.onload=()=>window.print();</script></body></html>`);
+    win.document.close();
+  });
+
+  $("agrDownloadPdfBtn")?.addEventListener("click", async () => {
+    try {
+      const data = readAgrFormData();
+      const [logoImg, stampImg, signImg] = await Promise.all([
+        loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
+        data.includeVendorSignSeal ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
+        data.includeVendorSignSeal ? loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82) : Promise.resolve(null),
+      ]);
+      const doc = buildVendorAgreementPdf(data, null, { logoImg, stampImg, signImg });
+      const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      doc.save(`Vendor_Customer_Agreement_${safeName}.pdf`);
+      showLoadToast("Downloaded Vendor & Customer Agreement PDF!");
+    } catch (err) {
+      safeAlert("Could not generate Agreement PDF: " + (err?.message || err));
+    }
+  });
+
+  $("agrSaveToDriveBtn")?.addEventListener("click", async () => {
+    const lead = agrGenState.lead || docTrackerState.lead;
+    if (!lead) {
+      safeAlert("Open this generator from a customer's Docs Tracker to save directly to Google Drive.");
+      return;
+    }
+    const btn = $("agrSaveToDriveBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const data = readAgrFormData();
+      const [logoImg, stampImg, signImg] = await Promise.all([
+        loadCompactImageDataUrl([DCR_DEFAULTS.logoUrl, DCR_DEFAULTS.logoFallbackUrl], 240, 0.8),
+        data.includeVendorSignSeal ? loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78) : Promise.resolve(null),
+        data.includeVendorSignSeal ? loadCompactImageDataUrl([DCR_DEFAULTS.signUrl], 260, 0.82) : Promise.resolve(null),
+      ]);
+      const doc = buildVendorAgreementPdf(data, null, { logoImg, stampImg, signImg });
+      const dataUri = doc.output("datauristring");
+      const activeFlat = docTrackerState.flats.find((f) => f.flatKey === agrGenState.flatKey) || docTrackerState.flats[0] || {};
+      const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      const res = await fetch("/api/documents", {
+        method: "POST",
+        headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          action: "upload",
+          leadId: lead.id,
+          flatKey: agrGenState.flatKey,
+          docCode: "vendor_customer_agreement",
+          filename: `Vendor_Customer_Agreement_${safeName}.pdf`,
+          mimeType: "application/pdf",
+          fileBase64: dataUri,
+          customerName: activeFlat.customerName || lead.customer_name || "",
+          consumerNumber: activeFlat.consumerNumber || "",
+          isSubsidy: activeFlat.isSubsidy,
+          proposalSerialNo: lead.proposal_serial_no || "",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        safeAlert("Could not save Agreement: " + (json.error || `HTTP ${res.status}`));
+        return;
+      }
+      closeVendorAgreementModal();
+      await refreshDocumentTrackerSite(agrGenState.flatKey, { skipBackgroundSync: true });
+      showLoadToast("✓ Vendor & Customer Agreement PDF saved to Google Drive (Slot #10)!");
+    } catch (err) {
+      safeAlert("Error saving Agreement: " + (err?.message || err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+initVendorAgreementUI();
+window.openVendorAgreementModal = openVendorAgreementModal;
 
 window.openCrmPaymentStatusModal = openCrmPaymentStatusModal;
 window.closeCrmPaymentStatusModal = closeCrmPaymentStatusModal;

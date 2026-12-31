@@ -3164,6 +3164,65 @@
       <div id="crmQuickDocsList" style="padding: 10px 14px; max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; background: #fff;"></div>
     </dialog>
 
+    <!-- Vendor And Customer Agreement Generator Dialog (Annexure 2, Slot #10) -->
+    <dialog id="vendorAgreementDialog" style="padding: 0; border: none; border-radius: 12px; width: min(1220px, 98vw); max-height: 94vh; box-shadow: 0 25px 50px rgba(15,23,42,0.4); overflow: hidden;">
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; background: linear-gradient(135deg, #581c87 0%, #7e22ce 100%); color: #fff;">
+        <div>
+          <div style="font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #e9d5ff;">Annexure 2 · 30 / 60 / 10 Terms</div>
+          <div style="font-size: 15px; font-weight: 800;">📝 Vendor &amp; Customer Agreement Generator</div>
+        </div>
+        <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+          <button type="button" id="agrPrintBtn" style="background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); color: #fff; border-radius: 6px; padding: 6px 11px; font-size: 12px; cursor: pointer; font-weight: 700;">🖨️ Print</button>
+          <button type="button" id="agrDownloadPdfBtn" style="background: #fff; border: 1px solid #fff; color: #581c87; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-weight: 800;">↓ Download PDF</button>
+          <button type="button" id="agrSaveToDriveBtn" style="background: #0f766e; border: 1px solid #0d9488; color: #fff; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-weight: 800;">☁️ Save to Slot #10 (Drive)</button>
+          <button type="button" id="agrCloseBtn" style="background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28); color: #fff; border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; font-weight: 700;">✕</button>
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: minmax(340px, 420px) 1fr; height: 82vh; background: #e2e8f0;">
+        <div style="background: #fff; border-right: 1px solid #cbd5e1; padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; font-size: 12px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px;">
+            <label style="display:flex; flex-direction:column; gap:3px; font-weight:600; color:#334155;">Day
+              <input type="text" id="agrDayInput" placeholder="8th" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:3px; font-weight:600; color:#334155;">Month
+              <input type="text" id="agrMonthInput" placeholder="August" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:3px; font-weight:600; color:#334155;">Year
+              <input type="text" id="agrYearInput" placeholder="2026" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <label style="display:flex; flex-direction:column; gap:3px; font-weight:600; color:#334155;">Signature Date (DD.MM.YYYY)
+            <input type="text" id="agrSignDateInput" placeholder="08.09.2026" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+          </label>
+          <hr style="border:0; border-top:1px solid #e2e8f0; margin:2px 0;" />
+          <label style="display:flex; flex-direction:column; gap:3px; font-weight:600; color:#334155;">First Party (Consumer Name)
+            <input type="text" id="agrConsumerNameInput" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+          </label>
+          <label style="display:flex; flex-direction:column; gap:3px; font-weight:600; color:#334155;">Consumer Address
+            <textarea id="agrConsumerAddrInput" rows="2" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:11.5px; resize:vertical;"></textarea>
+          </label>
+          <hr style="border:0; border-top:1px solid #e2e8f0; margin:2px 0;" />
+          <label style="display:flex; flex-direction:column; gap:3px; font-weight:600; color:#334155;">Total Project Cost (Gross ₹)
+            <input type="number" id="agrGrossInput" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+          </label>
+          <div id="agrPaySplitHint" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:7px 9px; font-size:11px; color:#334155;"></div>
+          <hr style="border:0; border-top:1px solid #e2e8f0; margin:2px 0;" />
+          <label style="display:flex; flex-direction:column; gap:3px; font-weight:600; color:#334155;">Second Party (Vendor Name)
+            <input type="text" id="agrVendorNameInput" value="DATLION CNERGY PRIVATE LIMITED" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+          </label>
+          <label style="display:flex; flex-direction:column; gap:3px; font-weight:600; color:#334155;">Vendor Address
+            <textarea id="agrVendorAddrInput" rows="2" style="padding:6px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:11.5px; resize:vertical;">SN. 32/2B PL 4 Erandawana, Shramasaphalya Socy, Deccan Gymkhana, Pune City, Pune- 411004, Maharashtra</textarea>
+          </label>
+          <label style="display:flex; align-items:center; gap:7px; font-weight:600; color:#334155; cursor:pointer;">
+            <input type="checkbox" id="agrIncludeSignSealInput" checked /> Include Vendor Signature &amp; Company Seal
+          </label>
+        </div>
+        <div style="overflow-y: auto; padding: 16px;">
+          <div id="agrPreviewHost" style="box-shadow: 0 4px 18px rgba(15,23,42,0.18); border-radius: 4px; overflow: hidden;"></div>
+        </div>
+      </div>
+    </dialog>
+
     <!-- Commercial Quotation Document Generator Dialog (Slot #13) -->
     <dialog id="quotationDocDialog" style="padding: 0; border: none; border-radius: 12px; width: min(1220px, 98vw); max-height: 94vh; box-shadow: 0 25px 50px rgba(15,23,42,0.4); overflow: hidden;">
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; background: linear-gradient(135deg, #14532d 0%, #15803d 100%); color: #fff;">
