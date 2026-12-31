@@ -17,6 +17,8 @@ import {
   buildStandardizedFilename,
   computeChecklistStats,
   checkLeadPaymentsComplete,
+  generateDefaultAccessCode,
+  normalizeAccessCode,
   buildWhatsAppShareUrl,
   buildZipUint8Array,
 } from "../src/documentCatalog.js";
@@ -275,15 +277,17 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.equal(computeChecklistStats([], false).total, 17);
     assert.equal(computeChecklistStats([], true).total, 19);
 
-    // WhatsApp share URL
+    // WhatsApp share URL includes passcode
     const wa = buildWhatsAppShareUrl({
       phone: "9822012345",
       customerName: "Amit Kulkarni",
       flatLabel: "Flat 101",
       linkUrl: "https://solarcalculator.cnergy.co.in/docs-upload.html?token=abc",
+      passcode: "101-1186",
       includeLoanDocs: true,
     });
     assert.ok(wa.startsWith("https://wa.me/919822012345?text="));
+    assert.ok(decodeURIComponent(wa).includes("Passcode: 101-1186"));
     assert.ok(decodeURIComponent(wa).includes("Property Tax Receipt"));
 
     // ZIP builder produces valid PK header and EOCD signature
@@ -340,14 +344,26 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.equal(statusRes.body.requiresVerification, true);
     assert.equal(statusRes.body.checklist, undefined);
 
-    // Wrong last-4 denied
+    // Wrong passcode denied
     const badVerify = createMockRes();
-    await publicHandler({ method: "POST", body: { action: "verify", token: linkToken, last4: "0000" }, headers: {} }, badVerify);
+    await publicHandler({ method: "POST", body: { action: "verify", token: linkToken, passcode: "WRONG-0000" }, headers: {} }, badVerify);
     assert.equal(badVerify.statusCode, 401);
 
-    // Correct last-4 unlocks session & returns all 19 docs including Google Drive reference links
+    // Friendly auto-generated passcode (case/hyphen/space insensitive) unlocks session
+    assert.equal(linkRes.body.link.effective_access_code, "101-1201");
+    assert.equal(
+      generateDefaultAccessCode({ customerName: "Rohan Kale", flatKey: "MAIN", proposalSerialNo: "DC/2026-27/PROP-1186" }),
+      "ROHAN-1186"
+    );
+    assert.equal(
+      generateDefaultAccessCode({ customerName: "Patil", flatKey: "A-101", proposalSerialNo: "DC/2026-27/PROP-1186" }),
+      "A101-1186"
+    );
+    assert.equal(normalizeAccessCode("rohan 1186"), normalizeAccessCode("ROHAN-1186"));
+
+    // Unlock using lowercase + space variant of passcode
     const goodVerify = createMockRes();
-    await publicHandler({ method: "POST", body: { action: "verify", token: linkToken, last4: "8765" }, headers: {} }, goodVerify);
+    await publicHandler({ method: "POST", body: { action: "verify", token: linkToken, passcode: "101 1201" }, headers: {} }, goodVerify);
     assert.equal(goodVerify.statusCode, 200);
     assert.equal(goodVerify.body.checklist.length, 19);
     assert.equal(goodVerify.body.checklist[0].referenceUrl, CORE_SITE_DOCUMENTS[0].referenceUrl);

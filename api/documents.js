@@ -6,6 +6,9 @@ import {
   validateUploadFile,
   buildStandardizedFilename,
   extractLast4Digits,
+  generateDefaultAccessCode,
+  resolveLinkAccessCode,
+  normalizeAccessCode,
   normalizeFlatKey,
   sanitizeSlug,
   computeChecklistStats,
@@ -276,9 +279,10 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
           const includeLoanDocs = Boolean(link?.include_loan_docs);
           const checklist = mergeChecklist(docs || [], tplRes.templates, includeLoanDocs);
           const stats = computeChecklistStats(docs || [], includeLoanDocs);
+          const enrichedLink = link ? { ...link, effective_access_code: resolveLinkAccessCode(link) } : null;
           return res.status(200).json({
             success: true,
-            link: link || null,
+            link: enrichedLink,
             checklist,
             stats,
             templates: tplRes.templates,
@@ -424,25 +428,50 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             return res.status(200).json({ success: true, link: existing, created: false });
           }
 
+          const defaultPhoneLast4 = extractLast4Digits(body.phone || body.phoneLast4 || '');
+          const defaultFlatLabel = String(body.flatLabel || (flatKey === 'MAIN' ? 'Primary Site' : `Flat ${flatKey}`)).slice(0, 128);
+          const defaultCustomerName = String(body.customerName || 'Customer').slice(0, 255);
+          const defaultProposalSerial = body.proposalSerialNo ? String(body.proposalSerialNo).slice(0, 100) : null;
           const newRecord = {
             lead_id: leadId,
-            proposal_serial_no: body.proposalSerialNo ? String(body.proposalSerialNo).slice(0, 100) : null,
+            proposal_serial_no: defaultProposalSerial,
             flat_key: flatKey,
-            flat_label: String(body.flatLabel || (flatKey === 'MAIN' ? 'Primary Site' : `Flat ${flatKey}`)).slice(0, 128),
-            customer_name: String(body.customerName || 'Customer').slice(0, 255),
-            phone_last4: extractLast4Digits(body.phone || body.phoneLast4 || ''),
+            flat_label: defaultFlatLabel,
+            customer_name: defaultCustomerName,
+            phone_last4: defaultPhoneLast4,
+            access_code: generateDefaultAccessCode({
+              customerName: defaultCustomerName,
+              flatKey,
+              flatLabel: defaultFlatLabel,
+              proposalSerialNo: defaultProposalSerial || '',
+              phoneLast4: defaultPhoneLast4,
+            }),
             token: generateHighEntropyLinkToken(),
             include_loan_docs: Boolean(body.includeLoanDocs),
             is_revoked: false,
             is_locked: false,
           };
-          const { data: inserted, error: insErr } = await supabase
+          let { data: inserted, error: insErr } = await supabase
             .from('solar_document_links')
             .insert([newRecord])
             .select()
             .single();
+          if (insErr && isMissingColumnError(insErr)) {
+            const { access_code, ...baseRecord } = newRecord;
+            const retry = await supabase
+              .from('solar_document_links')
+              .insert([baseRecord])
+              .select()
+              .single();
+            inserted = retry.data;
+            insErr = retry.error;
+          }
           if (insErr) throw insErr;
-          return res.status(200).json({ success: true, link: inserted, created: true });
+          return res.status(200).json({
+            success: true,
+            link: { ...inserted, effective_access_code: resolveLinkAccessCode(inserted) },
+            created: true,
+          });
         }
 
         if (action === 'toggle_loan_docs') {
@@ -461,6 +490,39 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             .single();
           if (error) throw error;
           return res.status(200).json({ success: true, link: updated });
+        }
+
+        if (action === 'update_access_code') {
+          const leadId = String(body.leadId || '').trim();
+          const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
+          const rawCode = String(body.accessCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+          if (normalizeAccessCode(rawCode).length < 4) {
+            return res.status(400).json({ success: false, error: 'Passcode must have at least 4 letters or numbers (e.g. ROHAN-1186 or A101-1186).' });
+          }
+          const { data: updated, error } = await supabase
+            .from('solar_document_links')
+            .update({
+              access_code: rawCode,
+              failed_attempts: 0,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('lead_id', leadId)
+            .eq('flat_key', flatKey)
+            .select()
+            .single();
+          if (error) {
+            if (isMissingColumnError(error)) {
+              return res.status(400).json({
+                success: false,
+                error: 'Run: ALTER TABLE solar_document_links ADD COLUMN IF NOT EXISTS access_code VARCHAR(64); in Supabase to save custom passcodes.',
+              });
+            }
+            throw error;
+          }
+          return res.status(200).json({
+            success: true,
+            link: { ...updated, effective_access_code: resolveLinkAccessCode(updated) },
+          });
         }
 
         if (action === 'update_phone_last4') {

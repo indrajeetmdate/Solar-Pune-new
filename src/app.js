@@ -12701,6 +12701,8 @@ async function handleCrmDocsIframeAction(data = {}) {
       body.locked = Boolean(data.locked);
     } else if (op === "toggle_loan_docs") {
       body.includeLoanDocs = Boolean(data.includeLoanDocs);
+    } else if (op === "update_access_code") {
+      body.accessCode = data.accessCode;
     } else if (op === "update_phone_last4") {
       body.phoneLast4 = data.phoneLast4;
     }

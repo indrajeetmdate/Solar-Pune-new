@@ -352,27 +352,31 @@
       </section>
 
       <section id="verifyView" class="card center-card hidden">
-        <h2>Verify Your Mobile Number</h2>
+        <h2>Enter Your Passcode</h2>
         <p class="muted" id="verifySubtitle">
-          Enter the <strong>last 4 digits</strong> of your registered mobile number to access your solar site document checklist.
+          Enter the simple passcode shared with your link to unlock your solar site document checklist.
         </p>
         <form id="verifyForm" autocomplete="off">
           <input
             type="text"
             id="last4Input"
             class="pin-input"
-            inputmode="numeric"
-            maxlength="4"
-            placeholder="••••"
-            aria-label="Last 4 digits of mobile number"
+            style="width: 240px; font-size: 20px; letter-spacing: 0.12em; text-transform: uppercase;"
+            maxlength="32"
+            placeholder="e.g. ROHAN-1186"
+            aria-label="Document upload passcode"
+            autocapitalize="characters"
+            spellcheck="false"
             required
           />
+          <div id="verifyHint" class="muted" style="font-size: 12px; margin-bottom: 6px;"></div>
           <div id="verifyError" class="alert alert-error hidden"></div>
           <button type="submit" id="verifyBtn" class="btn btn-primary" style="width: 100%; margin-top: 8px;">
             Unlock My Documents
           </button>
         </form>
         <p class="muted" style="margin-top: 14px; font-size: 12px;">
+          Spaces, hyphens, and upper/lower case are ignored.<br />
           Max upload size: <strong>300 KB per file</strong> (PDF, JPG, JPEG, PNG, or WEBP).
         </p>
       </section>
@@ -706,9 +710,9 @@
         e.preventDefault();
         const errBox = el("verifyError");
         errBox.classList.add("hidden");
-        const last4 = el("last4Input").value.replace(/\D/g, "");
-        if (last4.length !== 4) {
-          errBox.textContent = "Please enter exactly 4 digits.";
+        const passcode = el("last4Input").value.trim();
+        if (passcode.replace(/[^a-zA-Z0-9]/g, "").length < 4) {
+          errBox.textContent = "Please enter at least 4 letters or numbers.";
           errBox.classList.remove("hidden");
           return;
         }
@@ -717,7 +721,7 @@
           const res = await fetch("/api/public-docs", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "verify", token, last4 }),
+            body: JSON.stringify({ action: "verify", token, passcode }),
           });
           const json = await res.json();
           if (!res.ok || !json.success) {
@@ -769,7 +773,10 @@
           el("verifySubtitle").innerHTML =
             "Hello <strong>" + escapeHtml(json.customerDisplay || "Customer") + "</strong>" +
             (json.flatLabel && json.flatLabel !== "Primary Site" ? " (" + escapeHtml(json.flatLabel) + ")" : "") +
-            ". Enter the <strong>last 4 digits</strong> of your registered mobile number to unlock your solar site documents.";
+            ". Enter your simple passcode to unlock your solar site documents.";
+          if (json.accessHint && el("verifyHint")) {
+            el("verifyHint").textContent = "Hint: " + json.accessHint;
+          }
           showView("verifyView");
           el("last4Input").focus();
         } catch (err) {

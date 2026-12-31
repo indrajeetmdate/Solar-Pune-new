@@ -152,3 +152,6 @@ ALTER TABLE solar_site_documents ADD COLUMN IF NOT EXISTS archive_error TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_solar_doc_links_archive_status ON solar_document_links(archive_status);
 CREATE INDEX IF NOT EXISTS idx_solar_site_docs_storage_backend ON solar_site_documents(storage_backend);
+
+-- 8. Human-friendly passcode gate (e.g. ROHAN-1186 or A101-1186) replacing 4-digit mobile PIN
+ALTER TABLE solar_document_links ADD COLUMN IF NOT EXISTS access_code VARCHAR(64);

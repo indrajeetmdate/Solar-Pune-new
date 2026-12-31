@@ -470,6 +470,50 @@ export function extractLast4Digits(phone) {
   return digits.slice(-4);
 }
 
+export function normalizeAccessCode(val) {
+  return String(val || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+/**
+ * Generates a simple, memorable default passcode for a consumer upload link:
+ *   - Multi-flat building: <FLAT>-<PROPOSAL_NUM> (e.g. A101-1186)
+ *   - Single customer:     <FIRSTNAME>-<PROPOSAL_NUM> (e.g. ROHAN-1186)
+ *   - Fallback (no prop#): <PREFIX>-<PHONE_LAST4> (e.g. ROHAN-8765)
+ */
+export function generateDefaultAccessCode({
+  customerName = '',
+  flatKey = 'MAIN',
+  flatLabel = '',
+  proposalSerialNo = '',
+  phoneLast4 = '',
+} = {}) {
+  const isFlat = flatKey && String(flatKey).toUpperCase() !== 'MAIN';
+  const rawPrefix = isFlat
+    ? String(flatKey || flatLabel).replace(/^flat\s*/i, '')
+    : String(customerName || 'SOLAR').trim().split(/\s+/)[0];
+  let prefix = rawPrefix.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  if (prefix.length < 2) prefix = isFlat ? 'FLAT' : 'SOLAR';
+
+  const propMatch = String(proposalSerialNo || '').match(/(\d{3,})$/);
+  const propDigits = propMatch ? propMatch[1].slice(-4) : '';
+  const suffix = propDigits || String(phoneLast4 || '').replace(/\D/g, '').slice(-4) || '2026';
+  return `${prefix}-${suffix}`;
+}
+
+export function resolveLinkAccessCode(link = {}) {
+  const explicit = String(link?.access_code || '').trim();
+  if (explicit) return explicit.toUpperCase();
+  return generateDefaultAccessCode({
+    customerName: link?.customer_name || '',
+    flatKey: link?.flat_key || 'MAIN',
+    flatLabel: link?.flat_label || '',
+    proposalSerialNo: link?.proposal_serial_no || '',
+    phoneLast4: link?.phone_last4 || '',
+  });
+}
+
 export function normalizeFlatKey(flatKey) {
   const cleaned = String(flatKey || 'MAIN')
     .trim()
@@ -550,7 +594,7 @@ export function checkLeadPaymentsComplete(paymentRows = [], savedRows = {}) {
   };
 }
 
-export function buildWhatsAppShareUrl({ phone = '', customerName = 'Customer', flatLabel = '', linkUrl = '', includeLoanDocs = false } = {}) {
+export function buildWhatsAppShareUrl({ phone = '', customerName = 'Customer', flatLabel = '', linkUrl = '', passcode = '', includeLoanDocs = false } = {}) {
   const digits = String(phone || '').replace(/\D/g, '');
   let waPhone = digits;
   if (digits.length === 10) waPhone = `91${digits}`;
@@ -558,11 +602,13 @@ export function buildWhatsAppShareUrl({ phone = '', customerName = 'Customer', f
   const loanLine = includeLoanDocs
     ? '\n• Loan Application Docs: Property Tax Receipt, 3 Year IT Return'
     : '';
+  const unlockLine = passcode
+    ? `Please upload your solar site documents using your secure personal link below:\n${linkUrl}\nPasscode: ${passcode}`
+    : `Please upload your solar site documents using your secure personal link below:\n${linkUrl}`;
   const text = [
     `Hello ${customerName}${flatSuffix},`,
     '',
-    'Please upload your solar site documents using your secure personal link below (no password needed — enter the last 4 digits of your registered mobile number to unlock):',
-    linkUrl,
+    unlockLine,
     '',
     'Documents to upload:',
     '• Site Docs: EToken, Application Acknowledgement, Net Metering Agreement, Electricity Bill',

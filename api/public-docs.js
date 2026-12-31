@@ -7,6 +7,8 @@ import {
   buildStandardizedFilename,
   sanitizeSlug,
   computeChecklistStats,
+  resolveLinkAccessCode,
+  normalizeAccessCode,
 } from '../src/documentCatalog.js';
 import {
   getDocsSupabase,
@@ -136,10 +138,14 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
           });
         }
 
-        // Public non-sensitive metadata only (no docs, no files until mobile last-4 verified!)
+        // Public non-sensitive metadata only (no docs, no files until passcode verified!)
         if (action === 'status') {
           const sessionToken = getConsumerSessionFromRequest(req);
           const alreadyVerified = Boolean(verifyConsumerSessionToken(sessionToken, link));
+          const isFlat = link.flat_key && String(link.flat_key).toUpperCase() !== 'MAIN';
+          const accessHint = link.proposal_serial_no
+            ? (isFlat ? 'Flat number + proposal number (e.g. A101-1186)' : 'First name + proposal number (e.g. ROHAN-1186)')
+            : (isFlat ? 'Flat number + code shared by your solar team' : 'Passcode shared by your solar team');
           return res.status(200).json({
             success: true,
             flatLabel: link.flat_label,
@@ -150,6 +156,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
             requiresVerification: !alreadyVerified,
             tooManyAttempts: Number(link.failed_attempts || 0) >= MAX_FAILED_ATTEMPTS,
             hasPhoneLast4: Boolean(link.phone_last4 && link.phone_last4.length === 4),
+            accessHint,
           });
         }
 
@@ -245,12 +252,6 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
         }
 
         if (action === 'verify') {
-          if (!link.phone_last4 || link.phone_last4.length !== 4) {
-            return res.status(403).json({
-              success: false,
-              error: 'Registered mobile verification is not configured for this link. Please contact your solar coordinator.',
-            });
-          }
           if (Number(link.failed_attempts || 0) >= MAX_FAILED_ATTEMPTS) {
             return res.status(429).json({
               success: false,
@@ -258,11 +259,27 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
               error: 'Too many failed verification attempts. Please ask your solar coordinator to regenerate the link.',
             });
           }
-          const last4 = String(body.last4 || '').replace(/\D/g, '');
-          if (last4.length !== 4) {
-            return res.status(400).json({ success: false, error: 'Please enter the last 4 digits of your registered mobile number.' });
+          const rawInput = String(body.passcode ?? body.last4 ?? '').trim();
+          const normInput = normalizeAccessCode(rawInput);
+          if (normInput.length < 4) {
+            return res.status(400).json({
+              success: false,
+              error: 'Please enter your passcode (e.g. your name or flat number + proposal number).',
+            });
           }
-          if (!constantTimeEqual(last4, link.phone_last4)) {
+
+          const effectiveCode = resolveLinkAccessCode(link);
+          const normExpected = normalizeAccessCode(effectiveCode);
+          const matchesAccessCode = normExpected.length >= 4 && constantTimeEqual(normInput, normExpected);
+          // Backwards compatibility: allow mobile last-4 for links without a custom access_code saved
+          const matchesLegacyLast4 =
+            !link.access_code &&
+            link.phone_last4 &&
+            link.phone_last4.length === 4 &&
+            /^\d{4}$/.test(normInput) &&
+            constantTimeEqual(normInput, link.phone_last4);
+
+          if (!matchesAccessCode && !matchesLegacyLast4) {
             const nextAttempts = Number(link.failed_attempts || 0) + 1;
             await supabase
               .from('solar_document_links')
@@ -270,7 +287,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
               .eq('id', link.id);
             return res.status(401).json({
               success: false,
-              error: 'The last 4 digits do not match our records. Please try again.',
+              error: 'Incorrect passcode. Check the passcode shared with your link (spaces/hyphens and letter case are ignored).',
               attemptsRemaining: Math.max(0, MAX_FAILED_ATTEMPTS - nextAttempts),
             });
           }

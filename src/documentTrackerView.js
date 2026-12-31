@@ -7,6 +7,7 @@ import {
   TEMPLATE_DOC_CODES,
   DOCUMENT_CATALOG,
   extractLast4Digits,
+  resolveLinkAccessCode,
   normalizeFlatKey,
   formatBytes,
   buildWhatsAppShareUrl,
@@ -113,6 +114,7 @@ export function buildDocumentTrackerIframeHtml({
   };
 
   const baseOrigin = origin || 'https://solarcalculator.cnergy.co.in';
+  const effectivePasscode = link ? (link.effective_access_code || resolveLinkAccessCode(link)) : '';
   const consumerLinkUrl = link?.token
     ? `${baseOrigin}/docs-upload.html?token=${encodeURIComponent(link.token)}`
     : '';
@@ -122,6 +124,7 @@ export function buildDocumentTrackerIframeHtml({
         customerName: link?.customer_name || activeFlat.customerName || lead?.customer_name || 'Customer',
         flatLabel: activeFlat.flatLabel,
         linkUrl: consumerLinkUrl,
+        passcode: effectivePasscode,
         includeLoanDocs: Boolean(link?.include_loan_docs),
       })
     : '';
@@ -149,6 +152,7 @@ export function buildDocumentTrackerIframeHtml({
     activeFlatKey: activeFlat.flatKey,
     activeFlat,
     link,
+    effectivePasscode,
     consumerLinkUrl,
     waUrl,
     checklist,
@@ -416,7 +420,7 @@ function render() {
       "</div>" +
       '<div class="link-row" style="margin-top:8px; justify-content:space-between;">' +
         '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">' +
-          '<span class="meta">Mobile Last-4 Gate: <strong>' + esc(link.phone_last4 || "Not set") + '</strong> <button type="button" class="btn" id="editLast4Btn" style="padding:2px 7px; font-size:10.5px;">Edit</button></span>' +
+          '<span class="meta">Passcode: <strong style="letter-spacing:0.06em; color:#0f766e;">' + esc(DATA.effectivePasscode || "Not set") + '</strong> <button type="button" class="btn" id="editPasscodeBtn" style="padding:2px 7px; font-size:10.5px;">Edit</button></span>' +
           '<label class="toggle-lbl"><input type="checkbox" id="loanToggle" ' + (includeLoan ? "checked" : "") + " /> Include Loan Application Docs</label>" +
         "</div>" +
         '<div class="actions">' +
@@ -501,10 +505,10 @@ function bindEvents() {
       post({ op: "finish_and_archive" });
     }
   });
-  const editLast4Btn = document.getElementById("editLast4Btn");
-  if (editLast4Btn) editLast4Btn.addEventListener("click", () => {
-    const val = prompt("Enter the 4-digit mobile verification code for this customer:", DATA.link?.phone_last4 || "");
-    if (val !== null) post({ op: "update_phone_last4", phoneLast4: val });
+  const editPasscodeBtn = document.getElementById("editPasscodeBtn");
+  if (editPasscodeBtn) editPasscodeBtn.addEventListener("click", () => {
+    const val = prompt("Enter a simple passcode for this customer (e.g. ROHAN-1186 or A101-1186):", DATA.effectivePasscode || "");
+    if (val !== null && val.trim()) post({ op: "update_access_code", accessCode: val.trim() });
   });
   const loanToggle = document.getElementById("loanToggle");
   if (loanToggle) loanToggle.addEventListener("change", (e) => post({ op: "toggle_loan_docs", includeLoanDocs: e.target.checked }));
