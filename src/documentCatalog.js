@@ -32,6 +32,35 @@ export const EXT_TO_MIME = {
 };
 
 export const DOC_STATUSES = ['Pending', 'Uploaded', 'Approved', 'Rejected'];
+export const DOC_TYPES = ['Consumer', 'Vendor', 'Discom'];
+export const DOC_MODES = ['residential', 'commercial'];
+export const PRESET_TEMPLATE_PREFIX = '__custom_preset__:';
+
+export function normalizeDocMode(val) {
+  if (val === false) return 'commercial';
+  if (val === true) return 'residential';
+  const s = String(val || '').trim().toLowerCase();
+  if (s === 'commercial' || s === 'industrial' || s === 'commercial/industrial' || s === 'non_subsidy' || s === 'non-subsidy' || s === 'ci') {
+    return 'commercial';
+  }
+  return 'residential';
+}
+
+export function normalizeDocType(val) {
+  const s = String(val || '').trim().toLowerCase();
+  if (s === 'consumer' || s === 'customer') return 'Consumer';
+  if (s === 'discom' || s === 'msedcl') return 'Discom';
+  return 'Vendor';
+}
+
+export function normalizePresetCategory(val) {
+  const s = String(val || '').trim().toLowerCase();
+  if (s === 'both' || s === 'all') return 'both';
+  if (s === 'commercial' || s === 'industrial' || s === 'commercial/industrial' || s === 'non_subsidy' || s === 'non-subsidy' || s === 'ci') {
+    return 'commercial';
+  }
+  return 'residential';
+}
 
 export const DOC_GROUPS = [
   {
@@ -48,6 +77,16 @@ export const DOC_GROUPS = [
     id: 'loan_application',
     title: 'For Application With Loan',
     subtitle: 'Additional documents required when applying with bank loan financing',
+  },
+  {
+    id: 'commercial_site',
+    title: 'Commercial / Industrial Solar Processing Documents',
+    subtitle: 'Mandatory MSEDCL net-metering, KYC, engineering & commissioning documents',
+  },
+  {
+    id: 'custom_additional',
+    title: 'Additional Preset Documents',
+    subtitle: 'Manually added preset documents for this category',
   },
 ];
 
@@ -320,31 +359,370 @@ export const DOCUMENT_CATALOG = [
   ...LOAN_APPLICATION_DOCUMENTS,
 ];
 
+// Commercial / Industrial (Non-Subsidy) Solar Site Documents
+export const COMMERCIAL_SITE_DOCUMENTS = [
+  {
+    srNo: 1,
+    code: 'ci_electricity_bill',
+    label: 'Latest Electricity Bill (3–6 Months)',
+    type: 'Consumer',
+    group: 'commercial_site',
+    description: 'To be uploaded by consumer (HT/LT commercial or industrial bill)',
+    referenceUrl: null,
+    consumerCanUpload: true,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 2,
+    code: 'ci_gst_certificate',
+    label: 'GST Registration Certificate',
+    type: 'Consumer',
+    group: 'commercial_site',
+    description: 'To be uploaded by consumer (Form GST REG-06)',
+    referenceUrl: null,
+    consumerCanUpload: true,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 3,
+    code: 'ci_pan_company',
+    label: 'Company / Firm PAN Card',
+    type: 'Consumer',
+    group: 'commercial_site',
+    description: 'To be uploaded by consumer (entity / proprietor PAN)',
+    referenceUrl: null,
+    consumerCanUpload: true,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 4,
+    code: 'ci_incorporation_cert',
+    label: 'Certificate of Incorporation / Shop Act / Udyam',
+    type: 'Consumer',
+    group: 'commercial_site',
+    description: 'To be uploaded by consumer (business registration proof)',
+    referenceUrl: null,
+    consumerCanUpload: true,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 5,
+    code: 'ci_auth_letter',
+    label: 'Board Resolution / Authorization Letter & Signatory ID',
+    type: 'Consumer',
+    group: 'commercial_site',
+    description: 'To be uploaded by consumer (authorized signatory letter + Aadhaar/PAN)',
+    referenceUrl: null,
+    consumerCanUpload: true,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 6,
+    code: 'ci_ownership_proof',
+    label: 'Property Ownership Proof / Index II / Lease Agreement',
+    type: 'Consumer',
+    group: 'commercial_site',
+    description: 'To be uploaded by consumer (roof usage right / tax receipt)',
+    referenceUrl: null,
+    consumerCanUpload: true,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 7,
+    code: 'ci_application_acknowledgement',
+    label: 'MSEDCL Application Acknowledgement',
+    type: 'Consumer',
+    group: 'commercial_site',
+    description: 'System Generated',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: false,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 8,
+    code: 'ci_net_metering_agreement',
+    label: 'Net Metering Agreement',
+    type: 'Consumer',
+    group: 'commercial_site',
+    description: 'System Generated',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: false,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 9,
+    code: 'ci_quotation_po',
+    label: 'Quotation / Purchase Order (PO)',
+    type: 'Vendor',
+    group: 'commercial_site',
+    description: 'Format available / Signed PO',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 10,
+    code: 'ci_vendor_customer_agreement',
+    label: 'EPC Contract / Vendor-Customer Agreement',
+    type: 'Vendor',
+    group: 'commercial_site',
+    description: 'Format available',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 11,
+    code: 'ci_sld_layout',
+    label: 'Electrical SLD & Roof Layout Drawing',
+    type: 'Vendor',
+    group: 'commercial_site',
+    description: 'Single Line Diagram & module array layout',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 12,
+    code: 'ci_site_feasibility_report',
+    label: 'Site Feasibility Report',
+    type: 'Vendor',
+    group: 'commercial_site',
+    description: 'System Generated / Engineering Survey Report',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: false,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 13,
+    code: 'ci_feasibility_site_photo',
+    label: 'Pre-Installation Site Photo',
+    type: 'Vendor',
+    group: 'commercial_site',
+    description: 'Geo-tagged pre-installation site photo',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: false,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 14,
+    code: 'ci_photo_solar_pv_plant',
+    label: 'Photo of Installed Solar PV Plant',
+    type: 'Vendor',
+    group: 'commercial_site',
+    description: 'Geo-tagged completion photo',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: false,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 15,
+    code: 'ci_meter_installation_certificate',
+    label: 'Meter Testing & Installation Certificate',
+    type: 'Vendor',
+    group: 'commercial_site',
+    description: 'Net / Generation Meter Test Report',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: false,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 16,
+    code: 'ci_solar_invertor_warranty',
+    label: 'Solar Inverter Datasheet & Warranty',
+    type: 'Vendor',
+    group: 'commercial_site',
+    description: 'Datasheet with Warranty',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 17,
+    code: 'ci_solar_module_warranty',
+    label: 'Solar Module Datasheet & Warranty',
+    type: 'Vendor',
+    group: 'commercial_site',
+    description: 'Datasheet with Warranty',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 18,
+    code: 'ci_cei_approval',
+    label: 'Electrical Inspector (CEI / PWD) Approval',
+    type: 'Discom',
+    group: 'commercial_site',
+    description: 'Statutory safety approval (HT / applicable capacity)',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 19,
+    code: 'ci_feasibility_document',
+    label: 'MSEDCL Technical Feasibility Approval',
+    type: 'Discom',
+    group: 'commercial_site',
+    description: 'System Generated',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 20,
+    code: 'ci_commissioning_report',
+    label: 'Synchronization / Commissioning Certificate (WCR)',
+    type: 'Discom',
+    group: 'commercial_site',
+    description: 'Work Completion & Grid Sync Certificate',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+];
+
+export const ALL_STATIC_DOCUMENTS = [
+  ...DOCUMENT_CATALOG,
+  ...COMMERCIAL_SITE_DOCUMENTS,
+];
+
 export const TEMPLATE_DOC_CODES = DOCUMENT_CATALOG
   .filter((d) => d.hasTemplate)
   .map((d) => d.code);
 
-const DOC_MAP = new Map(DOCUMENT_CATALOG.map((d) => [d.code, d]));
+const DOC_MAP = new Map(ALL_STATIC_DOCUMENTS.map((d) => [d.code, d]));
 
-export function getDocumentDefinition(docCode) {
-  return DOC_MAP.get(String(docCode || '').trim()) || null;
+export function buildCustomPresetDef(preset = {}, srNo = 1) {
+  const code = String(preset.code || preset.doc_code || '').trim();
+  const type = normalizeDocType(preset.type || preset.doc_type || 'Vendor');
+  const category = normalizePresetCategory(preset.category || preset.doc_category || 'both');
+  const isConsumer = type === 'Consumer';
+  return {
+    srNo,
+    code,
+    label: String(preset.label || preset.doc_label || code).trim(),
+    type,
+    group: 'custom_additional',
+    category,
+    description: String(preset.description || (isConsumer ? 'To be uploaded by consumer' : `${type} document`)).trim(),
+    referenceUrl: preset.referenceUrl || preset.reference_url || null,
+    consumerCanUpload: isConsumer,
+    consumerCanDownload: isConsumer,
+    hasTemplate: false,
+    isCustom: true,
+    requiredFor: category === 'both' ? ['residential', 'commercial'] : [category],
+  };
+}
+
+export function filterCustomPresetsForMode(customPresets = [], docMode = 'residential') {
+  const mode = normalizeDocMode(docMode);
+  return (Array.isArray(customPresets) ? customPresets : []).filter((p) => {
+    const cat = normalizePresetCategory(p?.category || p?.doc_category || 'both');
+    return cat === 'both' || cat === mode;
+  });
+}
+
+export function getCatalogForMode(docMode = 'residential', customPresets = []) {
+  const mode = normalizeDocMode(docMode);
+  const base = mode === 'commercial' ? COMMERCIAL_SITE_DOCUMENTS : DOCUMENT_CATALOG;
+  const matchingCustom = filterCustomPresetsForMode(customPresets, mode);
+  const customDefs = matchingCustom.map((p, idx) => buildCustomPresetDef(p, base.length + idx + 1));
+  return [...base, ...customDefs];
+}
+
+export function getDocumentDefinition(docCode, customPresets = []) {
+  const clean = String(docCode || '').trim();
+  const builtIn = DOC_MAP.get(clean);
+  if (builtIn) return builtIn;
+  const found = (Array.isArray(customPresets) ? customPresets : []).find(
+    (p) => String(p?.code || p?.doc_code || '').trim() === clean
+  );
+  return found ? buildCustomPresetDef(found, 99) : null;
 }
 
 /**
  * Matches a Google Drive filename (either standardized or human-uploaded)
  * back to its checklist doc_code for 2-way Drive <-> App sync.
  */
-export function matchDriveFileToDocCode(filename = '') {
+export function matchDriveFileToDocCode(filename = '', docMode = 'residential', customPresets = []) {
   const lower = String(filename || '').toLowerCase().replace(/[_-]+/g, ' ');
   if (!lower.trim()) return null;
+  const mode = normalizeDocMode(docMode);
+  const catalog = getCatalogForMode(mode, customPresets);
 
-  // 1. Exact standardized label match
-  for (const def of DOCUMENT_CATALOG) {
+  // 1. Exact standardized label match (active mode + custom presets first)
+  for (const def of catalog) {
     const lbl = def.label.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     if (lbl && lower.includes(lbl)) return def.code;
   }
 
-  // 2. Practical keyword rules matching common real-world filenames
+  if (mode === 'commercial') {
+    if (/electricity|mseb|msedcl|light\s*bill|\bbill\b/.test(lower)) return 'ci_electricity_bill';
+    if (/\bgst\b|gst\s*reg/.test(lower)) return 'ci_gst_certificate';
+    if (/\bpan\b|pancard/.test(lower)) return 'ci_pan_company';
+    if (/incorporation|shop\s*act|udyam|msme/.test(lower)) return 'ci_incorporation_cert';
+    if (/board\s*res|authoriz|signatory/.test(lower)) return 'ci_auth_letter';
+    if (/ownership|index\s*ii|lease\s*agree|property\s*tax/.test(lower)) return 'ci_ownership_proof';
+    if (/acknowledg/.test(lower)) return 'ci_application_acknowledgement';
+    if (/net\s*meter/.test(lower)) return 'ci_net_metering_agreement';
+    if (/quotation|\bquote\b|\bpo\b|purchase\s*order/.test(lower)) return 'ci_quotation_po';
+    if (/epc|vendor.*agreement|customer.*agreement/.test(lower)) return 'ci_vendor_customer_agreement';
+    if (/\bsld\b|single\s*line|roof\s*layout/.test(lower)) return 'ci_sld_layout';
+    if (/sit(e)?\s*feasibility\s*report/.test(lower)) return 'ci_site_feasibility_report';
+    if (/pre[\s-]*install|feasibility.*photo/.test(lower)) return 'ci_feasibility_site_photo';
+    if (/geo|pv\s*system|pv\s*plant|installed\s*pv/.test(lower)) return 'ci_photo_solar_pv_plant';
+    if (/meter\s*(test|install)|testing\s*cert/.test(lower)) return 'ci_meter_installation_certificate';
+    if (/invert(o|e)r/.test(lower)) return 'ci_solar_invertor_warranty';
+    if (/module\s*warranty|panel\s*warranty/.test(lower)) return 'ci_solar_module_warranty';
+    if (/\bcei\b|electrical\s*inspector|\bpwd\b/.test(lower)) return 'ci_cei_approval';
+    if (/feasibility\s*(letter|doc|approval)/.test(lower)) return 'ci_feasibility_document';
+    if (/commission|\bwcr\b|sync.*cert/.test(lower)) return 'ci_commissioning_report';
+    return null;
+  }
+
+  // 2. Residential keyword rules matching common real-world filenames
   if (/\be\s*token\b|etoken/.test(lower)) return 'etoken';
   if (/acknowledg/.test(lower)) return 'application_acknowledgement';
   if (/net\s*meter/.test(lower)) return 'net_metering_agreement';
@@ -383,16 +761,16 @@ export function isDocActiveForLink(docDef, includeLoanDocs = false) {
 export function isConsumerVisibleDoc(docDef, includeLoanDocs = false) {
   if (!isDocActiveForLink(docDef, includeLoanDocs)) return false;
   if (docDef.type !== 'Consumer') return false;
-  if (/system generated/i.test(String(docDef.description || ''))) return false;
+  if (!docDef.isCustom && /system generated/i.test(String(docDef.description || ''))) return false;
   return Boolean(docDef.consumerCanUpload);
 }
 
-export function getConsumerVisibleDocuments(includeLoanDocs = false) {
-  return DOCUMENT_CATALOG.filter((d) => isConsumerVisibleDoc(d, includeLoanDocs));
+export function getConsumerVisibleDocuments(includeLoanDocs = false, docMode = 'residential', customPresets = []) {
+  return getCatalogForMode(docMode, customPresets).filter((d) => isConsumerVisibleDoc(d, includeLoanDocs));
 }
 
-export function getActiveDocuments(includeLoanDocs = false) {
-  return DOCUMENT_CATALOG.filter((d) => isDocActiveForLink(d, includeLoanDocs));
+export function getActiveDocuments(includeLoanDocs = false, docMode = 'residential', customPresets = []) {
+  return getCatalogForMode(docMode, customPresets).filter((d) => isDocActiveForLink(d, includeLoanDocs));
 }
 
 export function sanitizeSlug(input, fallback = 'DOC') {
@@ -575,13 +953,13 @@ export function normalizeFlatKey(flatKey) {
   return (cleaned || 'MAIN').slice(0, 60);
 }
 
-export function computeChecklistStats(documents = [], includeLoanDocs = false) {
-  const activeDefs = getActiveDocuments(includeLoanDocs);
+export function computeChecklistStats(documents = [], includeLoanDocs = false, docMode = 'residential', customPresets = []) {
+  const activeDefs = getActiveDocuments(includeLoanDocs, docMode, customPresets);
   return computeStatsForDefs(documents, activeDefs);
 }
 
-export function computeConsumerChecklistStats(documents = [], includeLoanDocs = false) {
-  const consumerDefs = getConsumerVisibleDocuments(includeLoanDocs);
+export function computeConsumerChecklistStats(documents = [], includeLoanDocs = false, docMode = 'residential', customPresets = []) {
+  const consumerDefs = getConsumerVisibleDocuments(includeLoanDocs, docMode, customPresets);
   return computeStatsForDefs(documents, consumerDefs);
 }
 

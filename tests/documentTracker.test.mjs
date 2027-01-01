@@ -12,7 +12,10 @@ import {
   SUBSIDY_DISBURSAL_DOCUMENTS,
   LOAN_APPLICATION_DOCUMENTS,
   DOCUMENT_CATALOG,
+  COMMERCIAL_SITE_DOCUMENTS,
   TEMPLATE_DOC_CODES,
+  getCatalogForMode,
+  getConsumerVisibleDocuments,
   validateUploadFile,
   buildStandardizedFilename,
   computeChecklistStats,
@@ -1135,5 +1138,135 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.ok(indexHtml.includes('id="quoSourceBadge"'));
     assert.ok(indexHtml.includes('id="agrSourceBadge"'));
     assert.ok(appSrc.includes("extractProposalSpecsForDocument"));
+  });
+
+  await t.test("10. Commercial/Industrial catalog, Residential rename & custom presets sync to consumer link", async () => {
+    // 10a. Commercial/Industrial catalog has 20 docs; only 6 consumer-upload docs visible to consumers
+    assert.equal(COMMERCIAL_SITE_DOCUMENTS.length, 20);
+    const ciConsumerDocs = getConsumerVisibleDocuments(false, "commercial");
+    assert.equal(ciConsumerDocs.length, 6);
+    assert.ok(ciConsumerDocs.every((d) => d.type === "Consumer" && !/system generated/i.test(d.description)));
+    assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_cei_approval")); // Discom hidden
+    assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_sld_layout")); // Vendor hidden
+    assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_net_metering_agreement")); // System Generated hidden
+
+    // 10b. Drive filename matching in Commercial/Industrial mode
+    assert.equal(matchDriveFileToDocCode("GST_REG_06.pdf", "commercial"), "ci_gst_certificate");
+    assert.equal(matchDriveFileToDocCode("CEI_Approval_Letter.pdf", "commercial"), "ci_cei_approval");
+
+    // 10c. End-to-end custom preset creation: Consumer tag reflects in consumer upload link, Vendor/Discom hidden & blocked
+    const db = createMockSupabase();
+    db.tables.crm_leads = [
+      { id: "lead-ci-1", customer_name: "Apex Factory Pvt Ltd", notes: [{ type: "subsidy_flag_meta", isSubsidy: false, updatedAt: new Date().toISOString() }] },
+    ];
+    const vendorHandler = createDocumentsHandler({ getSupabase: () => db });
+    const publicHandler = createPublicDocsHandler({ getSupabase: () => db });
+    const vendorToken = createVendorToken({ username: "admin", name: "Admin", role: "admin" });
+
+    // Create site link for Commercial/Industrial lead
+    const openRes = createMockRes();
+    await vendorHandler({
+      method: "POST",
+      headers: { "x-vendor-token": vendorToken },
+      body: { action: "open_site", leadId: "lead-ci-1", flatKey: "MAIN", customerName: "Apex Factory Pvt Ltd", isSubsidy: false },
+    }, openRes);
+    assert.equal(openRes.statusCode, 200);
+    assert.equal(openRes.body.docMode, "commercial");
+    assert.equal(openRes.body.checklist.length, 20);
+    const linkToken = openRes.body.link.token;
+
+    // Add custom preset tagged Consumer for Commercial/Industrial
+    const addConsumerPreset = createMockRes();
+    await vendorHandler({
+      method: "POST",
+      headers: { "x-vendor-token": vendorToken },
+      body: {
+        action: "add_preset",
+        leadId: "lead-ci-1",
+        flatKey: "MAIN",
+        docMode: "commercial",
+        label: "Fire Safety NOC",
+        category: "commercial",
+        type: "Consumer",
+        description: "Upload fire safety clearance certificate",
+      },
+    }, addConsumerPreset);
+    assert.equal(addConsumerPreset.statusCode, 200);
+    const consumerPresetCode = addConsumerPreset.body.preset.code;
+    assert.ok(addConsumerPreset.body.checklist.some((d) => d.code === consumerPresetCode && d.type === "Consumer"));
+
+    // Add custom preset tagged Vendor for Both
+    const addVendorPreset = createMockRes();
+    await vendorHandler({
+      method: "POST",
+      headers: { "x-vendor-token": vendorToken },
+      body: {
+        action: "add_preset",
+        leadId: "lead-ci-1",
+        flatKey: "MAIN",
+        docMode: "commercial",
+        label: "Structural Stability Certificate",
+        category: "both",
+        type: "Vendor",
+      },
+    }, addVendorPreset);
+    assert.equal(addVendorPreset.statusCode, 200);
+    const vendorPresetCode = addVendorPreset.body.preset.code;
+    assert.equal(addVendorPreset.body.checklist.length, 22);
+
+    // Templates endpoint must NOT leak __custom_preset__: rows
+    const tplRes = createMockRes();
+    await vendorHandler({ method: "GET", query: { action: "list_templates" }, headers: { "x-vendor-token": vendorToken } }, tplRes);
+    assert.equal(tplRes.body.templates.length, 0);
+
+    // Consumer upload link sees Consumer custom preset (6 + 1 = 7), NOT Vendor custom preset!
+    const pubCheck = createMockRes();
+    await publicHandler({ method: "GET", query: { action: "checklist", token: linkToken } }, pubCheck);
+    assert.equal(pubCheck.statusCode, 200);
+    assert.equal(pubCheck.body.site.docMode, "commercial");
+    assert.equal(pubCheck.body.checklist.length, 7);
+    assert.ok(pubCheck.body.checklist.some((d) => d.code === consumerPresetCode));
+    assert.ok(!pubCheck.body.checklist.some((d) => d.code === vendorPresetCode));
+
+    // Consumer CAN upload the Consumer-tagged custom preset doc
+    const upConsumerOk = createMockRes();
+    await publicHandler({
+      method: "POST",
+      body: { action: "upload", token: linkToken, docCode: consumerPresetCode, filename: "fire_noc.pdf", mimeType: "application/pdf", fileBase64: SAMPLE_PDF_B64 },
+    }, upConsumerOk);
+    assert.equal(upConsumerOk.statusCode, 200);
+    assert.equal(upConsumerOk.body.document.doc_code, consumerPresetCode);
+
+    // Consumer CANNOT upload the Vendor-tagged custom preset doc (403)
+    const upVendorBlocked = createMockRes();
+    await publicHandler({
+      method: "POST",
+      body: { action: "upload", token: linkToken, docCode: vendorPresetCode, filename: "struct.pdf", mimeType: "application/pdf", fileBase64: SAMPLE_PDF_B64 },
+    }, upVendorBlocked);
+    assert.equal(upVendorBlocked.statusCode, 403);
+
+    // Both-category Vendor preset also appears in Residential catalog
+    assert.ok(getCatalogForMode("residential", addVendorPreset.body.customPresets).some((d) => d.code === vendorPresetCode));
+
+    // Delete custom preset removes it cleanly
+    const delRes = createMockRes();
+    await vendorHandler({
+      method: "POST",
+      headers: { "x-vendor-token": vendorToken },
+      body: { action: "delete_preset", leadId: "lead-ci-1", flatKey: "MAIN", docMode: "commercial", docCode: consumerPresetCode },
+    }, delRes);
+    assert.equal(delRes.statusCode, 200);
+    assert.ok(!delRes.body.checklist.some((d) => d.code === consumerPresetCode));
+
+    // Verify Residential / Commercial/Industrial rename & + Add Document UI exist
+    const trackerHtml = buildDocumentTrackerIframeHtml({
+      lead: { id: "lead-ci-1", customer_name: "Apex Factory Pvt Ltd" },
+      flats: [{ flatKey: "MAIN", flatLabel: "Primary Site", customerName: "Apex Factory Pvt Ltd", isSubsidy: false }],
+      checklist: delRes.body.checklist,
+      stats: delRes.body.stats,
+      link: openRes.body.link,
+    });
+    assert.ok(trackerHtml.includes("Commercial/Industrial"));
+    assert.ok(trackerHtml.includes("+ Add Document"));
   });
 });

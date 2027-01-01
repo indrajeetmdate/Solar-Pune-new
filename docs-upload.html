@@ -416,14 +416,14 @@
         <div id="coreDocsCard" class="card">
           <div class="section-head">
             <div>
-              <h3>1. Electricity Bill (Required from Consumer)</h3>
-              <div class="muted">Upload your latest electricity bill with the reference sample linked below</div>
+              <h3 id="coreDocsHeading">1. Electricity Bill (Required from Consumer)</h3>
+              <div class="muted" id="coreDocsSubtitle">Upload your latest electricity bill with the reference sample linked below</div>
             </div>
           </div>
           <div id="coreDocsList" class="doc-list"></div>
         </div>
 
-        <div class="card">
+        <div id="subsidyDocsCard" class="card">
           <div class="section-head">
             <div>
               <h3>2. For Subsidy Disbursal (Required from Consumer)</h3>
@@ -442,6 +442,16 @@
           </div>
           <div id="loanSharedNote" class="shared-note"></div>
           <div id="loanDocsList" class="doc-list"></div>
+        </div>
+
+        <div id="customDocsCard" class="card hidden">
+          <div class="section-head">
+            <div>
+              <h3>Additional Required Documents</h3>
+              <div class="muted">Extra documents requested by your solar coordinator</div>
+            </div>
+          </div>
+          <div id="customDocsList" class="doc-list"></div>
         </div>
       </section>
     </main>
@@ -575,20 +585,43 @@
         el("kpiApproved").textContent = String(stats.approved || 0);
         el("kpiRejected").textContent = String(stats.rejected || 0);
 
-        const coreDocs = list.filter((d) => d.group === "core_site");
+        const isCommercial = site.docMode === "commercial";
+        const coreDocs = list.filter((d) => d.group === "core_site" || d.group === "commercial_site");
         const subsidyDocs = list.filter((d) => d.group === "subsidy_disbursal");
         const loanDocs = list.filter((d) => d.group === "loan_application");
+        const customDocs = list.filter((d) => d.group === "custom_additional");
+
+        if (el("coreDocsHeading")) {
+          el("coreDocsHeading").textContent = isCommercial
+            ? "1. Commercial / Industrial Documents (Required from Consumer)"
+            : "1. Electricity Bill (Required from Consumer)";
+        }
+        if (el("coreDocsSubtitle")) {
+          el("coreDocsSubtitle").textContent = isCommercial
+            ? "Upload your company/site documents below (PDF, JPG, PNG, WEBP — max 300 KB each)"
+            : "Upload your latest electricity bill with the reference sample linked below";
+        }
 
         el("coreDocsCard").classList.toggle("hidden", coreDocs.length === 0);
         el("coreDocsList").innerHTML = coreDocs.map((d) => renderDocItem(d, isLocked)).join("");
-        el("subsidyDocsList").innerHTML = subsidyDocs.map((d) => renderDocItem(d, isLocked)).join("");
 
-        const showLoan = Boolean(site.includeLoanDocs && loanDocs.length > 0);
+        const showSubsidyCard = !isCommercial && subsidyDocs.length > 0;
+        if (el("subsidyDocsCard")) el("subsidyDocsCard").classList.toggle("hidden", !showSubsidyCard);
+        if (showSubsidyCard) el("subsidyDocsList").innerHTML = subsidyDocs.map((d) => renderDocItem(d, isLocked)).join("");
+
+        const showLoan = !isCommercial && Boolean(site.includeLoanDocs && loanDocs.length > 0);
         el("loanSectionCard").classList.toggle("hidden", !showLoan);
         if (showLoan) {
           const sharedStatus = subsidyDocs.map((d) => escapeHtml(d.label) + ": <strong>" + escapeHtml(d.status) + "</strong>").join(" · ");
           el("loanSharedNote").innerHTML = "<strong>Also required for Loan Application (uploaded in Section 2 — no duplicate upload needed):</strong><br/>" + sharedStatus;
           el("loanDocsList").innerHTML = loanDocs.map((d) => renderDocItem(d, isLocked)).join("");
+        }
+
+        if (el("customDocsCard")) {
+          el("customDocsCard").classList.toggle("hidden", customDocs.length === 0);
+          if (customDocs.length > 0) {
+            el("customDocsList").innerHTML = customDocs.map((d) => renderDocItem(d, isLocked)).join("");
+          }
         }
 
         document.querySelectorAll("[data-upload-code]").forEach((btn) => {

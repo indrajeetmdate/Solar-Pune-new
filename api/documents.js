@@ -2,7 +2,9 @@ import {
   STORAGE_BUCKET,
   DOCUMENT_CATALOG,
   TEMPLATE_DOC_CODES,
+  getCatalogForMode,
   getDocumentDefinition,
+  normalizeDocMode,
   validateUploadFile,
   buildStandardizedFilename,
   extractLast4Digits,
@@ -14,6 +16,12 @@ import {
   computeChecklistStats,
   buildZipUint8Array,
 } from '../src/documentCatalog.js';
+import {
+  fetchTemplatesAndPresets,
+  fetchCustomPresetsOnly,
+  saveCustomPreset,
+  deleteCustomPreset,
+} from './_docPresets.js';
 import {
   getDocsSupabase,
   getVendorFromRequest,
@@ -37,7 +45,7 @@ import {
 } from './_gdriveApi.js';
 import { matchDriveFileToDocCode } from '../src/documentCatalog.js';
 
-function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
+function mergeChecklist(docs = [], templates = [], includeLoanDocs = false, docMode = 'residential', customPresets = []) {
   const byCode = new Map();
   for (const row of Array.isArray(docs) ? docs : []) {
     if (row && row.doc_code) byCode.set(row.doc_code, row);
@@ -46,7 +54,9 @@ function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
   for (const tpl of Array.isArray(templates) ? templates : []) {
     if (tpl && tpl.doc_code) tplByCode.set(tpl.doc_code, tpl);
   }
-  return DOCUMENT_CATALOG.map((def) => {
+  const mode = normalizeDocMode(docMode);
+  const catalog = getCatalogForMode(mode, customPresets);
+  return catalog.map((def) => {
     const row = byCode.get(def.code) || null;
     const tpl = tplByCode.get(def.code) || null;
     const active = def.group !== 'loan_application' || Boolean(includeLoanDocs);
@@ -56,6 +66,8 @@ function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
       label: def.label,
       type: def.type,
       group: def.group,
+      category: def.category || mode,
+      isCustom: Boolean(def.isCustom),
       description: def.description,
       referenceUrl: def.referenceUrl || null,
       hasTemplate: Boolean(def.hasTemplate),
@@ -89,14 +101,7 @@ function mergeChecklist(docs = [], templates = [], includeLoanDocs = false) {
 }
 
 async function fetchTemplates(supabase) {
-  const { data, error } = await supabase
-    .from('solar_document_templates')
-    .select('doc_code, doc_label, storage_path, stored_filename, original_filename, mime_type, size_bytes, uploaded_by_name, uploaded_at, updated_at');
-  if (error) {
-    if (isMissingTableError(error)) return { templates: [], migrationRequired: true };
-    throw error;
-  }
-  return { templates: data || [], migrationRequired: false };
+  return fetchTemplatesAndPresets(supabase);
 }
 
 /**
@@ -105,7 +110,7 @@ async function fetchTemplates(supabase) {
  *   - Files added directly on Drive -> matched to doc_code and added to solar_site_documents
  *   - Unmatched files on Drive -> returned in unmatchedDriveFiles so every Drive file is visible!
  */
-async function syncDocsWithGoogleDrive({ supabase, link, docs = [], driveMeta }) {
+async function syncDocsWithGoogleDrive({ supabase, link, docs = [], driveMeta, customPresets = [] }) {
   if (!isGDriveApiConfigured() || !link || !driveMeta?.folderName) {
     return { docs, unmatchedDriveFiles: [], driveSynced: false, driveFolderName: driveMeta?.folderName || null };
   }
@@ -134,11 +139,12 @@ async function syncDocsWithGoogleDrive({ supabase, link, docs = [], driveMeta })
     // 2. Discover new files added directly on Google Drive
     const occupiedCodes = new Set(keptDocs.map((d) => d.doc_code));
     const unmatchedDriveFiles = [];
-    const bucketLabel = driveMeta.isSubsidy ? 'Subsidy' : 'Non-Subsidy';
+    const bucketLabel = driveMeta.isSubsidy ? 'Residential' : 'Commercial/Industrial';
+    const docMode = driveMeta.isSubsidy ? 'residential' : 'commercial';
 
     for (const file of files || []) {
       if (trackedFileIds.has(file.id)) continue;
-      const matchedCode = matchDriveFileToDocCode(file.name);
+      const matchedCode = matchDriveFileToDocCode(file.name, docMode, customPresets);
       if (matchedCode && !occupiedCodes.has(matchedCode)) {
         const nowIso = file.modifiedTime || new Date().toISOString();
         const upsertRow = {
@@ -236,6 +242,14 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
       if (req.method === 'GET') {
         const query = req.query || {};
         const action = String(query.action || 'get_site');
+
+        if (action === 'list_presets') {
+          const { customPresets, migrationRequired } = await fetchTemplates(supabase);
+          if (migrationRequired) {
+            return res.status(200).json({ success: false, migrationRequired: true, customPresets: [] });
+          }
+          return res.status(200).json({ success: true, customPresets });
+        }
 
         if (action === 'list_templates') {
           const { templates, migrationRequired } = await fetchTemplates(supabase);
@@ -394,15 +408,19 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             throw firstErr;
           }
           const includeLoanDocs = Boolean(link?.include_loan_docs);
-          const checklist = mergeChecklist(docs || [], tplRes.templates, includeLoanDocs);
-          const stats = computeChecklistStats(docs || [], includeLoanDocs);
+          const customPresets = tplRes.customPresets || [];
+          const docMode = normalizeDocMode(query.docMode !== undefined ? query.docMode : (query.isSubsidy !== undefined ? query.isSubsidy !== 'false' : 'residential'));
+          const checklist = mergeChecklist(docs || [], tplRes.templates, includeLoanDocs, docMode, customPresets);
+          const stats = computeChecklistStats(docs || [], includeLoanDocs, docMode, customPresets);
           const enrichedLink = link ? { ...link, effective_access_code: resolveLinkAccessCode(link) } : null;
           return res.status(200).json({
             success: true,
             link: enrichedLink,
+            docMode,
             checklist,
             stats,
             templates: tplRes.templates,
+            customPresets,
           });
         }
 
@@ -566,6 +584,23 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
           let docs = rawDocs || [];
           let unmatchedDriveFiles = [];
           let driveSynced = false;
+          const customPresets = tplRes.customPresets || [];
+          let resolvedIsSubsidy = typeof body.isSubsidy === 'boolean' ? body.isSubsidy : undefined;
+          if (resolvedIsSubsidy === undefined) {
+            try {
+              const metaProbe = await resolveProposalDriveMeta(supabase, {
+                leadId,
+                proposalSerialNo: body.proposalSerialNo || link.proposal_serial_no || '',
+                flatKey,
+                customerName: body.customerName || link.customer_name || 'Customer',
+                consumerNumber: body.consumerNumber || '',
+              });
+              resolvedIsSubsidy = metaProbe.isSubsidy;
+            } catch (_) {
+              resolvedIsSubsidy = true;
+            }
+          }
+          const docMode = normalizeDocMode(body.docMode || resolvedIsSubsidy);
           if (body.syncDrive === true && isGDriveApiConfigured()) {
             const driveMeta = await resolveProposalDriveMeta(supabase, {
               leadId,
@@ -573,9 +608,9 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
               flatKey,
               customerName: body.customerName || link.customer_name || 'Customer',
               consumerNumber: body.consumerNumber || '',
-              isSubsidy: typeof body.isSubsidy === 'boolean' ? body.isSubsidy : undefined,
+              isSubsidy: docMode === 'residential',
             });
-            const syncRes = await syncDocsWithGoogleDrive({ supabase, link, docs, driveMeta });
+            const syncRes = await syncDocsWithGoogleDrive({ supabase, link, docs, driveMeta, customPresets });
             docs = syncRes.docs;
             unmatchedDriveFiles = syncRes.unmatchedDriveFiles;
             driveSynced = syncRes.driveSynced;
@@ -585,9 +620,11 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
           return res.status(200).json({
             success: true,
             link: link ? { ...link, effective_access_code: resolveLinkAccessCode(link) } : null,
-            checklist: mergeChecklist(docs, tplRes.templates, includeLoanDocs),
-            stats: computeChecklistStats(docs, includeLoanDocs),
+            docMode,
+            checklist: mergeChecklist(docs, tplRes.templates, includeLoanDocs, docMode, customPresets),
+            stats: computeChecklistStats(docs, includeLoanDocs, docMode, customPresets),
             templates: tplRes.templates,
+            customPresets,
             unmatchedDriveFiles,
             driveSynced,
           });
@@ -603,6 +640,7 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             fetchTemplates(supabase),
           ]);
           if (!link) return res.status(404).json({ success: false, error: 'Document link not found.' });
+          const customPresets = tplRes.customPresets || [];
           const driveMeta = await resolveProposalDriveMeta(supabase, {
             leadId,
             proposalSerialNo: body.proposalSerialNo || link.proposal_serial_no || '',
@@ -611,19 +649,90 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
             consumerNumber: body.consumerNumber || '',
             isSubsidy: typeof body.isSubsidy === 'boolean' ? body.isSubsidy : undefined,
           });
-          const syncRes = await syncDocsWithGoogleDrive({ supabase, link, docs: rawDocs || [], driveMeta });
+          const docMode = normalizeDocMode(body.docMode || driveMeta.isSubsidy);
+          const syncRes = await syncDocsWithGoogleDrive({ supabase, link, docs: rawDocs || [], driveMeta, customPresets });
           const includeLoanDocs = Boolean(link.include_loan_docs);
           return res.status(200).json({
             success: true,
             link: { ...link, effective_access_code: resolveLinkAccessCode(link) },
-            checklist: mergeChecklist(syncRes.docs, tplRes.templates, includeLoanDocs),
-            stats: computeChecklistStats(syncRes.docs, includeLoanDocs),
+            docMode,
+            checklist: mergeChecklist(syncRes.docs, tplRes.templates, includeLoanDocs, docMode, customPresets),
+            stats: computeChecklistStats(syncRes.docs, includeLoanDocs, docMode, customPresets),
             templates: tplRes.templates,
+            customPresets,
             unmatchedDriveFiles: syncRes.unmatchedDriveFiles,
             driveSynced: syncRes.driveSynced,
             driveSyncError: syncRes.driveSyncError || null,
             driveFolderName: syncRes.driveFolderName || null,
           });
+        }
+
+        if (action === 'add_preset') {
+          try {
+            const preset = await saveCustomPreset(supabase, {
+              label: body.label,
+              type: body.type,
+              category: body.category,
+              description: body.description,
+              referenceUrl: body.referenceUrl,
+              createdBy: vendor.name || vendor.username || 'Vendor',
+            });
+            const tplRes = await fetchTemplates(supabase);
+            const customPresets = tplRes.customPresets || [];
+            const docMode = normalizeDocMode(body.docMode !== undefined ? body.docMode : body.isSubsidy);
+            let docs = [];
+            let link = null;
+            if (body.leadId) {
+              const fk = normalizeFlatKey(body.flatKey || 'MAIN');
+              const [lRes, dRes] = await Promise.all([
+                supabase.from('solar_document_links').select('*').eq('lead_id', String(body.leadId)).eq('flat_key', fk).maybeSingle(),
+                supabase.from('solar_site_documents').select('*').eq('lead_id', String(body.leadId)).eq('flat_key', fk),
+              ]);
+              link = lRes.data || null;
+              docs = dRes.data || [];
+            }
+            const includeLoanDocs = Boolean(link?.include_loan_docs);
+            return res.status(200).json({
+              success: true,
+              preset,
+              customPresets,
+              docMode,
+              checklist: body.leadId ? mergeChecklist(docs, tplRes.templates, includeLoanDocs, docMode, customPresets) : undefined,
+              stats: body.leadId ? computeChecklistStats(docs, includeLoanDocs, docMode, customPresets) : undefined,
+            });
+          } catch (pErr) {
+            return res.status(400).json({ success: false, error: pErr?.message || 'Could not add document preset.' });
+          }
+        }
+
+        if (action === 'delete_preset') {
+          try {
+            await deleteCustomPreset(supabase, body.docCode || body.code);
+            const tplRes = await fetchTemplates(supabase);
+            const customPresets = tplRes.customPresets || [];
+            const docMode = normalizeDocMode(body.docMode !== undefined ? body.docMode : body.isSubsidy);
+            let docs = [];
+            let link = null;
+            if (body.leadId) {
+              const fk = normalizeFlatKey(body.flatKey || 'MAIN');
+              const [lRes, dRes] = await Promise.all([
+                supabase.from('solar_document_links').select('*').eq('lead_id', String(body.leadId)).eq('flat_key', fk).maybeSingle(),
+                supabase.from('solar_site_documents').select('*').eq('lead_id', String(body.leadId)).eq('flat_key', fk),
+              ]);
+              link = lRes.data || null;
+              docs = dRes.data || [];
+            }
+            const includeLoanDocs = Boolean(link?.include_loan_docs);
+            return res.status(200).json({
+              success: true,
+              customPresets,
+              docMode,
+              checklist: body.leadId ? mergeChecklist(docs, tplRes.templates, includeLoanDocs, docMode, customPresets) : undefined,
+              stats: body.leadId ? computeChecklistStats(docs, includeLoanDocs, docMode, customPresets) : undefined,
+            });
+          } catch (pErr) {
+            return res.status(400).json({ success: false, error: pErr?.message || 'Could not delete document preset.' });
+          }
         }
 
         if (action === 'ensure_link') {
@@ -870,7 +979,11 @@ export function createDocumentsHandler({ getSupabase = getDocsSupabase, archiver
           const leadId = String(body.leadId || '').trim();
           const flatKey = normalizeFlatKey(body.flatKey || 'MAIN');
           const docCode = String(body.docCode || '').trim();
-          const docDef = getDocumentDefinition(docCode);
+          let docDef = getDocumentDefinition(docCode);
+          if (!docDef && docCode.startsWith('custom_')) {
+            const customPresets = await fetchCustomPresetsOnly(supabase);
+            docDef = getDocumentDefinition(docCode, customPresets);
+          }
           if (!leadId || !docDef) {
             return res.status(400).json({ success: false, error: 'Valid leadId and docCode are required.' });
           }

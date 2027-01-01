@@ -180,6 +180,7 @@ export function buildDocumentTrackerIframeHtml({
     });
 
   const isSubsidyMode = activeFlat.isSubsidy !== false;
+  const docMode = isSubsidyMode ? 'residential' : 'commercial';
   const driveFolderPreview = activeFlat.consumerNumber
     ? `${activeFlat.customerName || lead?.customer_name || 'Customer'} ${activeFlat.consumerNumber}`
     : `${activeFlat.customerName || lead?.customer_name || 'Customer'}`;
@@ -193,6 +194,7 @@ export function buildDocumentTrackerIframeHtml({
     activeFlatKey: activeFlat.flatKey,
     activeFlat,
     isSubsidyMode,
+    docMode,
     driveFolderPreview,
     link,
     effectivePasscode,
@@ -283,6 +285,7 @@ const DATA = ${serialized};
 let pendingDocCode = "";
 let pendingTplCode = "";
 let tplDrawerOpen = false;
+let addPresetDrawerOpen = false;
 
 function esc(str) {
   return String(str == null ? "" : str)
@@ -368,22 +371,28 @@ function renderRows(docs, dimInactive) {
       : "";
     const genBtn = d.code === "dcr_declaration"
       ? '<button type="button" class="btn btn-ref" data-gen-dcr="1" title="Generate Annexure-I DCR Declaration PDF">📝 Create</button>'
-      : (d.code === "quotation_document"
+      : (d.code === "quotation_document" || d.code === "ci_quotation_po"
           ? '<button type="button" class="btn btn-ref" data-gen-quo="1" title="Generate Commercial Quotation PDF (30/60/10)">📝 Create</button>'
-          : (d.code === "vendor_customer_agreement"
-              ? '<button type="button" class="btn btn-ref" data-gen-agr="1" title="Generate Annexure 2 Vendor &amp; Customer Agreement PDF (30/60/10)">📝 Create</button>'
+          : (d.code === "vendor_customer_agreement" || d.code === "ci_vendor_customer_agreement"
+              ? '<button type="button" class="btn btn-ref" data-gen-agr="1" title="Generate Vendor &amp; Customer Agreement PDF (30/60/10)">📝 Create</button>'
               : ""));
+    const customBadge = d.isCustom
+      ? ' <span class="pill" style="background:#fef9c3; color:#854d0e; font-size:9.5px;">Custom</span>'
+      : "";
+    const delPresetBtn = d.isCustom
+      ? '<button type="button" class="btn btn-danger" data-del-preset="' + esc(d.code) + '" title="Remove custom preset document from checklist">Remove</button>'
+      : "";
     return (
       '<tr class="' + (inactive ? "row-inactive" : "") + '">' +
         "<td><strong>" + esc(d.srNo) + "</strong></td>" +
-        "<td><strong>" + esc(d.label) + "</strong>" + (inactive ? ' <span class="meta">(Loan off)</span>' : "") + meta + rej + "</td>" +
+        "<td><strong>" + esc(d.label) + "</strong>" + customBadge + (inactive ? ' <span class="meta">(Loan off)</span>' : "") + meta + rej + "</td>" +
         '<td><span class="pill ' + typeClass(d.type) + '">' + esc(d.type) + "</span></td>" +
         '<td><span class="pill ' + stClass(d.status) + '">' + esc(d.status || "Pending") + "</span></td>" +
         '<td><div class="actions">' + refBtn + tplBadge + "</div></td>" +
         '<td><div class="actions">' +
           genBtn +
           '<button type="button" class="btn btn-primary" data-up-code="' + esc(d.code) + '">' + (d.hasFile ? "↻ Replace" : "↑ Upload") + "</button>" +
-          dlBtn + approveBtn + rejectBtn + delBtn +
+          dlBtn + approveBtn + rejectBtn + delBtn + delPresetBtn +
         "</div></td>" +
       "</tr>"
     );
@@ -437,10 +446,39 @@ function render() {
   }
 
   const stats = DATA.stats || { total: 17, submitted: 0, approved: 0, rejected: 0, pending: 17, progressPct: 0 };
-  const coreDocs = (DATA.checklist || []).filter((d) => d.group === "core_site");
-  const subsidyDocs = (DATA.checklist || []).filter((d) => d.group === "subsidy_disbursal");
-  const loanDocs = (DATA.checklist || []).filter((d) => d.group === "loan_application");
+  const isCommercial = DATA.docMode === "commercial" || !DATA.isSubsidyMode;
+  const allDocs = Array.isArray(DATA.checklist) ? DATA.checklist : [];
+  const coreDocs = allDocs.filter((d) => d.group === "core_site");
+  const commercialDocs = allDocs.filter((d) => d.group === "commercial_site");
+  const subsidyDocs = allDocs.filter((d) => d.group === "subsidy_disbursal");
+  const loanDocs = allDocs.filter((d) => d.group === "loan_application");
+  const customDocs = allDocs.filter((d) => d.group === "custom_additional");
   const sharedSummary = subsidyDocs.map((d) => esc(d.label) + ": <strong>" + esc(d.status) + "</strong>").join(" · ");
+
+  const addPresetHtml = addPresetDrawerOpen
+    ? '<div class="tpl-drawer" style="background:#f8fafc; border:1px solid #cbd5e1;">' +
+        '<div class="section-title"><span>+ Add Document to Preset Checklist</span><button type="button" class="btn" id="closeAddPresetBtn">Close</button></div>' +
+        '<div style="display:grid; grid-template-columns:1.5fr 1fr 1fr; gap:8px; margin-bottom:8px;">' +
+          '<input type="text" id="presetLabelInput" class="link-input" placeholder="Document name (e.g. Structural Stability Certificate)" />' +
+          '<select id="presetCategoryInput" class="link-input" style="font-family:inherit;">' +
+            '<option value="' + (isCommercial ? "commercial" : "residential") + '">' + (isCommercial ? "Commercial/Industrial" : "Residential") + '</option>' +
+            '<option value="' + (isCommercial ? "residential" : "commercial") + '">' + (isCommercial ? "Residential" : "Commercial/Industrial") + '</option>' +
+            '<option value="both">Both Presets</option>' +
+          '</select>' +
+          '<select id="presetTypeInput" class="link-input" style="font-family:inherit;">' +
+            '<option value="Consumer">Consumer (Shows in Upload Link)</option>' +
+            '<option value="Vendor">Vendor (Internal only)</option>' +
+            '<option value="Discom">Discom (Internal only)</option>' +
+          '</select>' +
+        '</div>' +
+        '<div style="display:grid; grid-template-columns:1.3fr 1fr auto; gap:8px;">' +
+          '<input type="text" id="presetDescInput" class="link-input" placeholder="Short description (optional)" />' +
+          '<input type="url" id="presetRefInput" class="link-input" placeholder="Reference link https://... (optional)" />' +
+          '<button type="button" class="btn btn-primary" id="submitAddPresetBtn">+ Save Preset</button>' +
+        '</div>' +
+        '<div class="meta" style="margin-top:6px;">Tip: Documents tagged <strong>Consumer</strong> automatically appear on the consumer upload portal link for matching Residential / Commercial/Industrial sites.</div>' +
+      '</div>'
+    : "";
 
   const tplHtml = tplDrawerOpen
     ? '<div class="tpl-drawer">' +
@@ -474,13 +512,14 @@ function render() {
       '<div class="link-row" style="margin-top:8px; justify-content:space-between;">' +
         '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">' +
           '<span class="meta" style="color:#0f766e; font-weight:700;">🔓 Passwordless secure link</span>' +
-          '<button type="button" class="btn ' + (DATA.isSubsidyMode ? "btn-approve" : "btn-warn") + '" id="subsidyToggleBtn" title="Click to switch Google Drive folder between Subsidy and Non-Subsidy">' +
-            (DATA.isSubsidyMode ? "🟢 Subsidy" : "⚪ Non-Subsidy") +
+          '<button type="button" class="btn ' + (DATA.isSubsidyMode ? "btn-approve" : "btn-warn") + '" id="subsidyToggleBtn" title="Click to switch preset &amp; Google Drive folder between Residential and Commercial/Industrial">' +
+            (DATA.isSubsidyMode ? "🏠 Residential" : "🏭 Commercial/Industrial") +
           "</button>" +
-          '<span class="meta">Drive folder: <strong>' + (DATA.isSubsidyMode ? "Subsidy" : "Non-Subsidy") + " / " + esc(DATA.driveFolderPreview || "") + "</strong></span>" +
-          '<label class="toggle-lbl"><input type="checkbox" id="loanToggle" ' + (includeLoan ? "checked" : "") + " /> Include Loan Application Docs</label>" +
+          '<span class="meta">Drive folder: <strong>' + (DATA.isSubsidyMode ? "Residential" : "Commercial/Industrial") + " / " + esc(DATA.driveFolderPreview || "") + "</strong></span>" +
+          (DATA.isSubsidyMode ? '<label class="toggle-lbl"><input type="checkbox" id="loanToggle" ' + (includeLoan ? "checked" : "") + " /> Include Loan Application Docs</label>" : "") +
         "</div>" +
         '<div class="actions">' +
+          '<button type="button" class="btn btn-primary" id="toggleAddPresetBtn">+ Add Document</button>' +
           '<button type="button" class="btn" id="toggleTplBtn">📁 Blank Templates</button>' +
           '<button type="button" class="btn" id="zipBtn">↓ Download All ZIP</button>' +
           '<button type="button" class="btn btn-ref" id="syncDriveBtn" title="2-way sync with Google Drive folder">↻ Sync Drive</button>' +
@@ -504,25 +543,41 @@ function render() {
       linkControls +
     "</div>" +
     tplHtml +
-    '<div class="card">' +
-      '<div class="section-title"><span>1. Solar Site Processing Documents (14 Documents)</span><span class="meta">Max 300 KB · PDF / JPG / PNG / WEBP · Overwrite latest</span></div>' +
-      "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Reference / Format</th><th>Actions</th></tr></thead><tbody>" +
-        renderRows(coreDocs, false) +
-      "</tbody></table>" +
-    "</div>" +
-    '<div class="card">' +
-      '<div class="section-title"><span>2. For Subsidy Disbursal (Consumer Required)</span><span class="meta">Shared with Loan Application</span></div>' +
-      "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Ref</th><th>Actions</th></tr></thead><tbody>" +
-        renderRows(subsidyDocs, false) +
-      "</tbody></table>" +
-    "</div>" +
-    '<div class="card">' +
-      '<div class="section-title"><span>3. For Application With Loan</span><span class="meta">' + (includeLoan ? "Active for this flat" : "Turn on Loan toggle above to require") + "</span></div>" +
-      '<div class="banner" style="background:#f0f9ff; border:1px dashed #7dd3fc; color:#0c4a6e;">Also required for Loan (reused from Section 2 — no duplicate upload): ' + sharedSummary + "</div>" +
-      "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Ref</th><th>Actions</th></tr></thead><tbody>" +
-        renderRows(loanDocs, true) +
-      "</tbody></table>" +
-    "</div>" +
+    addPresetHtml +
+    (isCommercial
+      ? '<div class="card">' +
+          '<div class="section-title"><span>1. Commercial / Industrial Solar Processing Documents (' + esc(commercialDocs.length) + ' Documents)</span><span class="meta">Max 300 KB · PDF / JPG / PNG / WEBP · Overwrite latest</span></div>' +
+          "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Reference / Format</th><th>Actions</th></tr></thead><tbody>" +
+            renderRows(commercialDocs, false) +
+          "</tbody></table>" +
+        "</div>"
+      : '<div class="card">' +
+          '<div class="section-title"><span>1. Residential Solar Site Processing Documents (' + esc(coreDocs.length) + ' Documents)</span><span class="meta">Max 300 KB · PDF / JPG / PNG / WEBP · Overwrite latest</span></div>' +
+          "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Reference / Format</th><th>Actions</th></tr></thead><tbody>" +
+            renderRows(coreDocs, false) +
+          "</tbody></table>" +
+        "</div>" +
+        '<div class="card">' +
+          '<div class="section-title"><span>2. For Subsidy Disbursal (Consumer Required)</span><span class="meta">Shared with Loan Application</span></div>' +
+          "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Ref</th><th>Actions</th></tr></thead><tbody>" +
+            renderRows(subsidyDocs, false) +
+          "</tbody></table>" +
+        "</div>" +
+        '<div class="card">' +
+          '<div class="section-title"><span>3. For Application With Loan</span><span class="meta">' + (includeLoan ? "Active for this flat" : "Turn on Loan toggle above to require") + "</span></div>" +
+          '<div class="banner" style="background:#f0f9ff; border:1px dashed #7dd3fc; color:#0c4a6e;">Also required for Loan (reused from Section 2 — no duplicate upload): ' + sharedSummary + "</div>" +
+          "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Ref</th><th>Actions</th></tr></thead><tbody>" +
+            renderRows(loanDocs, true) +
+          "</tbody></table>" +
+        "</div>") +
+    (customDocs.length > 0
+      ? '<div class="card">' +
+          '<div class="section-title"><span>Additional Preset Documents (' + esc(customDocs.length) + ')</span><span class="meta">Consumer-tagged docs appear automatically in the consumer upload link</span></div>' +
+          "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Ref</th><th>Actions</th></tr></thead><tbody>" +
+            renderRows(customDocs, false) +
+          "</tbody></table>" +
+        "</div>"
+      : "") +
     (Array.isArray(DATA.unmatchedDriveFiles) && DATA.unmatchedDriveFiles.length > 0
       ? '<div class="card">' +
           '<div class="section-title"><span>☁️ Additional Files Found on Google Drive</span><span class="meta">Synced live from customer folder</span></div>' +
@@ -583,8 +638,31 @@ function bindEvents() {
   const subsidyToggleBtn = document.getElementById("subsidyToggleBtn");
   if (subsidyToggleBtn) subsidyToggleBtn.addEventListener("click", () => {
     const nextVal = !DATA.isSubsidyMode;
-    toast("Switching Drive folder to " + (nextVal ? "Subsidy" : "Non-Subsidy") + "…");
+    toast("Switching preset & Drive folder to " + (nextVal ? "Residential" : "Commercial/Industrial") + "…");
     post({ op: "toggle_subsidy_mode", isSubsidy: nextVal });
+  });
+  const toggleAddPresetBtn = document.getElementById("toggleAddPresetBtn");
+  if (toggleAddPresetBtn) toggleAddPresetBtn.addEventListener("click", () => { addPresetDrawerOpen = !addPresetDrawerOpen; render(); });
+  const closeAddPresetBtn = document.getElementById("closeAddPresetBtn");
+  if (closeAddPresetBtn) closeAddPresetBtn.addEventListener("click", () => { addPresetDrawerOpen = false; render(); });
+  const submitAddPresetBtn = document.getElementById("submitAddPresetBtn");
+  if (submitAddPresetBtn) submitAddPresetBtn.addEventListener("click", () => {
+    const label = (document.getElementById("presetLabelInput")?.value || "").trim();
+    const category = document.getElementById("presetCategoryInput")?.value || (DATA.isSubsidyMode ? "residential" : "commercial");
+    const type = document.getElementById("presetTypeInput")?.value || "Consumer";
+    const description = (document.getElementById("presetDescInput")?.value || "").trim();
+    const referenceUrl = (document.getElementById("presetRefInput")?.value || "").trim();
+    if (!label) { toast("Please enter a document name."); return; }
+    submitAddPresetBtn.disabled = true;
+    addPresetDrawerOpen = false;
+    post({ op: "add_preset", label, category, type, description, referenceUrl });
+  });
+  document.querySelectorAll("[data-del-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (confirm("Remove this custom preset document from the checklist? Existing uploaded files stay on Drive.")) {
+        post({ op: "delete_preset", docCode: btn.getAttribute("data-del-preset") });
+      }
+    });
   });
   const zipBtn = document.getElementById("zipBtn");
   if (zipBtn) zipBtn.addEventListener("click", () => post({ op: "download_zip" }));

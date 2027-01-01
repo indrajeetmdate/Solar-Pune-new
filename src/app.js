@@ -5280,8 +5280,8 @@ function renderCrmLeadsTable(leads) {
             <option value="lost" ${lead.status === "lost" ? "selected" : ""}>🔴 Lost / Dropped</option>
           </select>
           <div style="margin-top: 3px;">
-            <button type="button" class="crm-subsidy-toggle-btn" data-lead-id="${lead.id}" data-is-subsidy="${getLeadSubsidyFlag(lead, true) ? "1" : "0"}" title="Toggle Google Drive folder: Subsidy vs Non-Subsidy" style="padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 700; cursor: pointer; border: 1px solid ${getLeadSubsidyFlag(lead, true) ? "#6ee7b7" : "#cbd5e1"}; background: ${getLeadSubsidyFlag(lead, true) ? "#ecfdf5" : "#f1f5f9"}; color: ${getLeadSubsidyFlag(lead, true) ? "#047857" : "#475569"};">
-              ${getLeadSubsidyFlag(lead, true) ? "🟢 Subsidy" : "⚪ Non-Subsidy"}
+            <button type="button" class="crm-subsidy-toggle-btn" data-lead-id="${lead.id}" data-is-subsidy="${getLeadSubsidyFlag(lead, true) ? "1" : "0"}" title="Toggle document preset &amp; Drive folder: Residential vs Commercial/Industrial" style="padding: 1px 6px; border-radius: 999px; font-size: 9.5px; font-weight: 700; cursor: pointer; border: 1px solid ${getLeadSubsidyFlag(lead, true) ? "#6ee7b7" : "#cbd5e1"}; background: ${getLeadSubsidyFlag(lead, true) ? "#ecfdf5" : "#f1f5f9"}; color: ${getLeadSubsidyFlag(lead, true) ? "#047857" : "#475569"};">
+              ${getLeadSubsidyFlag(lead, true) ? "🏠 Residential" : "🏭 Commercial/Industrial"}
             </button>
           </div>
         </td>
@@ -5379,7 +5379,7 @@ function renderCrmLeadsTable(leads) {
           } catch (_) {}
         }
         await renderCrmDashboard();
-        showLoadToast(`Drive folder set to ${nextVal ? "Subsidy" : "Non-Subsidy"}`);
+        showLoadToast(`Category set to ${nextVal ? "Residential" : "Commercial/Industrial"}`);
       } finally {
         btn.disabled = false;
       }
@@ -12770,6 +12770,7 @@ async function refreshDocumentTrackerSite(flatKey = null, opts = {}) {
         customerName: activeFlat.customerName,
         consumerNumber: activeFlat.consumerNumber || "",
         isSubsidy: activeFlat.isSubsidy,
+        docMode: activeFlat.isSubsidy === false ? "commercial" : "residential",
         phone: activeFlat.phone,
         proposalSerialNo: docTrackerState.lead.proposal_serial_no || null,
         includeLoanDocs: activeFlat.includeLoanDocs,
@@ -12818,6 +12819,7 @@ async function refreshDocumentTrackerSite(flatKey = null, opts = {}) {
           customerName: activeFlat.customerName,
           consumerNumber: activeFlat.consumerNumber || "",
           isSubsidy: activeFlat.isSubsidy,
+        docMode: activeFlat.isSubsidy === false ? "commercial" : "residential",
           proposalSerialNo: docTrackerState.lead.proposal_serial_no || "",
         }),
       })
@@ -12917,11 +12919,61 @@ async function handleCrmDocsIframeAction(data = {}) {
       });
       const fJson = await fRes.json().catch(() => ({}));
       if (fJson?.folderPath) {
-        showLoadToast(`Created Drive folder: ${nextVal ? "Subsidy" : "Non-Subsidy"} / ${fJson.folderName || ""}`);
+        showLoadToast(`Switched to ${nextVal ? "Residential" : "Commercial/Industrial"} / ${fJson.folderName || ""}`);
       }
     } catch (_) {}
-    renderDocumentTrackerIframe();
+    await refreshDocumentTrackerSite(flatKey, { skipBackgroundSync: true });
     await renderCrmDashboard();
+    return;
+  }
+  if (op === "add_preset" || op === "delete_preset") {
+    const activeFlat = docTrackerState.flats.find((f) => f.flatKey === flatKey) || docTrackerState.flats[0] || {};
+    const body = {
+      action: op,
+      leadId,
+      flatKey,
+      isSubsidy: activeFlat.isSubsidy !== false,
+      docMode: activeFlat.isSubsidy === false ? "commercial" : "residential",
+    };
+    if (op === "add_preset") {
+      body.label = data.label;
+      body.category = data.category;
+      body.type = data.type;
+      body.description = data.description;
+      body.referenceUrl = data.referenceUrl;
+    } else {
+      body.docCode = data.docCode;
+    }
+    try {
+      const res = await fetch("/api/documents", {
+        method: "POST",
+        headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(body),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        renderDocumentTrackerIframe({ errorMessage: json.error || "Could not update preset document." });
+        return;
+      }
+      if (Array.isArray(json.checklist)) {
+        docTrackerState.checklist = json.checklist;
+        docTrackerState.stats = json.stats || docTrackerState.stats;
+        writeCachedDocsSnapshot(docTrackerState.lead.id, activeFlat.flatKey, {
+          link: docTrackerState.link,
+          checklist: docTrackerState.checklist,
+          stats: docTrackerState.stats,
+          templates: docTrackerState.templates,
+          unmatchedDriveFiles: docTrackerState.unmatchedDriveFiles,
+          driveSynced: docTrackerState.driveSynced,
+        });
+        renderDocumentTrackerIframe();
+      } else {
+        await refreshDocumentTrackerSite(flatKey, { skipBackgroundSync: true });
+      }
+      showLoadToast(op === "add_preset" ? `Added preset doc "${data.label}" (${data.type})` : "Removed custom preset document.");
+    } catch (err) {
+      renderDocumentTrackerIframe({ errorMessage: err?.message || "Preset update failed." });
+    }
     return;
   }
   if (op === "finish_and_archive") {
@@ -13123,7 +13175,7 @@ function renderQuickDocsPickerList(searchTerm = "") {
       <button type="button" class="quick-docs-pick-btn" data-lead-id="${escapeHtml(l.id)}" style="display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; text-align:left; padding:9px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; cursor:pointer;">
         <div>
           <div style="font-size:13px; font-weight:700; color:#0f172a;">${escapeHtml(l.customer_name || "Customer")}</div>
-          <div style="font-size:11px; color:#64748b;">${escapeHtml(l.proposal_serial_no || l.mobile_number || "—")} · ${sub ? "🟢 Subsidy" : "⚪ Non-Subsidy"}</div>
+          <div style="font-size:11px; color:#64748b;">${escapeHtml(l.proposal_serial_no || l.mobile_number || "—")} · ${sub ? "🏠 Residential" : "🏭 Commercial/Industrial"}</div>
         </div>
         <span style="padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:700; background:${meta.bg}; color:${meta.color};">${meta.icon} ${escapeHtml(meta.label)}</span>
       </button>
@@ -13457,6 +13509,7 @@ function initDcrGeneratorUI() {
           customerName: activeFlat.customerName || lead.customer_name || "",
           consumerNumber: data.consumerNumber || activeFlat.consumerNumber || "",
           isSubsidy: activeFlat.isSubsidy,
+        docMode: activeFlat.isSubsidy === false ? "commercial" : "residential",
           proposalSerialNo: lead.proposal_serial_no || "",
         }),
       });
@@ -13654,6 +13707,7 @@ function initQuotationDocUI() {
           customerName: activeFlat.customerName || lead.customer_name || "",
           consumerNumber: data.consumerNo || activeFlat.consumerNumber || "",
           isSubsidy: activeFlat.isSubsidy,
+        docMode: activeFlat.isSubsidy === false ? "commercial" : "residential",
           proposalSerialNo: lead.proposal_serial_no || "",
         }),
       });
@@ -13824,6 +13878,7 @@ function initVendorAgreementUI() {
           customerName: activeFlat.customerName || lead.customer_name || "",
           consumerNumber: activeFlat.consumerNumber || "",
           isSubsidy: activeFlat.isSubsidy,
+        docMode: activeFlat.isSubsidy === false ? "commercial" : "residential",
           proposalSerialNo: lead.proposal_serial_no || "",
         }),
       });

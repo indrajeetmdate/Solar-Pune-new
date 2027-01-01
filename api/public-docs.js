@@ -1,13 +1,15 @@
 import {
   STORAGE_BUCKET,
-  DOCUMENT_CATALOG,
+  getCatalogForMode,
   getDocumentDefinition,
   isConsumerVisibleDoc,
+  normalizeDocMode,
   validateUploadFile,
   buildStandardizedFilename,
   sanitizeSlug,
   computeConsumerChecklistStats,
 } from '../src/documentCatalog.js';
+import { fetchCustomPresetsOnly } from './_docPresets.js';
 import {
   isGDriveApiConfigured,
   uploadFileToGDrive,
@@ -46,14 +48,16 @@ async function fetchConsumerDocs(supabase, leadId, flatKey) {
 
 const MAX_FAILED_ATTEMPTS = 10;
 
-function buildConsumerChecklist(docs = [], includeLoanDocs = false) {
+function buildConsumerChecklist(docs = [], includeLoanDocs = false, docMode = 'residential', customPresets = []) {
   const byCode = new Map();
   for (const row of Array.isArray(docs) ? docs : []) {
     if (row && row.doc_code) byCode.set(row.doc_code, row);
   }
-  // Strictly return ONLY consumer-uploaded, non-system-generated documents.
+  const mode = normalizeDocMode(docMode);
+  // Strictly return ONLY consumer-uploaded, non-system-generated documents for this category
+  // (plus any manually added custom preset docs tagged Consumer for this category / Both).
   // Vendor docs, Discom docs, and System Generated docs are never exposed to consumers.
-  return DOCUMENT_CATALOG
+  return getCatalogForMode(mode, customPresets)
     .filter((def) => isConsumerVisibleDoc(def, includeLoanDocs))
     .map((def) => {
       const row = byCode.get(def.code) || null;
@@ -66,6 +70,8 @@ function buildConsumerChecklist(docs = [], includeLoanDocs = false) {
         label: def.label,
         type: def.type,
         group: def.group,
+        category: def.category || mode,
+        isCustom: Boolean(def.isCustom),
         description: def.description,
         referenceUrl: def.referenceUrl || null,
         requiredFor: def.requiredFor || [],
@@ -82,6 +88,20 @@ function buildConsumerChecklist(docs = [], includeLoanDocs = false) {
         uploadedBy: row?.uploaded_by || null,
       };
     });
+}
+
+async function resolveLinkDocMode(supabase, link) {
+  try {
+    const meta = await resolveProposalDriveMeta(supabase, {
+      leadId: link?.lead_id || '',
+      proposalSerialNo: link?.proposal_serial_no || '',
+      flatKey: link?.flat_key || 'MAIN',
+      customerName: link?.customer_name || 'Customer',
+    });
+    return meta.isSubsidy === false ? 'commercial' : 'residential';
+  } catch (_) {
+    return 'residential';
+  }
 }
 
 async function fetchLinkByToken(supabase, token) {
@@ -161,16 +181,21 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
         }
 
         if (action === 'checklist') {
-          const { data: docs, error: docErr } = await fetchConsumerDocs(supabase, link.lead_id, link.flat_key);
+          const [{ data: docs, error: docErr }, docMode, customPresets] = await Promise.all([
+            fetchConsumerDocs(supabase, link.lead_id, link.flat_key),
+            resolveLinkDocMode(supabase, link),
+            fetchCustomPresetsOnly(supabase),
+          ]);
           if (docErr) throw docErr;
-          const checklist = buildConsumerChecklist(docs || [], Boolean(link.include_loan_docs));
-          const stats = computeConsumerChecklistStats(docs || [], Boolean(link.include_loan_docs));
+          const checklist = buildConsumerChecklist(docs || [], Boolean(link.include_loan_docs), docMode, customPresets);
+          const stats = computeConsumerChecklistStats(docs || [], Boolean(link.include_loan_docs), docMode, customPresets);
           return res.status(200).json({
             success: true,
             site: {
               flatLabel: link.flat_label,
               customerName: link.customer_name,
               proposalSerialNo: link.proposal_serial_no || null,
+              docMode,
               includeLoanDocs: Boolean(link.include_loan_docs),
               isLocked: Boolean(link.is_locked),
             },
@@ -181,7 +206,8 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
 
         if (action === 'download') {
           const docCode = String(query.docCode || '').trim();
-          const docDef = getDocumentDefinition(docCode);
+          const customPresets = await fetchCustomPresetsOnly(supabase);
+          const docDef = getDocumentDefinition(docCode, customPresets);
           if (!docDef || !isConsumerVisibleDoc(docDef, Boolean(link.include_loan_docs))) {
             return res.status(403).json({ success: false, error: 'This document is not accessible from the consumer upload portal.' });
           }
@@ -251,12 +277,16 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
 
         if (action === 'verify') {
           // Passwordless mode: return checklist directly for any already-open legacy tab
-          const { data: docs, error: docErr } = await fetchConsumerDocs(supabase, link.lead_id, link.flat_key);
+          const [{ data: docs, error: docErr }, docMode, customPresets] = await Promise.all([
+            fetchConsumerDocs(supabase, link.lead_id, link.flat_key),
+            resolveLinkDocMode(supabase, link),
+            fetchCustomPresetsOnly(supabase),
+          ]);
           if (docErr) throw docErr;
 
           const sessionToken = createConsumerSessionToken(link);
-          const checklist = buildConsumerChecklist(docs || [], Boolean(link.include_loan_docs));
-          const stats = computeConsumerChecklistStats(docs || [], Boolean(link.include_loan_docs));
+          const checklist = buildConsumerChecklist(docs || [], Boolean(link.include_loan_docs), docMode, customPresets);
+          const stats = computeConsumerChecklistStats(docs || [], Boolean(link.include_loan_docs), docMode, customPresets);
 
           return res.status(200).json({
             success: true,
@@ -265,6 +295,7 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
               flatLabel: link.flat_label,
               customerName: link.customer_name,
               proposalSerialNo: link.proposal_serial_no || null,
+              docMode,
               includeLoanDocs: Boolean(link.include_loan_docs),
               isLocked: Boolean(link.is_locked),
             },
@@ -283,7 +314,8 @@ export function createPublicDocsHandler({ getSupabase = getDocsSupabase } = {}) 
           }
 
           const docCode = String(body.docCode || '').trim();
-          const docDef = getDocumentDefinition(docCode);
+          const customPresets = await fetchCustomPresetsOnly(supabase);
+          const docDef = getDocumentDefinition(docCode, customPresets);
           if (!docDef || !isConsumerVisibleDoc(docDef, Boolean(link.include_loan_docs))) {
             return res.status(403).json({
               success: false,
