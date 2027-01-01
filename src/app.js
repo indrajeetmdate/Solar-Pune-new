@@ -10510,8 +10510,8 @@ function buildProposalSnapshot() {
     input,
     config,
     proposalMode: state.proposalMode || "single",
-    buildingConfig: state.buildingConfig ? JSON.parse(JSON.stringify(state.buildingConfig)) : null,
-    buildingFlats: state.buildingFlats ? JSON.parse(JSON.stringify(state.buildingFlats)) : [],
+    buildingConfig: state.proposalMode === "multi_building" && state.buildingConfig ? JSON.parse(JSON.stringify(state.buildingConfig)) : null,
+    buildingFlats: state.proposalMode === "multi_building" && state.buildingFlats ? JSON.parse(JSON.stringify(state.buildingFlats)) : [],
   };
 
   const custName = input.customerName || $("customerName")?.value || $("internalCustomerName")?.value || "Draft Customer";
@@ -12088,9 +12088,22 @@ function buildLeadPaymentRows(lead = {}, proposalObj = null) {
     try { sData = JSON.parse(sData); } catch (_) { sData = null; }
   }
 
+  const isDefaultDemoBuildingFlats = (flats) => {
+    if (!Array.isArray(flats) || flats.length !== 4) return false;
+    const names = flats.map((f) => String(f?.customerName || f?.name || f?.residentName || "").trim().toLowerCase());
+    return (
+      names[0] === "rahul sharma" &&
+      names[1] === "priya deshmukh" &&
+      names[2] === "amit kulkarni" &&
+      names[3] === "sunita patil"
+    );
+  };
+  const explicitMode = String(sData?.proposalMode || sData?.state?.proposalMode || "").trim().toLowerCase();
+  const isExplicitSingle = explicitMode === "single";
+
   // 1. Direct pre-computed buildingData.flatLedger
   const directFlats = sData?.buildingData?.flatLedger || sData?.state?.buildingData?.flatLedger || null;
-  if (Array.isArray(directFlats) && directFlats.length > 0) {
+  if (!isExplicitSingle && Array.isArray(directFlats) && directFlats.length > 0 && !(explicitMode !== "multi_building" && isDefaultDemoBuildingFlats(directFlats))) {
     return directFlats.map((f, idx) => {
       const flatNo = String(f.flatNo || f.flat_no || idx + 1);
       const customerName = String(f.customerName || f.name || f.residentName || `Resident ${flatNo}`);
@@ -12110,7 +12123,10 @@ function buildLeadPaymentRows(lead = {}, proposalObj = null) {
 
   // 2. Real saved Multi-Customer Building proposal format (buildingFlats + buildingConfig + config)
   const savedFlats = sData?.buildingFlats || sData?.state?.buildingFlats || null;
-  const isMultiBldg = sData?.proposalMode === "multi_building" || (Array.isArray(savedFlats) && savedFlats.length > 0);
+  const isMultiBldg = !isExplicitSingle && (
+    explicitMode === "multi_building" ||
+    (Array.isArray(savedFlats) && savedFlats.length > 0 && !isDefaultDemoBuildingFlats(savedFlats))
+  );
   if (isMultiBldg && Array.isArray(savedFlats) && savedFlats.length > 0) {
     try {
       const bc = sData?.buildingConfig || sData?.state?.buildingConfig || {};

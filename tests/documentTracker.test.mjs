@@ -1439,4 +1439,46 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
     assert.ok(indexHtml.includes('id="annx2GeneratorDialog"'));
   });
+
+  await t.test("13. Single-customer proposals ignore default demo buildingFlats (Rahul/Priya/Amit/Sunita)", () => {
+    const demoFlats = [
+      { id: "flat-1", flatNo: "101", customerName: "Rahul Sharma", sanctionedLoad: 5, monthlyUnits: 450, monthlyBill: 5200 },
+      { id: "flat-2", flatNo: "102", customerName: "Priya Deshmukh", sanctionedLoad: 4, monthlyUnits: 380, monthlyBill: 4350 },
+      { id: "flat-3", flatNo: "201", customerName: "Amit Kulkarni", sanctionedLoad: 6, monthlyUnits: 620, monthlyBill: 7400 },
+      { id: "flat-4", flatNo: "202", customerName: "Sunita Patil", sanctionedLoad: 3, monthlyUnits: 290, monthlyBill: 3100 },
+    ];
+    const singleLead = { id: "lead-single-1", customer_name: "Milind Date", mobile_number: "9422000067" };
+
+    // Case A: Saved proposalMode = "single" with leaked demo buildingFlats
+    const propExplicitSingle = {
+      state_data: {
+        proposalMode: "single",
+        buildingFlats: demoFlats,
+        input: { customerName: "Milind Date", monthlyUnits: 350, monthlyBill: 3800, sanctionedLoad: 4, roofArea: 500, panelType: "dcr", panelWp: 590 },
+      },
+    };
+    const flatsA = buildLeadDocumentFlats(singleLead, propExplicitSingle);
+    assert.equal(flatsA.length, 1);
+    assert.equal(flatsA[0].flatKey, "MAIN");
+    assert.equal(flatsA[0].customerName, "Milind Date");
+
+    const specsA = extractProposalSpecsForDocument({ lead: singleLead, proposalObj: propExplicitSingle, flatKey: "MAIN" });
+    assert.equal(specsA.source, "single_proposal");
+    assert.equal(specsA.isMultiBuilding, false);
+    assert.equal(specsA.customerName, "Milind Date");
+
+    // Case B: Legacy proposal with NO proposalMode set and untouched 4 default demo flats
+    const propLegacyDemo = {
+      state_data: {
+        buildingFlats: demoFlats,
+        input: { customerName: "Milind Date", monthlyUnits: 350, monthlyBill: 3800, sanctionedLoad: 4, roofArea: 500, panelType: "dcr", panelWp: 590 },
+      },
+    };
+    const flatsB = buildLeadDocumentFlats(singleLead, propLegacyDemo);
+    assert.equal(flatsB.length, 1);
+    assert.equal(flatsB[0].flatKey, "MAIN");
+    assert.equal(flatsB[0].customerName, "Milind Date");
+    const specsB = extractProposalSpecsForDocument({ lead: singleLead, proposalObj: propLegacyDemo, flatKey: "MAIN" });
+    assert.equal(specsB.isMultiBuilding, false);
+  });
 });

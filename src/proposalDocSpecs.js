@@ -172,16 +172,28 @@ export function extractProposalSpecsForDocument({
   // ---------------------------------------------------------------------------
   // CASE 1: Multi-Customer Building Proposal (per-flat exact values)
   // ---------------------------------------------------------------------------
+  const isDefaultDemoFlats = (flats) => {
+    if (!Array.isArray(flats) || flats.length !== 4) return false;
+    const names = flats.map((f) => String(f?.customerName || f?.name || f?.residentName || '').trim().toLowerCase());
+    return (
+      names[0] === 'rahul sharma' &&
+      names[1] === 'priya deshmukh' &&
+      names[2] === 'amit kulkarni' &&
+      names[3] === 'sunita patil'
+    );
+  };
+  const explicitMode = String(sData?.proposalMode || sData?.state?.proposalMode || '').trim().toLowerCase();
+  const isExplicitSingle = explicitMode === 'single';
   const rawBuildingFlats = Array.isArray(sData?.buildingFlats)
     ? sData.buildingFlats
     : (Array.isArray(sData?.state?.buildingFlats) ? sData.state.buildingFlats : []);
   const precomputedBldg = sData?.buildingData?.flatLedger?.length
     ? sData.buildingData
     : (sData?.state?.buildingData?.flatLedger?.length ? sData.state.buildingData : null);
-  const isMultiBuilding = Boolean(
-    precomputedBldg ||
-    sData?.proposalMode === 'multi_building' ||
-    rawBuildingFlats.length > 0
+  const isMultiBuilding = !isExplicitSingle && Boolean(
+    (precomputedBldg && (explicitMode === 'multi_building' || !isDefaultDemoFlats(precomputedBldg.flatLedger))) ||
+    explicitMode === 'multi_building' ||
+    (rawBuildingFlats.length > 0 && !isDefaultDemoFlats(rawBuildingFlats))
   );
 
   if (isMultiBuilding) {

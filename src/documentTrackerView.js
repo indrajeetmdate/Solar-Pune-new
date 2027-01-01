@@ -54,9 +54,23 @@ export function buildLeadDocumentFlats(lead = {}, proposalObj = null) {
     sData?.input?.enableLoan
   );
 
-  // 1. Direct buildingData.flatLedger
+  // Helper: ignore untouched default demo building flats on single-customer proposals
+  const isDefaultDemoBuildingFlats = (flats) => {
+    if (!Array.isArray(flats) || flats.length !== 4) return false;
+    const names = flats.map((f) => String(f?.customerName || f?.name || f?.residentName || '').trim().toLowerCase());
+    return (
+      names[0] === 'rahul sharma' &&
+      names[1] === 'priya deshmukh' &&
+      names[2] === 'amit kulkarni' &&
+      names[3] === 'sunita patil'
+    );
+  };
+  const explicitMode = String(sData?.proposalMode || sData?.state?.proposalMode || '').trim().toLowerCase();
+  const isExplicitSingle = explicitMode === 'single';
+
+  // 1. Direct buildingData.flatLedger (only for genuine multi-building proposals)
   const directFlats = sData?.buildingData?.flatLedger || sData?.state?.buildingData?.flatLedger || null;
-  if (Array.isArray(directFlats) && directFlats.length > 0) {
+  if (!isExplicitSingle && Array.isArray(directFlats) && directFlats.length > 0 && !(explicitMode !== 'multi_building' && isDefaultDemoBuildingFlats(directFlats))) {
     return directFlats.map((f, idx) => {
       const rawFlat = String(f.flatNo || f.flat_no || idx + 1).trim();
       const phone = String(f.mobile || f.mobileNumber || f.phone || defaultPhone);
@@ -79,7 +93,10 @@ export function buildLeadDocumentFlats(lead = {}, proposalObj = null) {
 
   // 2. Saved Multi-Customer Building proposal format (buildingFlats)
   const savedFlats = sData?.buildingFlats || sData?.state?.buildingFlats || null;
-  const isMultiBldg = sData?.proposalMode === 'multi_building' || (Array.isArray(savedFlats) && savedFlats.length > 0);
+  const isMultiBldg = !isExplicitSingle && (
+    explicitMode === 'multi_building' ||
+    (Array.isArray(savedFlats) && savedFlats.length > 0 && !isDefaultDemoBuildingFlats(savedFlats))
+  );
   if (isMultiBldg && Array.isArray(savedFlats) && savedFlats.length > 0) {
     return savedFlats.map((f, idx) => {
       const rawFlat = String(f.flatNo || f.flat_no || idx + 1).trim();
