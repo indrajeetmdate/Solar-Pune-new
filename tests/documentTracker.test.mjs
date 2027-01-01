@@ -21,6 +21,7 @@ import {
   computeChecklistStats,
   computeConsumerChecklistStats,
   isConsumerVisibleDoc,
+  isResidentialMeterCategory,
   matchDriveFileToDocCode,
   checkLeadPaymentsComplete,
   generateDefaultAccessCode,
@@ -1480,5 +1481,60 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.equal(flatsB[0].customerName, "Milind Date");
     const specsB = extractProposalSpecsForDocument({ lead: singleLead, proposalObj: propLegacyDemo, flatKey: "MAIN" });
     assert.equal(specsB.isMultiBuilding, false);
+  });
+
+  await t.test("14. WCR embeds Aadhaar card directly, OCR bill uploader in required form & meter-type category rule", () => {
+    // 14a. Meter category -> Residential (true) vs Commercial/Industrial (false)
+    assert.equal(isResidentialMeterCategory("LT-I"), true);
+    assert.equal(isResidentialMeterCategory("LT-I-GHS"), true);
+    assert.equal(isResidentialMeterCategory("LT-II"), false);
+    assert.equal(isResidentialMeterCategory("LT-III"), false);
+    assert.equal(isResidentialMeterCategory("HT-I"), false);
+    assert.equal(isResidentialMeterCategory("HT-II"), false);
+    assert.equal(isResidentialMeterCategory("LT-AG"), false);
+    assert.equal(isResidentialMeterCategory("Commercial"), false);
+
+    // 14b. buildLeadDocumentFlats derives Residential vs Commercial/Industrial from meter type when no manual flag set
+    const lt2Flats = buildLeadDocumentFlats(
+      { id: "lead-lt2", customer_name: "Om Enterprises" },
+      { state_data: { proposalMode: "single", input: { consumerCategory: "LT-II", panelType: "dcr" } } }
+    );
+    assert.equal(lt2Flats[0].isSubsidy, false);
+    const lt1Flats = buildLeadDocumentFlats(
+      { id: "lead-lt1", customer_name: "Milind Date" },
+      { state_data: { proposalMode: "single", input: { consumerCategory: "LT-I", panelType: "dcr" } } }
+    );
+    assert.equal(lt1Flats[0].isSubsidy, true);
+
+    // 14c. WCR embeds Aadhaar image directly inside Page 2 bordered box (replacing placeholder text)
+    // Minimal 1x1 JPEG data URI
+    const tinyJpegDataUrl = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
+    const wcrWithAadhaar = {
+      consumerName: "MILIND DATE",
+      consumerNumber: "160260022510",
+      aadhaarNumber: "3427 1842 4176",
+      aadhaarImageUrl: tinyJpegDataUrl,
+    };
+    const htmlWithImg = buildWorkCompletionReportHtml(wcrWithAadhaar);
+    assert.ok(htmlWithImg.includes("Aadhaar Card Copy"), "WCR HTML must render embedded Aadhaar image");
+    assert.ok(htmlWithImg.includes(tinyJpegDataUrl), "WCR HTML must embed Aadhaar data URL");
+    assert.ok(!htmlWithImg.includes("Upload Xerox of AADHAR CARD"), "Placeholder must be replaced when Aadhaar image is embedded");
+
+    const pdfWithImg = buildWorkCompletionReportPdf(
+      wcrWithAadhaar,
+      jsPDF,
+      { aadhaarImg: { dataUrl: tinyJpegDataUrl, width: 100, height: 60 } }
+    );
+    const buf = Buffer.from(pdfWithImg.output("arraybuffer"));
+    assert.equal(buf.subarray(0, 4).toString("utf8"), "%PDF");
+    assert.equal(pdfWithImg.getNumberOfPages(), 2);
+    assert.ok(buf.length <= MAX_DOCUMENT_BYTES, `WCR PDF with embedded Aadhaar must be <= 300 KB (got ${buf.length})`);
+
+    // 14d. Required form OCR bill uploader + WCR Aadhaar file picker wired in index.html
+    const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
+    assert.ok(indexHtml.includes('id="reqFormBillInput"'));
+    assert.ok(indexHtml.includes('id="reqFormSaveBillToDrive"'));
+    assert.ok(indexHtml.includes('id="wcrAadhaarFileInput"'));
+    assert.ok(indexHtml.includes('id="wcrAadhaarStatusBadge"'));
   });
 });

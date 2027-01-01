@@ -34,7 +34,7 @@ import {
   buildLeadDocumentFlats,
   buildDocumentTrackerIframeHtml
 } from "./documentTrackerView.js";
-import { checkLeadPaymentsComplete } from "./documentCatalog.js";
+import { checkLeadPaymentsComplete, isResidentialMeterCategory } from "./documentCatalog.js";
 import {
   DCR_DEFAULTS,
   formatDottedDate,
@@ -8749,6 +8749,185 @@ function updateRequiredFieldsHighlights() {
 }
 
 let pendingRequiredFormCallback = null;
+let pendingNewProposalBill = null;
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Could not read file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not load image."));
+    img.src = src;
+  });
+}
+
+async function compressDataUrlImage(dataUrl, maxDim = 680, quality = 0.72) {
+  const img = await loadImageElement(dataUrl);
+  const w0 = img.naturalWidth || img.width || 600;
+  const h0 = img.naturalHeight || img.height || 400;
+  const scale = Math.min(1, maxDim / Math.max(w0, h0));
+  const w = Math.max(1, Math.round(w0 * scale));
+  const h = Math.max(1, Math.round(h0 * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  return {
+    dataUrl: canvas.toDataURL("image/jpeg", quality),
+    width: w,
+    height: h,
+  };
+}
+
+let pdfJsLoadPromise = null;
+function loadPdfJsForRendering() {
+  if (typeof window === "undefined") return Promise.reject(new Error("Browser required for PDF rendering."));
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (pdfJsLoadPromise) return pdfJsLoadPromise;
+  pdfJsLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+    script.onload = () => {
+      if (window.pdfjsLib) {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        resolve(window.pdfjsLib);
+      } else {
+        reject(new Error("PDF.js failed to initialize."));
+      }
+    };
+    script.onerror = () => reject(new Error("Could not load PDF.js renderer."));
+    document.head.appendChild(script);
+  });
+  return pdfJsLoadPromise;
+}
+
+async function rasterizePdfToCompactJpeg(source, maxDim = 680, quality = 0.7) {
+  const pdfjs = await loadPdfJsForRendering();
+  let loadingArg;
+  if (typeof source === "string" && source.startsWith("data:")) {
+    const b64 = source.split(",")[1] || "";
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    loadingArg = { data: bytes };
+  } else {
+    loadingArg = source;
+  }
+  const pdf = await pdfjs.getDocument(loadingArg).promise;
+  const page = await pdf.getPage(1);
+  const vp1 = page.getViewport({ scale: 1 });
+  const scale = Math.min(2.0, maxDim / Math.max(vp1.width, vp1.height));
+  const vp = page.getViewport({ scale });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(vp.width));
+  canvas.height = Math.max(1, Math.round(vp.height));
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  return {
+    dataUrl: canvas.toDataURL("image/jpeg", quality),
+    width: canvas.width,
+    height: canvas.height,
+  };
+}
+
+async function prepareAadhaarAssetFromSource(src, mimeType = "") {
+  if (!src) return null;
+  const isPdf = String(mimeType || "").toLowerCase().includes("pdf") ||
+    /^data:application\/pdf/i.test(String(src)) ||
+    /\.pdf(\?|$)/i.test(String(src));
+  if (isPdf) {
+    return rasterizePdfToCompactJpeg(src, 640, 0.68);
+  }
+  return compressDataUrlImage(src, 640, 0.68);
+}
+
+async function uploadPendingElectricityBillToDrive({
+  leadId,
+  proposalSerialNo,
+  customerName,
+  mobileNumber,
+  consumerCategory,
+  consumerNumber,
+}) {
+  if (!pendingNewProposalBill || !leadId) return false;
+  const saveChecked = $("reqFormSaveBillToDrive") ? Boolean($("reqFormSaveBillToDrive").checked) : true;
+  if (!saveChecked) return false;
+  const isRes = isResidentialMeterCategory(consumerCategory);
+  let dataUrl = pendingNewProposalBill.dataUrl;
+  let mimeType = pendingNewProposalBill.mimeType || "application/pdf";
+  let filename = pendingNewProposalBill.filename || "electricity_bill.pdf";
+
+  // Ensure strict <= 300 KB cap (auto-compress images when larger)
+  const approxBytes = Math.floor(((dataUrl.split(",")[1] || "").length * 3) / 4);
+  if (approxBytes > 295 * 1024 && mimeType.startsWith("image/")) {
+    try {
+      const comp = await compressDataUrlImage(dataUrl, 1100, 0.72);
+      dataUrl = comp.dataUrl;
+      mimeType = "image/jpeg";
+      filename = filename.replace(/\.[^.]+$/, ".jpg");
+    } catch (_) {}
+  }
+
+  // Ensure document link exists first
+  await fetch("/api/documents", {
+    method: "POST",
+    headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      action: "open_site",
+      leadId,
+      flatKey: "MAIN",
+      flatLabel: "Primary Site",
+      customerName: customerName || "Customer",
+      consumerNumber: consumerNumber || "",
+      phone: mobileNumber || "",
+      proposalSerialNo: proposalSerialNo || "",
+      isSubsidy: isRes,
+      docMode: isRes ? "residential" : "commercial",
+    }),
+  }).catch(() => {});
+
+  const upRes = await fetch("/api/documents", {
+    method: "POST",
+    headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      action: "upload",
+      leadId,
+      flatKey: "MAIN",
+      docCode: "electricity_bill",
+      filename,
+      mimeType,
+      fileBase64: dataUrl,
+      customerName: customerName || "Customer",
+      consumerNumber: consumerNumber || "",
+      proposalSerialNo: proposalSerialNo || "",
+      isSubsidy: isRes,
+      docMode: isRes ? "residential" : "commercial",
+    }),
+  });
+  const json = await upRes.json().catch(() => ({}));
+  if (upRes.ok && json.success) {
+    pendingNewProposalBill = null;
+    if ($("reqFormBillStatus")) $("reqFormBillStatus").textContent = "";
+    showLoadToast(`✓ Electricity bill saved to Google Drive (${isRes ? "Residential" : "Commercial/Industrial"})!`);
+    return true;
+  }
+  showLoadToast(`⚠ Proposal saved, but bill upload skipped: ${json.error || `HTTP ${upRes.status}`}`);
+  return false;
+}
 
 function renderRequiredFormModalFields(validation) {
   const grid = $("requiredProposalFormGrid");
@@ -8900,6 +9079,45 @@ const handleOpenPdfProposal = () => {
   $("reqFormGoToFlatsBtn")?.addEventListener("click", () => {
     closeRequiredProposalFormDialog();
     if (typeof switchWorkspaceTab === "function") switchWorkspaceTab("building");
+  });
+  $("reqFormBillInput")?.addEventListener("change", async (e) => {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    const statusEl = $("reqFormBillStatus");
+    if (statusEl) {
+      statusEl.style.color = "#0369a1";
+      statusEl.textContent = "⏳ Scanning electricity bill (OCR)…";
+    }
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      pendingNewProposalBill = {
+        file,
+        dataUrl,
+        filename: file.name || "electricity_bill.pdf",
+        mimeType: file.type || "application/pdf",
+        sizeBytes: file.size || 0,
+      };
+      const result = await parseMsebBillFile(file);
+      state.extractedBill = result;
+      applyExtractedBill();
+      const catVal = $("consumerCategory")?.value || "LT-I";
+      const isRes = isResidentialMeterCategory(catVal);
+      if (pendingNewProposalBill) {
+        pendingNewProposalBill.consumerCategory = catVal;
+        pendingNewProposalBill.consumerNumber = result?.fields?.consumerNo || result?.fields?.consumerNumber || "";
+      }
+      renderRequiredFormModalFields(updateRequiredFieldsHighlights());
+      if (statusEl) {
+        statusEl.style.color = "#047857";
+        statusEl.textContent = `✓ Scanned · ${catVal} → ${isRes ? "🏠 Residential" : "🏭 Commercial/Industrial"} · Ready for Drive`;
+      }
+      showLoadToast(`Bill OCR complete! Auto-selected ${isRes ? "Residential" : "Commercial/Industrial"} (${catVal}).`);
+    } catch (err) {
+      if (statusEl) {
+        statusEl.style.color = "#b45309";
+        statusEl.textContent = `⚠ OCR failed (${err?.message || "fill manually"}) — bill still queued for Drive`;
+      }
+    }
   });
   $("reqFormSubmitBtn")?.addEventListener("click", () => {
     const EventCtor = (typeof window !== "undefined" && window.Event) ? window.Event : Event;
@@ -10700,9 +10918,38 @@ async function saveProposalData() {
     console.warn("Server save skipped or offline:", e);
   }
 
-  // 3. Automatically sync saved customer proposal with CRM leads
+  // 3. Automatically sync saved customer proposal with CRM leads & meter-based category
   try {
-    await syncSavedCustomersWithLeads();
+    const syncedLeads = await syncSavedCustomersWithLeads();
+    const matchedLead = (Array.isArray(syncedLeads) ? syncedLeads : []).find(
+      (l) => l.proposal_serial_no === serialNo
+    ) || null;
+    const savedCategory = snapshot.stateData?.input?.consumerCategory || $("consumerCategory")?.value || "LT-I";
+    const isResCategory = isResidentialMeterCategory(savedCategory);
+    if (matchedLead) {
+      // Auto-set Residential / Commercial-Industrial from meter type for newly saved proposals or if unset
+      const hasExplicitFlag = Array.isArray(matchedLead.notes) && matchedLead.notes.some((n) => n && n.type === "subsidy_flag_meta");
+      if (isNewProposal || !hasExplicitFlag) {
+        matchedLead.is_subsidy = isResCategory;
+        await setLeadSubsidyFlag(matchedLead.id, isResCategory);
+      }
+      // Save uploaded electricity bill from Required Proposal Form straight to Google Drive
+      if (pendingNewProposalBill) {
+        const consumerNo =
+          pendingNewProposalBill.consumerNumber ||
+          snapshot.stateData?.extractedBill?.fields?.consumerNo ||
+          snapshot.stateData?.input?.consumerNumber ||
+          "";
+        await uploadPendingElectricityBillToDrive({
+          leadId: matchedLead.id,
+          proposalSerialNo: serialNo,
+          customerName: snapshot.customerName,
+          mobileNumber: snapshot.mobileNumber,
+          consumerCategory: savedCategory,
+          consumerNumber: consumerNo,
+        });
+      }
+    }
   } catch (syncErr) {
     console.warn("Could not sync saved proposal to CRM leads:", syncErr);
   }
@@ -13949,7 +14196,14 @@ window.openVendorAgreementModal = openVendorAgreementModal;
 // Work Completion Report Generator Modal Controller (Residential Slot #15)
 // Plain official format — NO letterhead
 // ==============================================================================
-const wcrGenState = { lead: null, flatKey: "MAIN" };
+const wcrGenState = { lead: null, flatKey: "MAIN", aadhaarImg: null };
+
+function updateWcrAadhaarStatus(text = "", showClear = false) {
+  const badge = $("wcrAadhaarStatusBadge");
+  if (badge) badge.textContent = text;
+  const clr = $("wcrAadhaarClearBtn");
+  if (clr) clr.style.display = showClear ? "inline-flex" : "none";
+}
 
 function readWcrFormData() {
   return {
@@ -13976,6 +14230,7 @@ function readWcrFormData() {
     lightningArrester: $("wcrArresterInput")?.value?.trim() || WCR_DEFAULTS.lightningArrester,
     generationMeterNo: $("wcrGenMeterInput")?.value?.trim() || "",
     aadhaarNumber: $("wcrAadhaarInput")?.value?.trim() || "",
+    aadhaarImageUrl: wcrGenState.aadhaarImg?.dataUrl || "",
     includeStamp: Boolean($("wcrIncludeStampInput")?.checked),
   };
 }
@@ -13988,6 +14243,9 @@ function renderWcrPreview() {
 async function openWcrGeneratorModal(lead = null, flatKey = "MAIN") {
   wcrGenState.lead = lead || docTrackerState.lead || null;
   wcrGenState.flatKey = flatKey || docTrackerState.activeFlatKey || "MAIN";
+  wcrGenState.aadhaarImg = null;
+  if ($("wcrAadhaarFileInput")) $("wcrAadhaarFileInput").value = "";
+  updateWcrAadhaarStatus("Checking Docs Tracker for uploaded Aadhaar card…", false);
   const activeFlat = docTrackerState.flats.find((f) => f.flatKey === wcrGenState.flatKey) || docTrackerState.flats[0] || {};
   const prop = wcrGenState.lead ? await resolveProposalForLead(wcrGenState.lead) : null;
   const specs = extractProposalSpecsForDocument({
@@ -14020,6 +14278,37 @@ async function openWcrGeneratorModal(lead = null, flatKey = "MAIN") {
       d.style.display = "block";
     }
   }
+
+  // Non-blocking auto-fetch of already-uploaded Aadhaar card from Docs Tracker (Google Drive / Supabase)
+  if (wcrGenState.lead?.id && typeof fetch === "function") {
+    fetch(
+      `/api/documents?action=download&leadId=${encodeURIComponent(wcrGenState.lead.id)}&flatKey=${encodeURIComponent(wcrGenState.flatKey)}&docCode=aadhaar_card`,
+      { headers: getVendorAuthHeaders(), cache: "no-store" }
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then(async (json) => {
+        const src = json?.dataUrl || json?.url || "";
+        if (!src) {
+          updateWcrAadhaarStatus("No Aadhaar uploaded yet — select image/PDF above to embed.", false);
+          return;
+        }
+        try {
+          const imgAsset = await prepareAadhaarAssetFromSource(src, json?.mimeType || "");
+          if (imgAsset && imgAsset.dataUrl) {
+            wcrGenState.aadhaarImg = imgAsset;
+            updateWcrAadhaarStatus(`✓ Embedded from Docs Tracker (${json.filename || "Aadhaar Card"})`, true);
+            renderWcrPreview();
+          }
+        } catch (err) {
+          updateWcrAadhaarStatus(`⚠ Could not preview uploaded Aadhaar (${err?.message || "use JPG/PNG"})`, false);
+        }
+      })
+      .catch(() => {
+        updateWcrAadhaarStatus("Select Aadhaar image/PDF above to embed in Page 2 box.", false);
+      });
+  } else {
+    updateWcrAadhaarStatus("Select Aadhaar image/PDF above to embed in Page 2 box.", false);
+  }
 }
 
 function closeWcrGeneratorModal() {
@@ -14034,6 +14323,28 @@ function closeWcrGeneratorModal() {
 
 function initWcrGeneratorUI() {
   $("wcrCloseBtn")?.addEventListener("click", closeWcrGeneratorModal);
+  $("wcrAadhaarFileInput")?.addEventListener("change", async (e) => {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    updateWcrAadhaarStatus("⏳ Processing Aadhaar card…", false);
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      const imgAsset = await prepareAadhaarAssetFromSource(dataUrl, file.type || file.name);
+      if (imgAsset && imgAsset.dataUrl) {
+        wcrGenState.aadhaarImg = imgAsset;
+        updateWcrAadhaarStatus(`✓ Embedded: ${file.name}`, true);
+        renderWcrPreview();
+      }
+    } catch (err) {
+      updateWcrAadhaarStatus(`⚠ Could not embed file: ${err?.message || err}`, false);
+    }
+  });
+  $("wcrAadhaarClearBtn")?.addEventListener("click", () => {
+    wcrGenState.aadhaarImg = null;
+    if ($("wcrAadhaarFileInput")) $("wcrAadhaarFileInput").value = "";
+    updateWcrAadhaarStatus("Removed Aadhaar image (placeholder shown).", false);
+    renderWcrPreview();
+  });
   [
     "wcrVendorNameInput", "wcrConsumerNameInput", "wcrConsumerNoInput", "wcrAddressInput",
     "wcrSectorInput", "wcrSanctionNoInput", "wcrSanctionedKwInput", "wcrSystemKwInput",
@@ -14060,7 +14371,7 @@ function initWcrGeneratorUI() {
       const stampImg = data.includeStamp
         ? await loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78)
         : null;
-      const doc = buildWorkCompletionReportPdf(data, null, { stampImg });
+      const doc = buildWorkCompletionReportPdf(data, null, { stampImg, aadhaarImg: wcrGenState.aadhaarImg });
       const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
       doc.save(`Work_Completion_Report_${safeName}.pdf`);
       showLoadToast("Downloaded Work Completion Report PDF!");
@@ -14082,7 +14393,7 @@ function initWcrGeneratorUI() {
       const stampImg = data.includeStamp
         ? await loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78)
         : null;
-      const doc = buildWorkCompletionReportPdf(data, null, { stampImg });
+      const doc = buildWorkCompletionReportPdf(data, null, { stampImg, aadhaarImg: wcrGenState.aadhaarImg });
       const dataUri = doc.output("datauristring");
       const activeFlat = docTrackerState.flats.find((f) => f.flatKey === wcrGenState.flatKey) || docTrackerState.flats[0] || {};
       const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");

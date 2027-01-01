@@ -65,6 +65,7 @@ export function normalizeWcrData(raw = {}) {
     lightningArrester: String(raw.lightningArrester || WCR_DEFAULTS.lightningArrester).trim(),
     generationMeterNo: String(raw.generationMeterNo || '').trim(),
     aadhaarNumber: String(raw.aadhaarNumber || '').trim(),
+    aadhaarImageUrl: raw.aadhaarImageUrl ? String(raw.aadhaarImageUrl) : '',
     includeStamp: raw.includeStamp !== false,
     stampUrl: String(raw.stampUrl || DCR_DEFAULTS.dcStampUrl),
   };
@@ -266,10 +267,12 @@ export function buildWorkCompletionReportHtml(raw = {}) {
         <div>Aadhar Number: ${esc(d.aadhaarNumber || '____________')}</div>
       </div>
 
-      <div style="border:1.5px solid #000; width:82%; height:235px; margin:24px auto 0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:12px; font-size:15px;">
-        <div>Upload Xerox of AADHAR CARD</div>
-        <div>HERE SHOULD BE SELF ATTESTED</div>
-        <div>BY CONSUMER</div>
+      <div style="border:1.5px solid #000; width:82%; height:235px; margin:24px auto 0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:12px; font-size:15px; overflow:hidden; padding:6px; box-sizing:border-box;">
+        ${d.aadhaarImageUrl
+          ? `<img src="${esc(d.aadhaarImageUrl)}" alt="Aadhaar Card Copy" style="max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain; display:block;" />`
+          : `<div>Upload Xerox of AADHAR CARD</div>
+             <div>HERE SHOULD BE SELF ATTESTED</div>
+             <div>BY CONSUMER</div>`}
       </div>
     </div>
   </div>`;
@@ -283,6 +286,7 @@ export function buildWorkCompletionReportPdf(raw = {}, JsPdfClass = null, assets
   if (!Ctor) throw new Error('jsPDF library is not loaded yet.');
   const d = normalizeWcrData(raw);
   const stampImg = assets?.stampImg || null;
+  const aadhaarImg = assets?.aadhaarImg || null;
 
   const doc = new Ctor({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
   const pageW = 210;
@@ -486,10 +490,26 @@ export function buildWorkCompletionReportPdf(raw = {}, JsPdfClass = null, assets
   const boxH = 68;
   doc.setLineWidth(0.35);
   doc.rect(boxX, y2, boxW, boxH);
-  doc.setFontSize(12);
-  doc.text('Upload Xerox of AADHAR CARD', pageW / 2, y2 + 24, { align: 'center' });
-  doc.text('HERE SHOULD BE SELF ATTESTED', pageW / 2, y2 + 37, { align: 'center' });
-  doc.text('BY CONSUMER', pageW / 2, y2 + 50, { align: 'center' });
+  if (aadhaarImg && aadhaarImg.dataUrl) {
+    const pad = 2.5;
+    const maxW = boxW - pad * 2;
+    const maxH = boxH - pad * 2;
+    const ratio = (aadhaarImg.width || 1.6) / (aadhaarImg.height || 1);
+    let imgW = maxW;
+    let imgH = imgW / ratio;
+    if (imgH > maxH) {
+      imgH = maxH;
+      imgW = imgH * ratio;
+    }
+    const imgX = boxX + (boxW - imgW) / 2;
+    const imgY = y2 + (boxH - imgH) / 2;
+    doc.addImage(aadhaarImg.dataUrl, 'JPEG', imgX, imgY, imgW, imgH, 'wcr_aadhaar_img', 'FAST');
+  } else {
+    doc.setFontSize(12);
+    doc.text('Upload Xerox of AADHAR CARD', pageW / 2, y2 + 24, { align: 'center' });
+    doc.text('HERE SHOULD BE SELF ATTESTED', pageW / 2, y2 + 37, { align: 'center' });
+    doc.text('BY CONSUMER', pageW / 2, y2 + 50, { align: 'center' });
+  }
 
   return doc;
 }

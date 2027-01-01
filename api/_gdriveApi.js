@@ -10,6 +10,8 @@
 //   GOOGLE_DRIVE_ROOT_FOLDER_ID  (defaults to creating/reusing "Solar_Site_Documents")
 // ==============================================================================
 
+import { isResidentialMeterCategory } from '../src/documentCatalog.js';
+
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DRIVE_API_BASE = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3';
@@ -153,7 +155,15 @@ export async function resolveProposalDriveMeta(supabase, {
           ).trim();
         }
         if (resolvedIsSubsidy === undefined) {
-          if (rec) {
+          const meterCat = String(
+            sData?.input?.consumerCategory ||
+            sData?.formValues?.consumerCategory ||
+            sData?.config?.tariff?.consumerCategory ||
+            ''
+          ).trim();
+          if (meterCat) {
+            resolvedIsSubsidy = isResidentialMeterCategory(meterCat);
+          } else if (rec) {
             resolvedIsSubsidy = Number(rec.subsidy) > 0 && rec.subsidyType !== 'none' && panelType !== 'nondcr';
           } else {
             resolvedIsSubsidy = panelType !== 'nondcr';

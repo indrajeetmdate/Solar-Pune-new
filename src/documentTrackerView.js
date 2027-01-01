@@ -11,6 +11,7 @@ import {
   normalizeFlatKey,
   formatBytes,
   buildWhatsAppShareUrl,
+  isResidentialMeterCategory,
 } from './documentCatalog.js';
 
 /**
@@ -43,11 +44,20 @@ export function buildLeadDocumentFlats(lead = {}, proposalObj = null) {
             return found ? Boolean(found.isSubsidy) : null;
           })()
         : null);
+  const meterCategory = String(
+    sData?.input?.consumerCategory ||
+    sData?.formValues?.consumerCategory ||
+    sData?.config?.tariff?.consumerCategory ||
+    lead?.consumer_category ||
+    ''
+  ).trim();
   const defaultIsSubsidy = explicitLeadFlag !== null
     ? explicitLeadFlag
-    : (rec
-        ? (Number(rec.subsidy) > 0 && rec.subsidyType !== 'none' && panelType !== 'nondcr')
-        : panelType !== 'nondcr');
+    : (meterCategory
+        ? isResidentialMeterCategory(meterCategory)
+        : (rec
+            ? (Number(rec.subsidy) > 0 && rec.subsidyType !== 'none' && panelType !== 'nondcr')
+            : panelType !== 'nondcr'));
   const loanFlagDefault = Boolean(
     Number(sData?.loans?.loanAmount || sData?.state?.loanAmount || 0) > 0 ||
     sData?.formValues?.enableLoan ||

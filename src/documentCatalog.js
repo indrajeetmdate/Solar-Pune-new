@@ -46,6 +46,31 @@ export function normalizeDocMode(val) {
   return 'residential';
 }
 
+/**
+ * Determines whether an electricity meter / tariff category maps to the
+ * Residential document preset (true) or Commercial/Industrial preset (false).
+ */
+export function isResidentialMeterCategory(category = '') {
+  const s = String(category || '').trim().toUpperCase();
+  if (!s) return true;
+  if (
+    s.includes('COMMERCIAL') ||
+    s.includes('INDUSTRIAL') ||
+    s.includes('LT-II') ||
+    s.includes('LT-III') ||
+    s.includes('HT-I') ||
+    s.includes('HT-II') ||
+    s.includes('AGRICULTURAL') ||
+    s.includes('LT-AG')
+  ) {
+    return false;
+  }
+  if (s.includes('LT-I') || s.includes('RESIDENTIAL') || s.includes('DOMESTIC')) {
+    return true;
+  }
+  return true;
+}
+
 export function normalizeDocType(val) {
   const s = String(val || '').trim().toLowerCase();
   if (s === 'consumer' || s === 'customer') return 'Consumer';
