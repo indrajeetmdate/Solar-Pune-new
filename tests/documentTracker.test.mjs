@@ -1169,9 +1169,19 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     const ciConsumerDocs = getConsumerVisibleDocuments(false, "commercial");
     assert.equal(ciConsumerDocs.length, 2);
     assert.deepEqual(ciConsumerDocs.map((d) => d.code).sort(), ["aadhaar_card", "electricity_bill"]);
-    assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_sanction_letter")); // Discom hidden
+    assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_sanction_letter")); // System Generated hidden
     assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_annexure2_net_metering_app")); // Vendor hidden
-    assert.ok(!ciConsumerDocs.some((d) => d.code === "net_metering_agreement")); // System Generated hidden
+    assert.ok(!ciConsumerDocs.some((d) => d.code === "net_metering_agreement")); // Vendor hidden
+
+    // Verify all Commercial/Industrial Drive reference links & types
+    const ciBySr = new Map(COMMERCIAL_SITE_DOCUMENTS.map((d) => [d.srNo, d]));
+    assert.equal(ciBySr.get(2).referenceUrl, "https://drive.google.com/file/d/1oOJZJ5_PHqlwUvYQ4SN4eC89yo51qqRL/view?usp=drive_link");
+    assert.equal(ciBySr.get(3).type, "Vendor");
+    assert.equal(ciBySr.get(9).referenceUrl, "https://docs.google.com/document/d/1mxHVR9xFmTT_7jpwGorzyPHaJ7sH5_Ep/edit?usp=sharing&ouid=105673743385820335107&rtpof=true&sd=true");
+    assert.equal(ciBySr.get(10).type, "Consumer");
+    assert.equal(ciBySr.get(10).referenceUrl, "https://drive.google.com/file/d/1QJvv4NI6VdqhnBSvnKHENsopMg43cGQR/view?usp=drive_link");
+    assert.equal(ciBySr.get(11).referenceUrl, "https://docs.google.com/document/d/11SAaQJPfMKj9F6-5huI70lXUlC0PqwpN/edit?usp=drive_link&ouid=105673743385820335107&rtpof=true&sd=true");
+    assert.equal(ciBySr.get(12).referenceUrl, "https://docs.google.com/document/d/1vpy3Mkcmb4BFFFc5yHCZvbfxkgxJs_lF/edit?usp=drive_link&ouid=105673743385820335107&rtpof=true&sd=true");
 
     // 10b. Drive filename matching in Non-Residential mode
     assert.equal(matchDriveFileToDocCode("Annexure_2_Form.pdf", "commercial"), "ci_annexure2_net_metering_app");
