@@ -42,6 +42,14 @@ import {
   extractProposalSpecsForDocument,
   extractInverterMake,
 } from "../src/proposalDocSpecs.js";
+import {
+  buildWorkCompletionReportHtml,
+  buildWorkCompletionReportPdf,
+} from "../src/workCompletionReportGenerator.js";
+import {
+  buildInstallationReportHtml,
+  buildInstallationReportPdf,
+} from "../src/installationReportGenerator.js";
 import { jsPDF } from "jspdf";
 import {
   parseBulkSerials,
@@ -235,12 +243,18 @@ const SAMPLE_PDF_BUF = Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%
 const SAMPLE_PDF_B64 = `data:application/pdf;base64,${SAMPLE_PDF_BUF.toString("base64")}`;
 
 test("Solar Site Document Tracking System Suite", async (t) => {
-  await t.test("1. Exact 14 core documents, Google Drive reference links, subsidy & loan groups", () => {
-    assert.equal(CORE_SITE_DOCUMENTS.length, 14, "Must have all 14 core solar site documents");
+  await t.test("1. Exact 16 core documents (incl. WCR & Installation Report), Drive reference links, subsidy & loan groups", () => {
+    assert.equal(CORE_SITE_DOCUMENTS.length, 16, "Must have all 16 core residential solar site documents");
     assert.equal(SUBSIDY_DISBURSAL_DOCUMENTS.length, 3, "Must have 3 subsidy disbursal consumer docs");
     assert.equal(LOAN_APPLICATION_DOCUMENTS.length, 2, "Must have 2 additional loan-only docs (Aadhaar/PAN/Bank reused)");
-    assert.equal(DOCUMENT_CATALOG.length, 19);
-    assert.deepEqual(TEMPLATE_DOC_CODES, ["dcr_declaration", "vendor_customer_agreement", "quotation_document"]);
+    assert.equal(DOCUMENT_CATALOG.length, 21);
+    assert.deepEqual(TEMPLATE_DOC_CODES, [
+      "dcr_declaration",
+      "vendor_customer_agreement",
+      "quotation_document",
+      "work_completion_report",
+      "installation_report_re",
+    ]);
 
     const expectedRefs = [
       "https://drive.google.com/open?id=1ePJxYNq8IYtBF04bLp711QAPsjszfEA1&usp=drive_copy",
@@ -260,7 +274,9 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     ];
     CORE_SITE_DOCUMENTS.forEach((doc, idx) => {
       assert.equal(doc.srNo, idx + 1);
-      assert.equal(doc.referenceUrl, expectedRefs[idx], `Reference URL mismatch for ${doc.label}`);
+      if (idx < expectedRefs.length) {
+        assert.equal(doc.referenceUrl, expectedRefs[idx], `Reference URL mismatch for ${doc.label}`);
+      }
     });
 
     const consumerCore = CORE_SITE_DOCUMENTS.filter((d) => d.consumerCanUpload).map((d) => d.code);
@@ -308,8 +324,8 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.equal(renamed, "A_101_EToken_20261231.pdf");
 
     // Stats with loan off vs on
-    assert.equal(computeChecklistStats([], false).total, 17);
-    assert.equal(computeChecklistStats([], true).total, 19);
+    assert.equal(computeChecklistStats([], false).total, 19);
+    assert.equal(computeChecklistStats([], true).total, 21);
 
     // WhatsApp share URL includes passcode
     const wa = buildWhatsAppShareUrl({
@@ -694,9 +710,9 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       headers: { "x-vendor-token": vendorToken },
     }, notReady);
     assert.equal(notReady.body.ready, false);
-    assert.equal(notReady.body.incompleteFlats[0].pending, 17);
+    assert.equal(notReady.body.incompleteFlats[0].pending, 19);
 
-    // Upload all 17 required non-loan docs
+    // Upload all 19 required non-loan docs
     const activeDefs = DOCUMENT_CATALOG.filter((d) => d.group !== "loan_application");
     for (const def of activeDefs) {
       const up = createMockRes();
@@ -734,7 +750,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     });
     assert.equal(queueRes.mode, "queued");
     assert.equal(queueRes.archiveStatus, "pending_gdrive");
-    assert.equal(mockDb.storageFiles.size, 17, "Supabase files must stay intact when queued");
+    assert.equal(mockDb.storageFiles.size, 19, "Supabase files must stay intact when queued");
 
     // Direct move copies to Drive, verifies byte size, updates DB, and deletes Supabase copies
     try {
@@ -751,7 +767,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       assert.equal(archRes.statusCode, 200);
       assert.equal(archRes.body.mode, "direct");
       assert.equal(archRes.body.archiveStatus, "archived");
-      assert.equal(archRes.body.movedCount, 17);
+      assert.equal(archRes.body.movedCount, 19);
       assert.equal(mockDb.storageFiles.size, 0, "Supabase copies must be removed after verified Drive write");
 
       // Check archived file exists on Drive with exact size
@@ -1268,5 +1284,106 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     });
     assert.ok(trackerHtml.includes("Commercial/Industrial"));
     assert.ok(trackerHtml.includes("+ Add Document"));
+  });
+
+  await t.test("11. Work Completion Report & Annexure-I Installation Report (plain format, no letterhead, < 300 KB)", () => {
+    const wcrData = {
+      consumerName: "SHRI PRAKASH GANESH GAVANDE",
+      consumerNumber: "170144039958",
+      siteAddress: "SECT NO 28 PL NO 355 NIGDI PCNTDA PUNE, MAHARASHTRA 411044",
+      sanctionNumber: "4676 / PRADHIKARAN S/DN / 88248372",
+      sanctionedCapacityKw: 5,
+      systemCapacityKw: 5,
+      panelMake: "WAREE SOLAR",
+      panelWp: 615,
+      panelCount: 8,
+      inverterMakeModel: "SOLAR EDGE",
+      inverterRatingKw: 5,
+      inverterCapacityKw: 5,
+      warrantyDetails: "15 + 18 Years",
+      mfgYear: "2025",
+      aadhaarNumber: "3427 1842 4176",
+    };
+    const wcrHtml = buildWorkCompletionReportHtml(wcrData);
+    [
+      "Work Completion Report for Solar Power Plant",
+      "Specification of the Modules",
+      "PCU",
+      "Earthing and Protections",
+      "DATLION CNERGY PRIVATE LIMITED",
+      "SHRI PRAKASH GANESH GAVANDE",
+      "170144039958",
+      "08",
+      "Guarantee Certificate Undertaking to be submitted by VENDOR",
+      "Upload Xerox of AADHAR CARD",
+      "HERE SHOULD BE SELF ATTESTED",
+      "BY CONSUMER",
+      "3427 1842 4176",
+      "DC_Stamp.png",
+    ].forEach((phrase) => assert.ok(wcrHtml.includes(phrase), `WCR HTML missing: ${phrase}`));
+    assert.ok(!wcrHtml.includes("Clean Energy Solutions"), "WCR must NOT include company letterhead");
+    assert.ok(!wcrHtml.includes("AC_sign.png"), "WCR must NOT include AC_sign.png");
+    assert.ok(!wcrHtml.includes("Rays Solar Power"), "WCR must replace third-party vendor name");
+
+    const wcrPdf = buildWorkCompletionReportPdf(wcrData, jsPDF);
+    const wcrBuf = Buffer.from(wcrPdf.output("arraybuffer"));
+    assert.equal(wcrBuf.subarray(0, 4).toString("utf8"), "%PDF");
+    assert.equal(wcrPdf.getNumberOfPages(), 2);
+    assert.ok(wcrBuf.length > 1000 && wcrBuf.length <= MAX_DOCUMENT_BYTES, `WCR PDF must be <= 300 KB (got ${wcrBuf.length})`);
+
+    const ireData = {
+      consumerName: "SHRI DATE MILIND YASHWANT",
+      consumerNumber: "160260022510",
+      mobileNumber: "9422000067",
+      emailAddress: "milindydate@gmail.com",
+      installationAddress: "SN.32/2B,PL.4,ERANDAWANA, SHRAMASAPHALYA SOCY., PUNE,411004",
+      sanctionedCapacityKw: 3.54,
+      rooftopKw: 3.54,
+      groundKw: 0,
+      installationDate: "04-12-2026",
+      inverterDetails: "Enertech Solar Hybrid PCU",
+      inverterCapacityKw: 4,
+      panelMake: "SOVA SOLAR",
+      panelCount: 6,
+      panelWp: 590,
+    };
+    const ireHtml = buildInstallationReportHtml(ireData);
+    [
+      "Renewable Energy Generating System",
+      "Annexure-I",
+      "(Commissioning Report for RE System)",
+      "SHRI DATE MILIND YASHWANT",
+      "160260022510",
+      "3.540 Kw",
+      "SolarPV Details",
+      "Signature of Consumer",
+      "Proforma-A",
+      "COMMISSIONING REPORT (PROVISIONAL) FOR GRID CONNECTED SOLAR",
+      "Signature of the beneficiary",
+      "Signature of the agency with name, seal and date",
+      "Signature of the MSEDCL Officer",
+      "DC_Stamp.png",
+    ].forEach((phrase) => assert.ok(ireHtml.includes(phrase), `IRE HTML missing: ${phrase}`));
+    assert.ok(!ireHtml.includes("Clean Energy Solutions"), "IRE must NOT include company letterhead");
+    assert.ok(!ireHtml.includes("AC_sign.png"), "IRE must NOT include AC_sign.png");
+
+    const irePdf = buildInstallationReportPdf(ireData, jsPDF);
+    const ireBuf = Buffer.from(irePdf.output("arraybuffer"));
+    assert.equal(ireBuf.subarray(0, 4).toString("utf8"), "%PDF");
+    assert.equal(irePdf.getNumberOfPages(), 2);
+    assert.ok(ireBuf.length > 1000 && ireBuf.length <= MAX_DOCUMENT_BYTES, `IRE PDF must be <= 300 KB (got ${ireBuf.length})`);
+
+    // Consumer portal must NOT expose either new Vendor doc
+    const resConsumer = getConsumerVisibleDocuments(false, "residential");
+    assert.ok(!resConsumer.some((d) => d.code === "work_completion_report"));
+    assert.ok(!resConsumer.some((d) => d.code === "installation_report_re"));
+
+    // Tracker HTML must include both Create buttons & modals exist in index.html
+    const trackerSrc = fs.readFileSync(path.join(projectRoot, "src/documentTrackerView.js"), "utf-8");
+    assert.ok(trackerSrc.includes("data-gen-wcr"));
+    assert.ok(trackerSrc.includes("data-gen-ire"));
+    const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
+    assert.ok(indexHtml.includes('id="wcrGeneratorDialog"'));
+    assert.ok(indexHtml.includes('id="ireGeneratorDialog"'));
   });
 });

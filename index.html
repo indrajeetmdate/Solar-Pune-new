@@ -3164,6 +3164,226 @@
       <div id="crmQuickDocsList" style="padding: 10px 14px; max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; background: #fff;"></div>
     </dialog>
 
+    <!-- Work Completion Report Generator Modal (Slot #15, Plain Format / No Letterhead) -->
+    <dialog id="wcrGeneratorDialog" style="padding: 0; border: none; border-radius: 12px; width: min(1220px, 98vw); max-height: 94vh; box-shadow: 0 25px 50px rgba(15,23,42,0.4); overflow: hidden;">
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: linear-gradient(135deg, #1e293b 0%, #334155 100%); color: #fff;">
+        <div>
+          <h3 style="margin: 0; font-size: 15px; font-weight: 800;">📝 Work Completion Report Generator</h3>
+          <div style="font-size: 11px; color: #cbd5e1; margin-top: 2px;">Plain official 2-page MSEDCL format (no letterhead) · Manual signature · Under 300 KB</div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button type="button" id="wcrPrintBtn" style="background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); color: #fff; border-radius: 6px; padding: 6px 11px; font-size: 12px; cursor: pointer; font-weight: 700;">🖨️ Print</button>
+          <button type="button" id="wcrDownloadPdfBtn" style="background: #fff; border: 1px solid #fff; color: #0f172a; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-weight: 800;">↓ Download PDF</button>
+          <button type="button" id="wcrSaveToDriveBtn" style="background: #0f766e; border: 1px solid #0d9488; color: #fff; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-weight: 800;">☁️ Save to Slot #15 (Drive)</button>
+          <button type="button" id="wcrCloseBtn" style="background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28); color: #fff; border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; font-weight: 700;">✕</button>
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: minmax(340px, 430px) 1fr; height: 82vh; background: #e2e8f0;">
+        <div style="background: #fff; border-right: 1px solid #cbd5e1; padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px;">
+          <div id="wcrSourceBadge" style="display:none; background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; border-radius:6px; padding:6px 9px; font-size:11px; font-weight:600;"></div>
+          <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Vendor Name
+            <input type="text" id="wcrVendorNameInput" value="DATLION CNERGY PRIVATE LIMITED" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+          </label>
+          <div style="display:grid; grid-template-columns:1.3fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Consumer Name
+              <input type="text" id="wcrConsumerNameInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Consumer Number
+              <input type="text" id="wcrConsumerNoInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Site / Location Address
+            <textarea id="wcrAddressInput" rows="2" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:11.5px; resize:vertical;"></textarea>
+          </label>
+          <div style="display:grid; grid-template-columns:1fr 1.4fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Category (Govt/Private)
+              <input type="text" id="wcrSectorInput" value="Private" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Sanction Number
+              <input type="text" id="wcrSanctionNoInput" placeholder="e.g. 4676 / S/DN / ..." style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Sanctioned Cap. (kW)
+              <input type="number" step="0.01" id="wcrSanctionedKwInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Solar PV Cap. (kW)
+              <input type="number" step="0.01" id="wcrSystemKwInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Make of Module
+              <input type="text" id="wcrPanelMakeInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">ALMM Model No
+              <input type="text" id="wcrAlmmInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1.2fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Wp / Module
+              <input type="number" id="wcrPanelWpInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">No. Modules
+              <input type="number" id="wcrPanelCountInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Warranty
+              <input type="text" id="wcrWarrantyInput" value="12 + 25 Years" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1.3fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Inverter Make &amp; Model
+              <input type="text" id="wcrInvMakeInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Rating (kW)
+              <input type="number" step="0.1" id="wcrInvKwInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">MPPT Type
+              <input type="text" id="wcrMpptInput" value="Single MPPT" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">HPD
+              <input type="text" id="wcrHpdInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Mfg. Year
+              <input type="text" id="wcrMfgYearInput" value="2026" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Earthings
+              <input type="text" id="wcrEarthingInput" value="Three" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Arrester
+              <input type="text" id="wcrArresterInput" value="Single" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Gen Meter No
+              <input type="text" id="wcrGenMeterInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Consumer Aadhaar Number (Page 2)
+            <input type="text" id="wcrAadhaarInput" placeholder="XXXX XXXX XXXX" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+          </label>
+          <label style="display:flex; align-items:center; gap:7px; font-weight:600; color:#334155; cursor:pointer;">
+            <input type="checkbox" id="wcrIncludeStampInput" checked /> Include Company Stamp (manual signature)
+          </label>
+        </div>
+        <div style="overflow-y: auto; padding: 16px;">
+          <div id="wcrPreviewHost" style="border-radius: 4px; overflow: hidden;"></div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Annexure-I Installation Report & Proforma-A Generator Modal (Slot #16, Plain Format / No Letterhead) -->
+    <dialog id="ireGeneratorDialog" style="padding: 0; border: none; border-radius: 12px; width: min(1220px, 98vw); max-height: 94vh; box-shadow: 0 25px 50px rgba(15,23,42,0.4); overflow: hidden;">
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%); color: #fff;">
+        <div>
+          <h3 style="margin: 0; font-size: 15px; font-weight: 800;">📝 Annexure-I Installation Report of RE Gen. System</h3>
+          <div style="font-size: 11px; color: #dbeafe; margin-top: 2px;">Plain official 2-page format (Annexure-I + Proforma-A, no letterhead) · Manual signature · Under 300 KB</div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button type="button" id="irePrintBtn" style="background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); color: #fff; border-radius: 6px; padding: 6px 11px; font-size: 12px; cursor: pointer; font-weight: 700;">🖨️ Print</button>
+          <button type="button" id="ireDownloadPdfBtn" style="background: #fff; border: 1px solid #fff; color: #1e3a8a; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-weight: 800;">↓ Download PDF</button>
+          <button type="button" id="ireSaveToDriveBtn" style="background: #0f766e; border: 1px solid #0d9488; color: #fff; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-weight: 800;">☁️ Save to Slot #16 (Drive)</button>
+          <button type="button" id="ireCloseBtn" style="background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28); color: #fff; border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; font-weight: 700;">✕</button>
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: minmax(340px, 430px) 1fr; height: 82vh; background: #e2e8f0;">
+        <div style="background: #fff; border-right: 1px solid #cbd5e1; padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px;">
+          <div id="ireSourceBadge" style="display:none; background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; border-radius:6px; padding:6px 9px; font-size:11px; font-weight:600;"></div>
+          <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Vendor Name (Proforma-A)
+            <input type="text" id="ireVendorNameInput" value="DATLION CNERGY PRIVATE LIMITED" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+          </label>
+          <div style="display:grid; grid-template-columns:1.3fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Consumer Name
+              <input type="text" id="ireConsumerNameInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Consumer Number
+              <input type="text" id="ireConsumerNoInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1.2fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Mobile Number
+              <input type="text" id="ireMobileInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">E-mail
+              <input type="text" id="ireEmailInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Address of Installation
+            <textarea id="ireAddressInput" rows="2" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:11.5px; resize:vertical;"></textarea>
+          </label>
+          <div style="display:grid; grid-template-columns:1.2fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">RE Arrangement Type
+              <input type="text" id="ireArrangementInput" value="Net Metering Arrangement" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">RE Source
+              <input type="text" id="ireSourceInput" value="Solar" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Capacity Type
+              <input type="text" id="ireCapacityTypeInput" value="Residential Subsidize" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Project Model
+              <input type="text" id="ireProjectModelInput" value="Capex" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Sanctioned kW
+              <input type="number" step="0.001" id="ireSanctionedKwInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Rooftop kW
+              <input type="number" step="0.001" id="ireRooftopKwInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Ground kW
+              <input type="number" step="0.001" id="ireGroundKwInput" value="0" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Installation Date
+              <input type="text" id="ireInstallDateInput" placeholder="04-12-2026" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Inspection Date (P2)
+              <input type="text" id="ireInspectDateInput" placeholder="04-12-2026" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1.3fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Inverter Details
+              <input type="text" id="ireInverterInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Inverter Cap. (kW)
+              <input type="number" step="0.1" id="ireInvKwInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1.2fr 0.8fr 0.8fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">PV Module Make
+              <input type="text" id="irePanelMakeInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">No. Modules
+              <input type="number" id="irePanelCountInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Module Wp
+              <input type="number" id="irePanelWpInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">CE Letter No (P2)
+              <input type="text" id="ireCeLetterNoInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">CE Letter Date (P2)
+              <input type="text" id="ireCeLetterDateInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <label style="display:flex; align-items:center; gap:7px; font-weight:600; color:#334155; cursor:pointer;">
+            <input type="checkbox" id="ireIncludeStampInput" checked /> Include Company Stamp on Proforma-A (manual signature)
+          </label>
+        </div>
+        <div style="overflow-y: auto; padding: 16px;">
+          <div id="irePreviewHost" style="border-radius: 4px; overflow: hidden;"></div>
+        </div>
+      </div>
+    </dialog>
+
     <!-- Vendor And Customer Agreement Generator Dialog (Annexure 2, Slot #10) -->
     <dialog id="vendorAgreementDialog" style="padding: 0; border: none; border-radius: 12px; width: min(1220px, 98vw); max-height: 94vh; box-shadow: 0 25px 50px rgba(15,23,42,0.4); overflow: hidden;">
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; background: linear-gradient(135deg, #581c87 0%, #7e22ce 100%); color: #fff;">

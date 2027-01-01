@@ -375,7 +375,11 @@ function renderRows(docs, dimInactive) {
           ? '<button type="button" class="btn btn-ref" data-gen-quo="1" title="Generate Commercial Quotation PDF (30/60/10)">📝 Create</button>'
           : (d.code === "vendor_customer_agreement" || d.code === "ci_vendor_customer_agreement"
               ? '<button type="button" class="btn btn-ref" data-gen-agr="1" title="Generate Vendor &amp; Customer Agreement PDF (30/60/10)">📝 Create</button>'
-              : ""));
+              : (d.code === "work_completion_report"
+                  ? '<button type="button" class="btn btn-ref" data-gen-wcr="1" title="Generate Work Completion Report PDF (No letterhead)">📝 Create</button>'
+                  : (d.code === "installation_report_re"
+                      ? '<button type="button" class="btn btn-ref" data-gen-ire="1" title="Generate Annexure-I Installation Report &amp; Proforma-A PDF (No letterhead)">📝 Create</button>'
+                      : ""))));
     const customBadge = d.isCustom
       ? ' <span class="pill" style="background:#fef9c3; color:#854d0e; font-size:9.5px;">Custom</span>'
       : "";
@@ -686,6 +690,12 @@ function bindEvents() {
   });
   document.querySelectorAll("[data-gen-agr]").forEach((btn) => {
     btn.addEventListener("click", () => post({ op: "generate_agreement" }));
+  });
+  document.querySelectorAll("[data-gen-wcr]").forEach((btn) => {
+    btn.addEventListener("click", () => post({ op: "generate_wcr" }));
+  });
+  document.querySelectorAll("[data-gen-ire]").forEach((btn) => {
+    btn.addEventListener("click", () => post({ op: "generate_ire" }));
   });
   document.querySelectorAll("[data-up-code]").forEach((btn) => {
     btn.addEventListener("click", () => {

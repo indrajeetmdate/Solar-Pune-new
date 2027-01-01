@@ -274,12 +274,38 @@ export const CORE_SITE_DOCUMENTS = [
     hasTemplate: false,
     requiredFor: ['site'],
   },
+  {
+    srNo: 15,
+    code: 'work_completion_report',
+    label: 'Work Completion Report',
+    type: 'Vendor',
+    group: 'core_site',
+    description: 'Format available',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: false,
+    hasTemplate: true,
+    requiredFor: ['site'],
+  },
+  {
+    srNo: 16,
+    code: 'installation_report_re',
+    label: 'Annexure-I Installation Report of RE Gen. System',
+    type: 'Vendor',
+    group: 'core_site',
+    description: 'Format available',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: false,
+    hasTemplate: true,
+    requiredFor: ['site'],
+  },
 ];
 
 // Additional consumer-required documents for Subsidy Disbursal (also shared with Loan Application)
 export const SUBSIDY_DISBURSAL_DOCUMENTS = [
   {
-    srNo: 15,
+    srNo: 17,
     code: 'aadhaar_card',
     label: 'Aadhaar Card',
     type: 'Consumer',
@@ -292,7 +318,7 @@ export const SUBSIDY_DISBURSAL_DOCUMENTS = [
     requiredFor: ['subsidy', 'loan'],
   },
   {
-    srNo: 16,
+    srNo: 18,
     code: 'pan_card',
     label: 'Pan Card',
     type: 'Consumer',
@@ -305,7 +331,7 @@ export const SUBSIDY_DISBURSAL_DOCUMENTS = [
     requiredFor: ['subsidy', 'loan'],
   },
   {
-    srNo: 17,
+    srNo: 19,
     code: 'bank_account_details',
     label: 'Bank Account Details (Subsidy Disbursal)',
     type: 'Consumer',
@@ -323,7 +349,7 @@ export const SUBSIDY_DISBURSAL_DOCUMENTS = [
 // (Aadhaar Card, Pan Card, Bank Account Details are cross-referenced from SUBSIDY_DISBURSAL_DOCUMENTS)
 export const LOAN_APPLICATION_DOCUMENTS = [
   {
-    srNo: 18,
+    srNo: 20,
     code: 'property_tax_receipt',
     label: 'Property Tax Receipt',
     type: 'Consumer',
@@ -336,7 +362,7 @@ export const LOAN_APPLICATION_DOCUMENTS = [
     requiredFor: ['loan'],
   },
   {
-    srNo: 19,
+    srNo: 21,
     code: 'it_return_3yr',
     label: '3 Year IT Return',
     type: 'Consumer',
@@ -742,6 +768,8 @@ export function matchDriveFileToDocCode(filename = '', docMode = 'residential', 
   if (/cheque|passbook|bank\s*account|bank\s*detail/.test(lower)) return 'bank_account_details';
   if (/property\s*tax|tax\s*receipt/.test(lower)) return 'property_tax_receipt';
   if (/\bitr\b|it\s*return|income\s*tax/.test(lower)) return 'it_return_3yr';
+  if (/work\s*completion|\bwcr\b/.test(lower)) return 'work_completion_report';
+  if (/installation\s*report|commissioning\s*report|proforma[\s-]*a|re\s*gen/.test(lower)) return 'installation_report_re';
   return null;
 }
 

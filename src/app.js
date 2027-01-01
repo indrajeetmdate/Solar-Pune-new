@@ -59,6 +59,16 @@ import {
   buildVendorAgreementPdf,
 } from "./vendorAgreementGenerator.js";
 import { extractProposalSpecsForDocument } from "./proposalDocSpecs.js";
+import {
+  WCR_DEFAULTS,
+  buildWorkCompletionReportHtml,
+  buildWorkCompletionReportPdf,
+} from "./workCompletionReportGenerator.js";
+import {
+  IRE_DEFAULTS,
+  buildInstallationReportHtml,
+  buildInstallationReportPdf,
+} from "./installationReportGenerator.js";
 
 const INTERNAL_PASSPHRASE_KEY = "puneSolarInternalPassphrase";
 
@@ -12896,6 +12906,14 @@ async function handleCrmDocsIframeAction(data = {}) {
     await openVendorAgreementModal(docTrackerState.lead, flatKey);
     return;
   }
+  if (op === "generate_wcr") {
+    await openWcrGeneratorModal(docTrackerState.lead, flatKey);
+    return;
+  }
+  if (op === "generate_ire") {
+    await openIreGeneratorModal(docTrackerState.lead, flatKey);
+    return;
+  }
   if (op === "toggle_subsidy_mode") {
     const nextVal = Boolean(data.isSubsidy);
     const activeFlat = docTrackerState.flats.find((f) => f.flatKey === flatKey) || docTrackerState.flats[0] || {};
@@ -13900,6 +13918,366 @@ function initVendorAgreementUI() {
 
 initVendorAgreementUI();
 window.openVendorAgreementModal = openVendorAgreementModal;
+
+// ==============================================================================
+// Work Completion Report Generator Modal Controller (Residential Slot #15)
+// Plain official format — NO letterhead
+// ==============================================================================
+const wcrGenState = { lead: null, flatKey: "MAIN" };
+
+function readWcrFormData() {
+  return {
+    vendorName: $("wcrVendorNameInput")?.value?.trim() || WCR_DEFAULTS.vendorName,
+    consumerName: $("wcrConsumerNameInput")?.value?.trim() || "",
+    consumerNumber: $("wcrConsumerNoInput")?.value?.trim() || "",
+    siteAddress: $("wcrAddressInput")?.value?.trim() || "",
+    sectorCategory: $("wcrSectorInput")?.value?.trim() || WCR_DEFAULTS.sectorCategory,
+    sanctionNumber: $("wcrSanctionNoInput")?.value?.trim() || "",
+    sanctionedCapacityKw: $("wcrSanctionedKwInput")?.value || "",
+    systemCapacityKw: $("wcrSystemKwInput")?.value || "",
+    panelMake: $("wcrPanelMakeInput")?.value?.trim() || "",
+    almmModelNumber: $("wcrAlmmInput")?.value?.trim() || "",
+    panelWp: Number($("wcrPanelWpInput")?.value) || 590,
+    panelCount: Number($("wcrPanelCountInput")?.value) || 6,
+    warrantyDetails: $("wcrWarrantyInput")?.value?.trim() || WCR_DEFAULTS.warrantyDetails,
+    inverterMakeModel: $("wcrInvMakeInput")?.value?.trim() || "",
+    inverterRatingKw: Number($("wcrInvKwInput")?.value) || 4,
+    inverterCapacityKw: Number($("wcrInvKwInput")?.value) || 4,
+    mpptType: $("wcrMpptInput")?.value?.trim() || WCR_DEFAULTS.mpptType,
+    hpd: $("wcrHpdInput")?.value?.trim() || "",
+    mfgYear: $("wcrMfgYearInput")?.value?.trim() || String(new Date().getFullYear()),
+    earthingCount: $("wcrEarthingInput")?.value?.trim() || WCR_DEFAULTS.earthingCount,
+    lightningArrester: $("wcrArresterInput")?.value?.trim() || WCR_DEFAULTS.lightningArrester,
+    generationMeterNo: $("wcrGenMeterInput")?.value?.trim() || "",
+    aadhaarNumber: $("wcrAadhaarInput")?.value?.trim() || "",
+    includeStamp: Boolean($("wcrIncludeStampInput")?.checked),
+  };
+}
+
+function renderWcrPreview() {
+  const host = $("wcrPreviewHost");
+  if (host) host.innerHTML = buildWorkCompletionReportHtml(readWcrFormData());
+}
+
+async function openWcrGeneratorModal(lead = null, flatKey = "MAIN") {
+  wcrGenState.lead = lead || docTrackerState.lead || null;
+  wcrGenState.flatKey = flatKey || docTrackerState.activeFlatKey || "MAIN";
+  const activeFlat = docTrackerState.flats.find((f) => f.flatKey === wcrGenState.flatKey) || docTrackerState.flats[0] || {};
+  const prop = wcrGenState.lead ? await resolveProposalForLead(wcrGenState.lead) : null;
+  const specs = extractProposalSpecsForDocument({
+    lead: wcrGenState.lead || {},
+    proposalObj: prop,
+    flatKey: wcrGenState.flatKey,
+    activeFlat,
+  });
+  setDocSourceBadge("wcrSourceBadge", specs);
+
+  if ($("wcrConsumerNameInput")) $("wcrConsumerNameInput").value = (specs.customerName || activeFlat.customerName || wcrGenState.lead?.customer_name || "").toUpperCase();
+  if ($("wcrConsumerNoInput")) $("wcrConsumerNoInput").value = specs.consumerNumber || activeFlat.consumerNumber || "";
+  if ($("wcrAddressInput")) $("wcrAddressInput").value = specs.customerAddress || wcrGenState.lead?.customer_address || "Pune, Maharashtra";
+  if ($("wcrSanctionedKwInput")) $("wcrSanctionedKwInput").value = String(specs.capacityKw || "");
+  if ($("wcrSystemKwInput")) $("wcrSystemKwInput").value = String(specs.capacityKw || "");
+  if ($("wcrPanelMakeInput")) $("wcrPanelMakeInput").value = specs.panelMake || "SOVA SOLAR";
+  if ($("wcrPanelWpInput")) $("wcrPanelWpInput").value = String(specs.panelWp || 590);
+  if ($("wcrPanelCountInput")) $("wcrPanelCountInput").value = String(specs.panelCount || 6);
+  if ($("wcrInvMakeInput")) $("wcrInvMakeInput").value = specs.inverterMake || specs.inverterModel || "ENERTECH";
+  if ($("wcrInvKwInput")) $("wcrInvKwInput").value = String(specs.inverterKw || 4);
+  if ($("wcrMfgYearInput")) $("wcrMfgYearInput").value = String(new Date().getFullYear());
+
+  renderWcrPreview();
+  const d = $("wcrGeneratorDialog");
+  if (d) {
+    if (typeof d.showModal === "function") {
+      if (!d.open) d.showModal();
+    } else {
+      d.setAttribute("open", "");
+      d.style.display = "block";
+    }
+  }
+}
+
+function closeWcrGeneratorModal() {
+  const d = $("wcrGeneratorDialog");
+  if (!d) return;
+  if (typeof d.close === "function" && d.open) d.close();
+  else {
+    d.removeAttribute("open");
+    d.style.display = "none";
+  }
+}
+
+function initWcrGeneratorUI() {
+  $("wcrCloseBtn")?.addEventListener("click", closeWcrGeneratorModal);
+  [
+    "wcrVendorNameInput", "wcrConsumerNameInput", "wcrConsumerNoInput", "wcrAddressInput",
+    "wcrSectorInput", "wcrSanctionNoInput", "wcrSanctionedKwInput", "wcrSystemKwInput",
+    "wcrPanelMakeInput", "wcrAlmmInput", "wcrPanelWpInput", "wcrPanelCountInput",
+    "wcrWarrantyInput", "wcrInvMakeInput", "wcrInvKwInput", "wcrMpptInput", "wcrHpdInput",
+    "wcrMfgYearInput", "wcrEarthingInput", "wcrArresterInput", "wcrGenMeterInput",
+    "wcrAadhaarInput", "wcrIncludeStampInput",
+  ].forEach((id) => {
+    $(id)?.addEventListener("input", renderWcrPreview);
+    $(id)?.addEventListener("change", renderWcrPreview);
+  });
+
+  $("wcrPrintBtn")?.addEventListener("click", () => {
+    const html = buildWorkCompletionReportHtml(readWcrFormData());
+    const win = window.open("", "_blank", "width=860,height=1000");
+    if (!win) return;
+    win.document.write(`<!doctype html><html><head><title>Work Completion Report</title><style>@page{size:A4;margin:8mm;}body{margin:0;}.wcr-wrapper{background:#fff!important;gap:0!important;}.wcr-page{min-height:auto!important;}</style></head><body>${html}<script>window.onload=()=>window.print();</script></body></html>`);
+    win.document.close();
+  });
+
+  $("wcrDownloadPdfBtn")?.addEventListener("click", async () => {
+    try {
+      const data = readWcrFormData();
+      const stampImg = data.includeStamp
+        ? await loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78)
+        : null;
+      const doc = buildWorkCompletionReportPdf(data, null, { stampImg });
+      const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      doc.save(`Work_Completion_Report_${safeName}.pdf`);
+      showLoadToast("Downloaded Work Completion Report PDF!");
+    } catch (err) {
+      safeAlert("Could not generate WCR PDF: " + (err?.message || err));
+    }
+  });
+
+  $("wcrSaveToDriveBtn")?.addEventListener("click", async () => {
+    const lead = wcrGenState.lead || docTrackerState.lead;
+    if (!lead) {
+      safeAlert("Open this generator from a customer's Docs Tracker to save directly to Google Drive.");
+      return;
+    }
+    const btn = $("wcrSaveToDriveBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const data = readWcrFormData();
+      const stampImg = data.includeStamp
+        ? await loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78)
+        : null;
+      const doc = buildWorkCompletionReportPdf(data, null, { stampImg });
+      const dataUri = doc.output("datauristring");
+      const activeFlat = docTrackerState.flats.find((f) => f.flatKey === wcrGenState.flatKey) || docTrackerState.flats[0] || {};
+      const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      const res = await fetch("/api/documents", {
+        method: "POST",
+        headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          action: "upload",
+          leadId: lead.id,
+          flatKey: wcrGenState.flatKey,
+          docCode: "work_completion_report",
+          filename: `Work_Completion_Report_${safeName}.pdf`,
+          mimeType: "application/pdf",
+          fileBase64: dataUri,
+          customerName: activeFlat.customerName || lead.customer_name || "",
+          consumerNumber: data.consumerNumber || activeFlat.consumerNumber || "",
+          isSubsidy: activeFlat.isSubsidy,
+          docMode: activeFlat.isSubsidy === false ? "commercial" : "residential",
+          proposalSerialNo: lead.proposal_serial_no || "",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        safeAlert("Could not save WCR: " + (json.error || `HTTP ${res.status}`));
+        return;
+      }
+      closeWcrGeneratorModal();
+      await refreshDocumentTrackerSite(wcrGenState.flatKey, { skipBackgroundSync: true });
+      showLoadToast("✓ Work Completion Report saved to Google Drive (Slot #15)!");
+    } catch (err) {
+      safeAlert("Error saving WCR: " + (err?.message || err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+initWcrGeneratorUI();
+window.openWcrGeneratorModal = openWcrGeneratorModal;
+
+// ==============================================================================
+// Annexure-I Installation Report of RE Gen. System Modal Controller (Slot #16)
+// Plain official format — NO letterhead (Annexure-I + Proforma-A)
+// ==============================================================================
+const ireGenState = { lead: null, flatKey: "MAIN" };
+
+function readIreFormData() {
+  return {
+    vendorName: $("ireVendorNameInput")?.value?.trim() || IRE_DEFAULTS.vendorName,
+    consumerName: $("ireConsumerNameInput")?.value?.trim() || "",
+    consumerNumber: $("ireConsumerNoInput")?.value?.trim() || "",
+    mobileNumber: $("ireMobileInput")?.value?.trim() || "",
+    emailAddress: $("ireEmailInput")?.value?.trim() || "",
+    installationAddress: $("ireAddressInput")?.value?.trim() || "",
+    reArrangementType: $("ireArrangementInput")?.value?.trim() || IRE_DEFAULTS.reArrangementType,
+    reSource: $("ireSourceInput")?.value?.trim() || "",
+    capacityType: $("ireCapacityTypeInput")?.value?.trim() || IRE_DEFAULTS.capacityType,
+    projectModel: $("ireProjectModelInput")?.value?.trim() || IRE_DEFAULTS.projectModel,
+    sanctionedCapacityKw: $("ireSanctionedKwInput")?.value || "",
+    rooftopKw: $("ireRooftopKwInput")?.value || "",
+    groundKw: $("ireGroundKwInput")?.value || "0",
+    installationDate: $("ireInstallDateInput")?.value?.trim() || formatDashedDate(),
+    inspectionDate: $("ireInspectDateInput")?.value?.trim() || formatDashedDate(),
+    inverterDetails: $("ireInverterInput")?.value?.trim() || "",
+    inverterCapacityKw: Number($("ireInvKwInput")?.value) || 4,
+    panelMake: $("irePanelMakeInput")?.value?.trim() || "",
+    panelCount: Number($("irePanelCountInput")?.value) || 6,
+    panelWp: Number($("irePanelWpInput")?.value) || 590,
+    ceLetterNo: $("ireCeLetterNoInput")?.value?.trim() || "",
+    ceLetterDate: $("ireCeLetterDateInput")?.value?.trim() || "",
+    includeStamp: Boolean($("ireIncludeStampInput")?.checked),
+  };
+}
+
+function renderIrePreview() {
+  const host = $("irePreviewHost");
+  if (host) host.innerHTML = buildInstallationReportHtml(readIreFormData());
+}
+
+async function openIreGeneratorModal(lead = null, flatKey = "MAIN") {
+  ireGenState.lead = lead || docTrackerState.lead || null;
+  ireGenState.flatKey = flatKey || docTrackerState.activeFlatKey || "MAIN";
+  const activeFlat = docTrackerState.flats.find((f) => f.flatKey === ireGenState.flatKey) || docTrackerState.flats[0] || {};
+  const prop = ireGenState.lead ? await resolveProposalForLead(ireGenState.lead) : null;
+  const specs = extractProposalSpecsForDocument({
+    lead: ireGenState.lead || {},
+    proposalObj: prop,
+    flatKey: ireGenState.flatKey,
+    activeFlat,
+  });
+  setDocSourceBadge("ireSourceBadge", specs);
+
+  const today = formatDashedDate();
+  if ($("ireConsumerNameInput")) $("ireConsumerNameInput").value = (specs.customerName || activeFlat.customerName || ireGenState.lead?.customer_name || "").toUpperCase();
+  if ($("ireConsumerNoInput")) $("ireConsumerNoInput").value = specs.consumerNumber || activeFlat.consumerNumber || "";
+  if ($("ireMobileInput")) $("ireMobileInput").value = activeFlat.phone || ireGenState.lead?.mobile_number || "";
+  if ($("ireEmailInput")) $("ireEmailInput").value = ireGenState.lead?.email_address || "";
+  if ($("ireAddressInput")) $("ireAddressInput").value = specs.customerAddress || ireGenState.lead?.customer_address || "Pune, Maharashtra";
+  if ($("ireSanctionedKwInput")) $("ireSanctionedKwInput").value = String(specs.capacityKw || "");
+  if ($("ireRooftopKwInput")) $("ireRooftopKwInput").value = String(specs.capacityKw || "");
+  if ($("ireGroundKwInput")) $("ireGroundKwInput").value = "0";
+  if ($("ireInstallDateInput")) $("ireInstallDateInput").value = today;
+  if ($("ireInspectDateInput")) $("ireInspectDateInput").value = today;
+  if ($("ireInverterInput")) $("ireInverterInput").value = specs.inverterMake ? `${specs.inverterMake} On-Grid String Inverter` : "Enertech On-Grid String Inverter";
+  if ($("ireInvKwInput")) $("ireInvKwInput").value = String(specs.inverterKw || 4);
+  if ($("irePanelMakeInput")) $("irePanelMakeInput").value = specs.panelMake || "SOVA SOLAR";
+  if ($("irePanelCountInput")) $("irePanelCountInput").value = String(specs.panelCount || 6);
+  if ($("irePanelWpInput")) $("irePanelWpInput").value = String(specs.panelWp || 590);
+
+  renderIrePreview();
+  const d = $("ireGeneratorDialog");
+  if (d) {
+    if (typeof d.showModal === "function") {
+      if (!d.open) d.showModal();
+    } else {
+      d.setAttribute("open", "");
+      d.style.display = "block";
+    }
+  }
+}
+
+function closeIreGeneratorModal() {
+  const d = $("ireGeneratorDialog");
+  if (!d) return;
+  if (typeof d.close === "function" && d.open) d.close();
+  else {
+    d.removeAttribute("open");
+    d.style.display = "none";
+  }
+}
+
+function initIreGeneratorUI() {
+  $("ireCloseBtn")?.addEventListener("click", closeIreGeneratorModal);
+  [
+    "ireVendorNameInput", "ireConsumerNameInput", "ireConsumerNoInput", "ireMobileInput",
+    "ireEmailInput", "ireAddressInput", "ireArrangementInput", "ireSourceInput",
+    "ireCapacityTypeInput", "ireProjectModelInput", "ireSanctionedKwInput", "ireRooftopKwInput",
+    "ireGroundKwInput", "ireInstallDateInput", "ireInspectDateInput", "ireInverterInput",
+    "ireInvKwInput", "irePanelMakeInput", "irePanelCountInput", "irePanelWpInput",
+    "ireCeLetterNoInput", "ireCeLetterDateInput", "ireIncludeStampInput",
+  ].forEach((id) => {
+    $(id)?.addEventListener("input", renderIrePreview);
+    $(id)?.addEventListener("change", renderIrePreview);
+  });
+
+  $("irePrintBtn")?.addEventListener("click", () => {
+    const html = buildInstallationReportHtml(readIreFormData());
+    const win = window.open("", "_blank", "width=860,height=1000");
+    if (!win) return;
+    win.document.write(`<!doctype html><html><head><title>Annexure-I Installation Report & Proforma-A</title><style>@page{size:A4;margin:8mm;}body{margin:0;}.ire-wrapper{background:#fff!important;gap:0!important;}.ire-page{min-height:auto!important;}</style></head><body>${html}<script>window.onload=()=>window.print();</script></body></html>`);
+    win.document.close();
+  });
+
+  $("ireDownloadPdfBtn")?.addEventListener("click", async () => {
+    try {
+      const data = readIreFormData();
+      const stampImg = data.includeStamp
+        ? await loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78)
+        : null;
+      const doc = buildInstallationReportPdf(data, null, { stampImg });
+      const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      doc.save(`Installation_Report_RE_${safeName}.pdf`);
+      showLoadToast("Downloaded Annexure-I Installation Report PDF!");
+    } catch (err) {
+      safeAlert("Could not generate Installation Report PDF: " + (err?.message || err));
+    }
+  });
+
+  $("ireSaveToDriveBtn")?.addEventListener("click", async () => {
+    const lead = ireGenState.lead || docTrackerState.lead;
+    if (!lead) {
+      safeAlert("Open this generator from a customer's Docs Tracker to save directly to Google Drive.");
+      return;
+    }
+    const btn = $("ireSaveToDriveBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const data = readIreFormData();
+      const stampImg = data.includeStamp
+        ? await loadCompactImageDataUrl([DCR_DEFAULTS.dcStampUrl, DCR_DEFAULTS.dcStampFallbackUrl], 220, 0.78)
+        : null;
+      const doc = buildInstallationReportPdf(data, null, { stampImg });
+      const dataUri = doc.output("datauristring");
+      const activeFlat = docTrackerState.flats.find((f) => f.flatKey === ireGenState.flatKey) || docTrackerState.flats[0] || {};
+      const safeName = (data.consumerName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      const res = await fetch("/api/documents", {
+        method: "POST",
+        headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          action: "upload",
+          leadId: lead.id,
+          flatKey: ireGenState.flatKey,
+          docCode: "installation_report_re",
+          filename: `Installation_Report_RE_${safeName}.pdf`,
+          mimeType: "application/pdf",
+          fileBase64: dataUri,
+          customerName: activeFlat.customerName || lead.customer_name || "",
+          consumerNumber: data.consumerNumber || activeFlat.consumerNumber || "",
+          isSubsidy: activeFlat.isSubsidy,
+          docMode: activeFlat.isSubsidy === false ? "commercial" : "residential",
+          proposalSerialNo: lead.proposal_serial_no || "",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        safeAlert("Could not save Installation Report: " + (json.error || `HTTP ${res.status}`));
+        return;
+      }
+      closeIreGeneratorModal();
+      await refreshDocumentTrackerSite(ireGenState.flatKey, { skipBackgroundSync: true });
+      showLoadToast("✓ Installation Report saved to Google Drive (Slot #16)!");
+    } catch (err) {
+      safeAlert("Error saving Installation Report: " + (err?.message || err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+initIreGeneratorUI();
+window.openIreGeneratorModal = openIreGeneratorModal;
 
 window.openCrmPaymentStatusModal = openCrmPaymentStatusModal;
 window.closeCrmPaymentStatusModal = closeCrmPaymentStatusModal;
