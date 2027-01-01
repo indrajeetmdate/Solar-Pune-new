@@ -164,7 +164,7 @@ async function syncDocsWithGoogleDrive({ supabase, link, docs = [], driveMeta, c
           stored_filename: String(file.name || `${matchedCode}.pdf`).slice(0, 255),
           original_filename: String(file.name || `${matchedCode}.pdf`).slice(0, 255),
           mime_type: file.mimeType || 'application/pdf',
-          size_bytes: Math.min(307200, Number(file.size) || 0),
+          size_bytes: Math.min(1048576, Number(file.size) || 0),
           uploaded_by: 'drive',
           uploaded_by_name: 'Google Drive Sync',
           uploaded_at: nowIso,

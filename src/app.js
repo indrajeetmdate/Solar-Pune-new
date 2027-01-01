@@ -8871,9 +8871,9 @@ async function uploadPendingElectricityBillToDrive({
   let mimeType = pendingNewProposalBill.mimeType || "application/pdf";
   let filename = pendingNewProposalBill.filename || "electricity_bill.pdf";
 
-  // Ensure strict <= 300 KB cap (auto-compress images when larger)
+  // Ensure strict <= 1 MB cap (auto-compress images when larger)
   const approxBytes = Math.floor(((dataUrl.split(",")[1] || "").length * 3) / 4);
-  if (approxBytes > 295 * 1024 && mimeType.startsWith("image/")) {
+  if (approxBytes > 1000 * 1024 && mimeType.startsWith("image/")) {
     try {
       const comp = await compressDataUrlImage(dataUrl, 1100, 0.72);
       dataUrl = comp.dataUrl;

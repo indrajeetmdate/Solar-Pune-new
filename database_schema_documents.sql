@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS solar_site_documents (
   updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT uq_solar_site_docs_lead_flat_code UNIQUE (lead_id, flat_key, doc_code),
   CONSTRAINT chk_solar_site_docs_status CHECK (status IN ('Pending', 'Uploaded', 'Approved', 'Rejected')),
-  CONSTRAINT chk_solar_site_docs_size CHECK (size_bytes IS NULL OR (size_bytes >= 0 AND size_bytes <= 307200))
+  CONSTRAINT chk_solar_site_docs_size CHECK (size_bytes IS NULL OR (size_bytes >= 0 AND size_bytes <= 1048576))
 );
 
 CREATE INDEX IF NOT EXISTS idx_solar_site_docs_lead_flat ON solar_site_documents(lead_id, flat_key);
@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS solar_document_templates (
   uploaded_by_name VARCHAR(255),
   uploaded_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT chk_solar_doc_templates_size CHECK (size_bytes >= 0 AND size_bytes <= 307200)
+  CONSTRAINT chk_solar_doc_templates_size CHECK (size_bytes >= 0 AND size_bytes <= 1048576)
 );
 
 -- 4. Auto-update updated_at triggers (reuses update_modified_column if already present)
@@ -123,18 +123,18 @@ CREATE POLICY "Service role full access solar_document_templates"
   USING (auth.role() = 'service_role')
   WITH CHECK (auth.role() = 'service_role');
 
--- 6. Private Supabase Storage bucket: solar-site-documents (300 KB limit per file)
+-- 6. Private Supabase Storage bucket: solar-site-documents (1 MB limit per file)
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
   'solar-site-documents',
   'solar-site-documents',
   false,
-  307200,
+  1048576,
   ARRAY['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 )
 ON CONFLICT (id) DO UPDATE SET
   public = false,
-  file_size_limit = 307200,
+  file_size_limit = 1048576,
   allowed_mime_types = ARRAY['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 
 -- 7. Google Drive Archival Columns (run safely on new or existing DBs)
@@ -155,3 +155,10 @@ CREATE INDEX IF NOT EXISTS idx_solar_site_docs_storage_backend ON solar_site_doc
 
 -- 8. Human-friendly passcode gate (e.g. ROHAN-1186 or A101-1186) replacing 4-digit mobile PIN
 ALTER TABLE solar_document_links ADD COLUMN IF NOT EXISTS access_code VARCHAR(64);
+
+-- 9. Increase per-file document size limit from 300 KB to 1 MB (1048576 bytes)
+ALTER TABLE solar_site_documents DROP CONSTRAINT IF EXISTS chk_solar_site_docs_size;
+ALTER TABLE solar_site_documents ADD CONSTRAINT chk_solar_site_docs_size CHECK (size_bytes IS NULL OR (size_bytes >= 0 AND size_bytes <= 1048576));
+ALTER TABLE solar_document_templates DROP CONSTRAINT IF EXISTS chk_solar_doc_templates_size;
+ALTER TABLE solar_document_templates ADD CONSTRAINT chk_solar_doc_templates_size CHECK (size_bytes >= 0 AND size_bytes <= 1048576);
+UPDATE storage.buckets SET file_size_limit = 1048576 WHERE id = 'solar-site-documents';

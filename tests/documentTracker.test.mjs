@@ -298,15 +298,15 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     );
   });
 
-  await t.test("2. Strict 300 KB cap, MIME/magic-bytes check, auto-rename & ZIP builder", () => {
-    assert.equal(MAX_DOCUMENT_BYTES, 300 * 1024);
+  await t.test("2. Strict 1 MB cap, MIME/magic-bytes check, auto-rename & ZIP builder", () => {
+    assert.equal(MAX_DOCUMENT_BYTES, 1024 * 1024);
 
-    // Reject 300 KB + 1 byte
+    // Reject 1 MB + 1 byte
     const tooBig = validateUploadFile({ filename: "bill.pdf", mimeType: "application/pdf", sizeBytes: MAX_DOCUMENT_BYTES + 1 });
     assert.equal(tooBig.valid, false);
-    assert.match(tooBig.error, /300 KB/);
+    assert.match(tooBig.error, /1 MB/);
 
-    // Accept exact 300 KB
+    // Accept exact 1 MB
     const exactLimit = validateUploadFile({ filename: "bill.pdf", mimeType: "application/pdf", sizeBytes: MAX_DOCUMENT_BYTES });
     assert.equal(exactLimit.valid, true);
 
@@ -359,7 +359,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.ok(zip.length > SAMPLE_PDF_BUF.length * 2 + 50);
   });
 
-  await t.test("3. Vendor & Consumer API end-to-end (auth, last-4 gate, 300 KB cap, overwrite, approve/reject, ZIP, templates)", async () => {
+  await t.test("3. Vendor & Consumer API end-to-end (auth, last-4 gate, 1 MB cap, overwrite, approve/reject, ZIP, templates)", async () => {
     const mockDb = createMockSupabase();
     const vendorHandler = createDocumentsHandler({ getSupabase: () => mockDb });
     const publicHandler = createPublicDocsHandler({ getSupabase: () => mockDb });
@@ -439,7 +439,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     }, blockedSysGen);
     assert.equal(blockedSysGen.statusCode, 403);
 
-    // Consumer CANNOT upload file > 300 KB
+    // Consumer CANNOT upload file > 1 MB
     const bigBuf = Buffer.alloc(MAX_DOCUMENT_BYTES + 100, 0x41);
     bigBuf.set(Buffer.from("%PDF-1.4"), 0);
     const bigUp = createMockRes();
@@ -449,9 +449,9 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       body: { action: "upload", token: linkToken, docCode: "electricity_bill", filename: "huge.pdf", mimeType: "application/pdf", fileBase64: bigBuf.toString("base64") },
     }, bigUp);
     assert.equal(bigUp.statusCode, 400);
-    assert.match(bigUp.body.error, /300 KB/);
+    assert.match(bigUp.body.error, /1 MB/);
 
-    // Consumer uploads Electricity Bill (<= 300 KB), Aadhaar & 3 Year IT Return
+    // Consumer uploads Electricity Bill (<= 1 MB), Aadhaar & 3 Year IT Return
     for (const code of ["electricity_bill", "aadhaar_card", "it_return_3yr"]) {
       const upRes = createMockRes();
       await publicHandler({

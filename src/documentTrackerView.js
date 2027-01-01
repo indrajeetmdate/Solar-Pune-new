@@ -453,7 +453,7 @@ function render() {
     banners += '<div class="banner banner-warn"><strong>Vendor Session Required:</strong> Please sign out and sign in once so your session receives a secure document token.</div>';
   }
   if (DATA.migrationRequired) {
-    banners += '<div class="banner banner-warn"><strong>Supabase Setup Needed:</strong> Run <code>database_schema_documents.sql</code> in the Supabase SQL Editor to create the document tables &amp; private <code>solar-site-documents</code> bucket (300 KB limit).</div>';
+    banners += '<div class="banner banner-warn"><strong>Supabase Setup Needed:</strong> Run <code>database_schema_documents.sql</code> in the Supabase SQL Editor to create the document tables &amp; private <code>solar-site-documents</code> bucket (1 MB limit).</div>';
   }
   if (DATA.errorMessage) {
     banners += '<div class="banner banner-err">' + esc(DATA.errorMessage) + "</div>";
@@ -515,7 +515,7 @@ function render() {
 
   const tplHtml = tplDrawerOpen
     ? '<div class="tpl-drawer">' +
-        '<div class="section-title"><span>Reusable Blank Templates ("Format available") — Max 300 KB each</span><button type="button" class="btn" id="closeTplDrawerBtn">Close</button></div>' +
+        '<div class="section-title"><span>Reusable Blank Templates ("Format available") — Max 1 MB each</span><button type="button" class="btn" id="closeTplDrawerBtn">Close</button></div>' +
         DATA.templateDefs.map((t) =>
           '<div class="tpl-row">' +
             "<div><strong>" + esc(t.label) + '</strong><div class="meta">' + (t.uploaded ? esc(t.filename) + " (" + esc(t.sizeLabel || "") + ")" : "Not uploaded yet") + "</div></div>" +
@@ -579,13 +579,13 @@ function render() {
     addPresetHtml +
     (isCommercial
       ? '<div class="card">' +
-          '<div class="section-title"><span>1. Commercial / Industrial Solar Processing Documents (' + esc(commercialDocs.length) + ' Documents)</span><span class="meta">Max 300 KB · PDF / JPG / PNG / WEBP · Overwrite latest</span></div>' +
+          '<div class="section-title"><span>1. Commercial / Industrial Solar Processing Documents (' + esc(commercialDocs.length) + ' Documents)</span><span class="meta">Max 1 MB · PDF / JPG / PNG / WEBP · Overwrite latest</span></div>' +
           "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Reference / Format</th><th>Actions</th></tr></thead><tbody>" +
             renderRows(commercialDocs, false) +
           "</tbody></table>" +
         "</div>"
       : '<div class="card">' +
-          '<div class="section-title"><span>1. Residential Solar Site Processing Documents (' + esc(coreDocs.length) + ' Documents)</span><span class="meta">Max 300 KB · PDF / JPG / PNG / WEBP · Overwrite latest</span></div>' +
+          '<div class="section-title"><span>1. Residential Solar Site Processing Documents (' + esc(coreDocs.length) + ' Documents)</span><span class="meta">Max 1 MB · PDF / JPG / PNG / WEBP · Overwrite latest</span></div>' +
           "<table><thead><tr><th>#</th><th>Document</th><th>Type</th><th>Status</th><th>Reference / Format</th><th>Actions</th></tr></thead><tbody>" +
             renderRows(coreDocs, false) +
           "</tbody></table>" +
@@ -783,7 +783,7 @@ document.getElementById("docFileInput").addEventListener("change", async (e) => 
   const file = e.target.files && e.target.files[0];
   if (!file || !pendingDocCode) return;
   if (file.size > DATA.maxBytes) {
-    toast("File too large (" + fmtBytes(file.size) + "). Max allowed is 300 KB.");
+    toast("File too large (" + fmtBytes(file.size) + "). Max allowed is 1 MB.");
     return;
   }
   try {
@@ -799,7 +799,7 @@ document.getElementById("tplFileInput").addEventListener("change", async (e) => 
   const file = e.target.files && e.target.files[0];
   if (!file || !pendingTplCode) return;
   if (file.size > DATA.maxBytes) {
-    toast("Template too large (" + fmtBytes(file.size) + "). Max allowed is 300 KB.");
+    toast("Template too large (" + fmtBytes(file.size) + "). Max allowed is 1 MB.");
     return;
   }
   try {

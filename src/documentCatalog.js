@@ -4,8 +4,8 @@
 // ==============================================================================
 
 export const STORAGE_BUCKET = 'solar-site-documents';
-export const MAX_DOCUMENT_BYTES = 300 * 1024; // 300 KB strict limit per file
-export const MAX_DOCUMENT_LABEL = '300 KB';
+export const MAX_DOCUMENT_BYTES = 1024 * 1024; // 1 MB strict limit per file
+export const MAX_DOCUMENT_LABEL = '1 MB';
 
 export const ALLOWED_MIME_TYPES = [
   'application/pdf',
@@ -999,7 +999,7 @@ export function buildWhatsAppShareUrl({ phone = '', customerName = 'Customer', f
     '• Electricity Bill',
     '• Subsidy Disbursal: Aadhaar Card, PAN Card, Bank Account Details' + loanLine,
     '',
-    'Max file size: 300 KB per file (PDF / JPG / PNG / WEBP). Reference samples are linked next to each document.',
+    'Max file size: 1 MB per file (PDF / JPG / PNG / WEBP). Reference samples are linked next to each document.',
     'Thank you!',
   ].join('\n');
   const base = waPhone.length >= 10 ? `https://wa.me/${waPhone}` : 'https://wa.me/';

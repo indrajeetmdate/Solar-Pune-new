@@ -377,7 +377,7 @@
         </form>
         <p class="muted" style="margin-top: 14px; font-size: 12px;">
           Spaces, hyphens, and upper/lower case are ignored.<br />
-          Max upload size: <strong>300 KB per file</strong> (PDF, JPG, JPEG, PNG, or WEBP).
+          Max upload size: <strong>1 MB per file</strong> (PDF, JPG, JPEG, PNG, or WEBP).
         </p>
       </section>
 
@@ -394,7 +394,7 @@
             <strong>Site Documents Complete &amp; Locked.</strong> Uploads are closed because this site has been finalized. You can still view reference links and download your approved documents below.
           </div>
           <div class="alert alert-info" style="margin-bottom:0;">
-            <strong>Upload Guidelines:</strong> Accepted formats: <strong>PDF, JPG, JPEG, PNG, WEBP</strong> · Max file size: <strong>300 KB per file</strong>. Re-uploading a document replaces the previous file. Use the blue <strong>Reference Sample</strong> button on each item to see what the document looks like.
+            <strong>Upload Guidelines:</strong> Accepted formats: <strong>PDF, JPG, JPEG, PNG, WEBP</strong> · Max file size: <strong>1 MB per file</strong>. Re-uploading a document replaces the previous file. Use the blue <strong>Reference Sample</strong> button on each item to see what the document looks like.
           </div>
           <div class="progress-wrap">
             <div class="progress-meta">
@@ -460,7 +460,7 @@
     <div id="toast" class="toast hidden"></div>
 
     <script>
-      const MAX_BYTES = 300 * 1024;
+      const MAX_BYTES = 1024 * 1024;
       const ALLOWED_EXTS = ["pdf", "jpg", "jpeg", "png", "webp"];
       const params = new URLSearchParams(window.location.search);
       const token = (params.get("token") || "").trim();
@@ -598,7 +598,7 @@
         }
         if (el("coreDocsSubtitle")) {
           el("coreDocsSubtitle").textContent = isCommercial
-            ? "Upload your company/site documents below (PDF, JPG, PNG, WEBP — max 300 KB each)"
+            ? "Upload your company/site documents below (PDF, JPG, PNG, WEBP — max 1 MB each)"
             : "Upload your latest electricity bill with the reference sample linked below";
         }
 
@@ -703,7 +703,7 @@
           return;
         }
         if (file.size > MAX_BYTES) {
-          showToast("File is " + formatBytes(file.size) + ". Max allowed size is 300 KB. Please compress and retry.", true);
+          showToast("File is " + formatBytes(file.size) + ". Max allowed size is 1 MB. Please compress and retry.", true);
           return;
         }
         showToast("Uploading " + file.name + "…", false);
