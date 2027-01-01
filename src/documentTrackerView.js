@@ -379,7 +379,9 @@ function renderRows(docs, dimInactive) {
                   ? '<button type="button" class="btn btn-ref" data-gen-wcr="1" title="Generate Work Completion Report PDF (No letterhead)">📝 Create</button>'
                   : (d.code === "installation_report_re"
                       ? '<button type="button" class="btn btn-ref" data-gen-ire="1" title="Generate Annexure-I Installation Report &amp; Proforma-A PDF (No letterhead)">📝 Create</button>'
-                      : ""))));
+                      : (d.code === "ci_annexure2_net_metering_app"
+                          ? '<button type="button" class="btn btn-ref" data-gen-annx2="1" title="Generate Annexure-2 Net Metering Application Form PDF (No letterhead)">📝 Create</button>'
+                          : "")))));
     const customBadge = d.isCustom
       ? ' <span class="pill" style="background:#fef9c3; color:#854d0e; font-size:9.5px;">Custom</span>'
       : "";
@@ -696,6 +698,9 @@ function bindEvents() {
   });
   document.querySelectorAll("[data-gen-ire]").forEach((btn) => {
     btn.addEventListener("click", () => post({ op: "generate_ire" }));
+  });
+  document.querySelectorAll("[data-gen-annx2]").forEach((btn) => {
+    btn.addEventListener("click", () => post({ op: "generate_annx2" }));
   });
   document.querySelectorAll("[data-up-code]").forEach((btn) => {
     btn.addEventListener("click", () => {

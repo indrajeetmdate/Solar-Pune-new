@@ -50,6 +50,11 @@ import {
   buildInstallationReportHtml,
   buildInstallationReportPdf,
 } from "../src/installationReportGenerator.js";
+import {
+  defaultRegistrationFeeText,
+  buildAnnexure2Html,
+  buildAnnexure2Pdf,
+} from "../src/annexure2AppGenerator.js";
 import { jsPDF } from "jspdf";
 import {
   parseBulkSerials,
@@ -254,6 +259,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
       "quotation_document",
       "work_completion_report",
       "installation_report_re",
+      "ci_annexure2_net_metering_app",
     ]);
 
     const expectedRefs = [
@@ -1156,19 +1162,20 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     assert.ok(appSrc.includes("extractProposalSpecsForDocument"));
   });
 
-  await t.test("10. Commercial/Industrial catalog, Residential rename & custom presets sync to consumer link", async () => {
-    // 10a. Commercial/Industrial catalog has 20 docs; only 6 consumer-upload docs visible to consumers
-    assert.equal(COMMERCIAL_SITE_DOCUMENTS.length, 20);
+  await t.test("10. Non-Residential 12-doc catalog, Residential rename & custom presets sync to consumer link", async () => {
+    // 10a. Non-Residential catalog has exact 12 docs; only 2 consumer-upload docs visible (Aadhaar & Electricity bill)
+    assert.equal(COMMERCIAL_SITE_DOCUMENTS.length, 12);
     const ciConsumerDocs = getConsumerVisibleDocuments(false, "commercial");
-    assert.equal(ciConsumerDocs.length, 6);
-    assert.ok(ciConsumerDocs.every((d) => d.type === "Consumer" && !/system generated/i.test(d.description)));
-    assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_cei_approval")); // Discom hidden
-    assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_sld_layout")); // Vendor hidden
-    assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_net_metering_agreement")); // System Generated hidden
+    assert.equal(ciConsumerDocs.length, 2);
+    assert.deepEqual(ciConsumerDocs.map((d) => d.code).sort(), ["aadhaar_card", "electricity_bill"]);
+    assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_sanction_letter")); // Discom hidden
+    assert.ok(!ciConsumerDocs.some((d) => d.code === "ci_annexure2_net_metering_app")); // Vendor hidden
+    assert.ok(!ciConsumerDocs.some((d) => d.code === "net_metering_agreement")); // System Generated hidden
 
-    // 10b. Drive filename matching in Commercial/Industrial mode
-    assert.equal(matchDriveFileToDocCode("GST_REG_06.pdf", "commercial"), "ci_gst_certificate");
-    assert.equal(matchDriveFileToDocCode("CEI_Approval_Letter.pdf", "commercial"), "ci_cei_approval");
+    // 10b. Drive filename matching in Non-Residential mode
+    assert.equal(matchDriveFileToDocCode("Annexure_2_Form.pdf", "commercial"), "ci_annexure2_net_metering_app");
+    assert.equal(matchDriveFileToDocCode("Sanction_Letter.pdf", "commercial"), "ci_sanction_letter");
+    assert.equal(matchDriveFileToDocCode("Generation_Meter_Testing_App.pdf", "commercial"), "ci_gen_meter_testing_app");
 
     // 10c. End-to-end custom preset creation: Consumer tag reflects in consumer upload link, Vendor/Discom hidden & blocked
     const db = createMockSupabase();
@@ -1188,7 +1195,7 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     }, openRes);
     assert.equal(openRes.statusCode, 200);
     assert.equal(openRes.body.docMode, "commercial");
-    assert.equal(openRes.body.checklist.length, 20);
+    assert.equal(openRes.body.checklist.length, 12);
     const linkToken = openRes.body.link.token;
 
     // Add custom preset tagged Consumer for Commercial/Industrial
@@ -1228,19 +1235,19 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     }, addVendorPreset);
     assert.equal(addVendorPreset.statusCode, 200);
     const vendorPresetCode = addVendorPreset.body.preset.code;
-    assert.equal(addVendorPreset.body.checklist.length, 22);
+    assert.equal(addVendorPreset.body.checklist.length, 14);
 
     // Templates endpoint must NOT leak __custom_preset__: rows
     const tplRes = createMockRes();
     await vendorHandler({ method: "GET", query: { action: "list_templates" }, headers: { "x-vendor-token": vendorToken } }, tplRes);
     assert.equal(tplRes.body.templates.length, 0);
 
-    // Consumer upload link sees Consumer custom preset (6 + 1 = 7), NOT Vendor custom preset!
+    // Consumer upload link sees Consumer custom preset (2 + 1 = 3), NOT Vendor custom preset!
     const pubCheck = createMockRes();
     await publicHandler({ method: "GET", query: { action: "checklist", token: linkToken } }, pubCheck);
     assert.equal(pubCheck.statusCode, 200);
     assert.equal(pubCheck.body.site.docMode, "commercial");
-    assert.equal(pubCheck.body.checklist.length, 7);
+    assert.equal(pubCheck.body.checklist.length, 3);
     assert.ok(pubCheck.body.checklist.some((d) => d.code === consumerPresetCode));
     assert.ok(!pubCheck.body.checklist.some((d) => d.code === vendorPresetCode));
 
@@ -1385,5 +1392,51 @@ test("Solar Site Document Tracking System Suite", async (t) => {
     const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
     assert.ok(indexHtml.includes('id="wcrGeneratorDialog"'));
     assert.ok(indexHtml.includes('id="ireGeneratorDialog"'));
+  });
+
+  await t.test("12. ANNEXURE-2 Net Metering Application Form (Non-Residential Slot #9, plain format, < 300 KB)", () => {
+    assert.equal(defaultRegistrationFeeText(5), "590.00 Rs Paid");
+    assert.equal(defaultRegistrationFeeText(10), "1180.00 Rs Paid");
+
+    const sample = {
+      applicationNo: "88248372",
+      receiptDate: "27-Nov-2026",
+      signDate: "1-12-2026",
+      applicantName: "SHRI PRAKASH GANESH GAVANDE",
+      installAddress: "SECT NO 28 PL NO 355, NIGDI PCNTDA, PUNE, MAHARASHTRA 411044",
+      mobileNumber: "+91 9850048479",
+      emailAddress: "prasaadg@gmail.com",
+      consumerNumber: "170144039958",
+      sanctionedLoadKw: 5,
+      proposedAcKw: 5,
+    };
+    const html = buildAnnexure2Html(sample);
+    [
+      "ANNEXURE-2",
+      "Application Form for installation of Roof-top Solar PV System under Net Metering",
+      "Maharashtra State Electricity Distribution Co. Ltd (MSEDCL)",
+      "88248372",
+      "SHRI PRAKASH GANESH GAVANDE",
+      "170144039958",
+      "590.00 Rs Paid",
+      "Whether consumer availing solar RPO",
+      "If not authorized MSEDCL to avail Solar RPO",
+      "List of documents attached with Application Form:",
+      "ACKNOWLEDGEMENT",
+      "(Signature and Designation of Authorized Officer)",
+    ].forEach((phrase) => assert.ok(html.includes(phrase), `ANNEXURE-2 HTML missing: ${phrase}`));
+    assert.ok(!html.includes("Clean Energy Solutions"), "ANNEXURE-2 must NOT include letterhead");
+    assert.ok(!html.includes("AC_sign.png"), "ANNEXURE-2 must NOT include AC_sign.png");
+
+    const pdf = buildAnnexure2Pdf(sample, jsPDF);
+    const buf = Buffer.from(pdf.output("arraybuffer"));
+    assert.equal(buf.subarray(0, 4).toString("utf8"), "%PDF");
+    assert.equal(pdf.getNumberOfPages(), 2);
+    assert.ok(buf.length > 1000 && buf.length <= MAX_DOCUMENT_BYTES, `ANNEXURE-2 PDF must be <= 300 KB (got ${buf.length})`);
+
+    const trackerSrc = fs.readFileSync(path.join(projectRoot, "src/documentTrackerView.js"), "utf-8");
+    assert.ok(trackerSrc.includes("data-gen-annx2"));
+    const indexHtml = fs.readFileSync(path.join(projectRoot, "index.html"), "utf-8");
+    assert.ok(indexHtml.includes('id="annx2GeneratorDialog"'));
   });
 });

@@ -3164,6 +3164,100 @@
       <div id="crmQuickDocsList" style="padding: 10px 14px; max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; background: #fff;"></div>
     </dialog>
 
+    <!-- ANNEXURE-2 Net Metering Application Form Generator Modal (Non-Residential Slot #9, Plain Format / No Letterhead) -->
+    <dialog id="annx2GeneratorDialog" style="padding: 0; border: none; border-radius: 12px; width: min(1220px, 98vw); max-height: 94vh; box-shadow: 0 25px 50px rgba(15,23,42,0.4); overflow: hidden;">
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: linear-gradient(135deg, #334155 0%, #0f766e 100%); color: #fff;">
+        <div>
+          <h3 style="margin: 0; font-size: 15px; font-weight: 800;">📝 ANNEXURE-2 Net Metering Application Form</h3>
+          <div style="font-size: 11px; color: #ccfbf1; margin-top: 2px;">Plain official 2-page MSEDCL format (no letterhead) · Manual signature · Under 300 KB</div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button type="button" id="annx2PrintBtn" style="background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3); color: #fff; border-radius: 6px; padding: 6px 11px; font-size: 12px; cursor: pointer; font-weight: 700;">🖨️ Print</button>
+          <button type="button" id="annx2DownloadPdfBtn" style="background: #fff; border: 1px solid #fff; color: #0f766e; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-weight: 800;">↓ Download PDF</button>
+          <button type="button" id="annx2SaveToDriveBtn" style="background: #0f172a; border: 1px solid #334155; color: #fff; border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-weight: 800;">☁️ Save to Slot #9 (Drive)</button>
+          <button type="button" id="annx2CloseBtn" style="background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28); color: #fff; border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; font-weight: 700;">✕</button>
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: minmax(340px, 430px) 1fr; height: 82vh; background: #e2e8f0;">
+        <div style="background: #fff; border-right: 1px solid #cbd5e1; padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px;">
+          <div id="annx2SourceBadge" style="display:none; background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; border-radius:6px; padding:6px 9px; font-size:11px; font-weight:600;"></div>
+          <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Administrative Office
+            <input type="text" id="annx2AdminOfficeInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+          </label>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Application No.
+              <input type="text" id="annx2AppNoInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Receipt Date
+              <input type="text" id="annx2ReceiptDateInput" placeholder="27-Nov-2026" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Sign Date
+              <input type="text" id="annx2SignDateInput" placeholder="1-12-2026" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1.3fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Applicant Name
+              <input type="text" id="annx2ApplicantInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Consumer No.
+              <input type="text" id="annx2ConsumerNoInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1.2fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Mobile No.
+              <input type="text" id="annx2MobileInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">E-mail ID
+              <input type="text" id="annx2EmailInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Installation Address
+            <textarea id="annx2InstallAddrInput" rows="2" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:11.5px; resize:vertical;"></textarea>
+          </label>
+          <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Alternate Communication Address
+            <textarea id="annx2AltAddrInput" rows="2" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:11.5px; resize:vertical;"></textarea>
+          </label>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Category (LT/HT)
+              <input type="text" id="annx2CategoryInput" value="LT" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Sanctioned kW
+              <input type="number" step="0.01" id="annx2SanctionedKwInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Proposed AC kW
+              <input type="number" step="0.01" id="annx2ProposedKwInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Existing Supply Voltage
+              <input type="text" id="annx2SupplyVoltInput" value="240 volts" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Inverter Output Voltage
+              <input type="text" id="annx2InvVoltInput" value="240 volts" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+          <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Registration Fee Paid
+            <input type="text" id="annx2RegFeeInput" placeholder="590.00 Rs Paid" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+          </label>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Availing Solar RPO?
+              <select id="annx2RpoInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;">
+                <option value="">(Blank)</option>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+              </select>
+            </label>
+            <label style="display:flex; flex-direction:column; gap:2px; font-weight:600; color:#334155;">Ack Receipt Date
+              <input type="text" id="annx2AckDateInput" style="padding:5px 8px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px;" />
+            </label>
+          </div>
+        </div>
+        <div style="overflow-y: auto; padding: 16px;">
+          <div id="annx2PreviewHost" style="border-radius: 4px; overflow: hidden;"></div>
+        </div>
+      </div>
+    </dialog>
+
     <!-- Work Completion Report Generator Modal (Slot #15, Plain Format / No Letterhead) -->
     <dialog id="wcrGeneratorDialog" style="padding: 0; border: none; border-radius: 12px; width: min(1220px, 98vw); max-height: 94vh; box-shadow: 0 25px 50px rgba(15,23,42,0.4); overflow: hidden;">
       <div style="display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: linear-gradient(135deg, #1e293b 0%, #334155 100%); color: #fff;">

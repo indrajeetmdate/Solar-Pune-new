@@ -385,15 +385,16 @@ export const DOCUMENT_CATALOG = [
   ...LOAN_APPLICATION_DOCUMENTS,
 ];
 
-// Commercial / Industrial (Non-Subsidy) Solar Site Documents
+// Non-Residential / Commercial & Industrial Solar Site Documents (exact 12 docs)
+// Reuses Residential doc_codes where "Same as Residential" so toggling modes preserves uploads.
 export const COMMERCIAL_SITE_DOCUMENTS = [
   {
     srNo: 1,
-    code: 'ci_electricity_bill',
-    label: 'Latest Electricity Bill (3–6 Months)',
+    code: 'aadhaar_card',
+    label: 'Aadhaar Card',
     type: 'Consumer',
     group: 'commercial_site',
-    description: 'To be uploaded by consumer (HT/LT commercial or industrial bill)',
+    description: 'To be uploaded by consumer',
     referenceUrl: null,
     consumerCanUpload: true,
     consumerCanDownload: true,
@@ -402,25 +403,25 @@ export const COMMERCIAL_SITE_DOCUMENTS = [
   },
   {
     srNo: 2,
-    code: 'ci_gst_certificate',
-    label: 'GST Registration Certificate',
-    type: 'Consumer',
+    code: 'ci_gen_meter_testing_app',
+    label: 'Generation Meter Testing Application',
+    type: 'Vendor',
     group: 'commercial_site',
-    description: 'To be uploaded by consumer (Form GST REG-06)',
+    description: 'Same as Residential — Application for generation meter testing',
     referenceUrl: null,
-    consumerCanUpload: true,
-    consumerCanDownload: true,
+    consumerCanUpload: false,
+    consumerCanDownload: false,
     hasTemplate: false,
     requiredFor: ['commercial'],
   },
   {
     srNo: 3,
-    code: 'ci_pan_company',
-    label: 'Company / Firm PAN Card',
+    code: 'net_metering_agreement',
+    label: 'Net Metering Agreement',
     type: 'Consumer',
     group: 'commercial_site',
-    description: 'To be uploaded by consumer (entity / proprietor PAN)',
-    referenceUrl: null,
+    description: 'System Generated',
+    referenceUrl: 'https://drive.google.com/open?id=1NpcnEQO_UfYCkPrh28CmSGm82NkQiRAL&usp=drive_copy',
     consumerCanUpload: true,
     consumerCanDownload: true,
     hasTemplate: false,
@@ -428,12 +429,12 @@ export const COMMERCIAL_SITE_DOCUMENTS = [
   },
   {
     srNo: 4,
-    code: 'ci_incorporation_cert',
-    label: 'Certificate of Incorporation / Shop Act / Udyam',
+    code: 'electricity_bill',
+    label: 'Electricity bill',
     type: 'Consumer',
     group: 'commercial_site',
-    description: 'To be uploaded by consumer (business registration proof)',
-    referenceUrl: null,
+    description: 'To be uploaded by consumer',
+    referenceUrl: 'https://drive.google.com/open?id=1lZkv_EDxg91H1zQVYgASoHZB1LZr0et1&usp=drive_copy',
     consumerCanUpload: true,
     consumerCanDownload: true,
     hasTemplate: false,
@@ -441,76 +442,76 @@ export const COMMERCIAL_SITE_DOCUMENTS = [
   },
   {
     srNo: 5,
-    code: 'ci_auth_letter',
-    label: 'Board Resolution / Authorization Letter & Signatory ID',
-    type: 'Consumer',
+    code: 'photo_solar_pv_plant',
+    label: 'Photo of Solar PV Plant',
+    type: 'Vendor',
     group: 'commercial_site',
-    description: 'To be uploaded by consumer (authorized signatory letter + Aadhaar/PAN)',
-    referenceUrl: null,
-    consumerCanUpload: true,
-    consumerCanDownload: true,
+    description: 'Geo tagged photo',
+    referenceUrl: 'https://drive.google.com/open?id=1zjHcK2DYeVWZX3CV3WZNagfVuszdkKFj&usp=drive_copy',
+    consumerCanUpload: false,
+    consumerCanDownload: false,
     hasTemplate: false,
     requiredFor: ['commercial'],
   },
   {
     srNo: 6,
-    code: 'ci_ownership_proof',
-    label: 'Property Ownership Proof / Index II / Lease Agreement',
-    type: 'Consumer',
+    code: 'meter_installation_certificate',
+    label: 'Meter Installation Certificate',
+    type: 'Vendor',
     group: 'commercial_site',
-    description: 'To be uploaded by consumer (roof usage right / tax receipt)',
-    referenceUrl: null,
-    consumerCanUpload: true,
-    consumerCanDownload: true,
+    description: 'Generation Meter Test Report provided with the meter',
+    referenceUrl: 'https://drive.google.com/open?id=1VCnfS-NWsC4_5gBRU45G16rrEj7GHTGQ&usp=drive_copy',
+    consumerCanUpload: false,
+    consumerCanDownload: false,
     hasTemplate: false,
     requiredFor: ['commercial'],
   },
   {
     srNo: 7,
-    code: 'ci_application_acknowledgement',
-    label: 'MSEDCL Application Acknowledgement',
-    type: 'Consumer',
-    group: 'commercial_site',
-    description: 'System Generated',
-    referenceUrl: null,
-    consumerCanUpload: false,
-    consumerCanDownload: false,
-    hasTemplate: false,
-    requiredFor: ['commercial'],
-  },
-  {
-    srNo: 8,
-    code: 'ci_net_metering_agreement',
-    label: 'Net Metering Agreement',
-    type: 'Consumer',
-    group: 'commercial_site',
-    description: 'System Generated',
-    referenceUrl: null,
-    consumerCanUpload: false,
-    consumerCanDownload: false,
-    hasTemplate: false,
-    requiredFor: ['commercial'],
-  },
-  {
-    srNo: 9,
-    code: 'ci_quotation_po',
-    label: 'Quotation / Purchase Order (PO)',
+    code: 'solar_invertor_warranty',
+    label: 'Solar Invertor Warranty + Test Report',
     type: 'Vendor',
     group: 'commercial_site',
-    description: 'Format available / Signed PO',
-    referenceUrl: null,
+    description: 'Datasheet with Warranty & Test Report',
+    referenceUrl: 'https://drive.google.com/open?id=1tvMjhANdiS3wm79vxQyiknFpBzw62Pwl&usp=drive_copy',
     consumerCanUpload: false,
     consumerCanDownload: true,
     hasTemplate: false,
     requiredFor: ['commercial'],
   },
   {
-    srNo: 10,
-    code: 'ci_vendor_customer_agreement',
-    label: 'EPC Contract / Vendor-Customer Agreement',
+    srNo: 8,
+    code: 'solar_module_warranty',
+    label: 'Solar Module Warranty',
     type: 'Vendor',
     group: 'commercial_site',
-    description: 'Format available',
+    description: 'Datasheet with Warranty',
+    referenceUrl: 'https://drive.google.com/open?id=1Ea4NxcZq_YGKDy2qliHmzFijDNb_1jFc&usp=drive_copy',
+    consumerCanUpload: false,
+    consumerCanDownload: true,
+    hasTemplate: false,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 9,
+    code: 'ci_annexure2_net_metering_app',
+    label: 'Annexure 2',
+    type: 'Vendor',
+    group: 'commercial_site',
+    description: 'Format available (Net Metering Application Form)',
+    referenceUrl: null,
+    consumerCanUpload: false,
+    consumerCanDownload: false,
+    hasTemplate: true,
+    requiredFor: ['commercial'],
+  },
+  {
+    srNo: 10,
+    code: 'ci_sanction_letter',
+    label: 'Sanction Letter',
+    type: 'Discom',
+    group: 'commercial_site',
+    description: 'System Generated',
     referenceUrl: null,
     consumerCanUpload: false,
     consumerCanDownload: true,
@@ -519,132 +520,28 @@ export const COMMERCIAL_SITE_DOCUMENTS = [
   },
   {
     srNo: 11,
-    code: 'ci_sld_layout',
-    label: 'Electrical SLD & Roof Layout Drawing',
+    code: 'work_completion_report',
+    label: 'Work Completion Report with Aadhaar undertaking',
     type: 'Vendor',
     group: 'commercial_site',
-    description: 'Single Line Diagram & module array layout',
+    description: 'Format available',
     referenceUrl: null,
     consumerCanUpload: false,
-    consumerCanDownload: true,
-    hasTemplate: false,
+    consumerCanDownload: false,
+    hasTemplate: true,
     requiredFor: ['commercial'],
   },
   {
     srNo: 12,
-    code: 'ci_site_feasibility_report',
-    label: 'Site Feasibility Report',
+    code: 'installation_report_re',
+    label: 'Annexure 1 + Proforma A',
     type: 'Vendor',
     group: 'commercial_site',
-    description: 'System Generated / Engineering Survey Report',
+    description: 'Format available',
     referenceUrl: null,
     consumerCanUpload: false,
     consumerCanDownload: false,
-    hasTemplate: false,
-    requiredFor: ['commercial'],
-  },
-  {
-    srNo: 13,
-    code: 'ci_feasibility_site_photo',
-    label: 'Pre-Installation Site Photo',
-    type: 'Vendor',
-    group: 'commercial_site',
-    description: 'Geo-tagged pre-installation site photo',
-    referenceUrl: null,
-    consumerCanUpload: false,
-    consumerCanDownload: false,
-    hasTemplate: false,
-    requiredFor: ['commercial'],
-  },
-  {
-    srNo: 14,
-    code: 'ci_photo_solar_pv_plant',
-    label: 'Photo of Installed Solar PV Plant',
-    type: 'Vendor',
-    group: 'commercial_site',
-    description: 'Geo-tagged completion photo',
-    referenceUrl: null,
-    consumerCanUpload: false,
-    consumerCanDownload: false,
-    hasTemplate: false,
-    requiredFor: ['commercial'],
-  },
-  {
-    srNo: 15,
-    code: 'ci_meter_installation_certificate',
-    label: 'Meter Testing & Installation Certificate',
-    type: 'Vendor',
-    group: 'commercial_site',
-    description: 'Net / Generation Meter Test Report',
-    referenceUrl: null,
-    consumerCanUpload: false,
-    consumerCanDownload: false,
-    hasTemplate: false,
-    requiredFor: ['commercial'],
-  },
-  {
-    srNo: 16,
-    code: 'ci_solar_invertor_warranty',
-    label: 'Solar Inverter Datasheet & Warranty',
-    type: 'Vendor',
-    group: 'commercial_site',
-    description: 'Datasheet with Warranty',
-    referenceUrl: null,
-    consumerCanUpload: false,
-    consumerCanDownload: true,
-    hasTemplate: false,
-    requiredFor: ['commercial'],
-  },
-  {
-    srNo: 17,
-    code: 'ci_solar_module_warranty',
-    label: 'Solar Module Datasheet & Warranty',
-    type: 'Vendor',
-    group: 'commercial_site',
-    description: 'Datasheet with Warranty',
-    referenceUrl: null,
-    consumerCanUpload: false,
-    consumerCanDownload: true,
-    hasTemplate: false,
-    requiredFor: ['commercial'],
-  },
-  {
-    srNo: 18,
-    code: 'ci_cei_approval',
-    label: 'Electrical Inspector (CEI / PWD) Approval',
-    type: 'Discom',
-    group: 'commercial_site',
-    description: 'Statutory safety approval (HT / applicable capacity)',
-    referenceUrl: null,
-    consumerCanUpload: false,
-    consumerCanDownload: true,
-    hasTemplate: false,
-    requiredFor: ['commercial'],
-  },
-  {
-    srNo: 19,
-    code: 'ci_feasibility_document',
-    label: 'MSEDCL Technical Feasibility Approval',
-    type: 'Discom',
-    group: 'commercial_site',
-    description: 'System Generated',
-    referenceUrl: null,
-    consumerCanUpload: false,
-    consumerCanDownload: true,
-    hasTemplate: false,
-    requiredFor: ['commercial'],
-  },
-  {
-    srNo: 20,
-    code: 'ci_commissioning_report',
-    label: 'Synchronization / Commissioning Certificate (WCR)',
-    type: 'Discom',
-    group: 'commercial_site',
-    description: 'Work Completion & Grid Sync Certificate',
-    referenceUrl: null,
-    consumerCanUpload: false,
-    consumerCanDownload: true,
-    hasTemplate: false,
+    hasTemplate: true,
     requiredFor: ['commercial'],
   },
 ];
@@ -654,11 +551,14 @@ export const ALL_STATIC_DOCUMENTS = [
   ...COMMERCIAL_SITE_DOCUMENTS,
 ];
 
-export const TEMPLATE_DOC_CODES = DOCUMENT_CATALOG
-  .filter((d) => d.hasTemplate)
-  .map((d) => d.code);
+export const TEMPLATE_DOC_CODES = Array.from(
+  new Set(ALL_STATIC_DOCUMENTS.filter((d) => d.hasTemplate).map((d) => d.code))
+);
 
-const DOC_MAP = new Map(ALL_STATIC_DOCUMENTS.map((d) => [d.code, d]));
+const DOC_MAP = new Map();
+for (const d of ALL_STATIC_DOCUMENTS) {
+  if (!DOC_MAP.has(d.code)) DOC_MAP.set(d.code, d);
+}
 
 export function buildCustomPresetDef(preset = {}, srNo = 1) {
   const code = String(preset.code || preset.doc_code || '').trim();
@@ -725,26 +625,18 @@ export function matchDriveFileToDocCode(filename = '', docMode = 'residential', 
   }
 
   if (mode === 'commercial') {
-    if (/electricity|mseb|msedcl|light\s*bill|\bbill\b/.test(lower)) return 'ci_electricity_bill';
-    if (/\bgst\b|gst\s*reg/.test(lower)) return 'ci_gst_certificate';
-    if (/\bpan\b|pancard/.test(lower)) return 'ci_pan_company';
-    if (/incorporation|shop\s*act|udyam|msme/.test(lower)) return 'ci_incorporation_cert';
-    if (/board\s*res|authoriz|signatory/.test(lower)) return 'ci_auth_letter';
-    if (/ownership|index\s*ii|lease\s*agree|property\s*tax/.test(lower)) return 'ci_ownership_proof';
-    if (/acknowledg/.test(lower)) return 'ci_application_acknowledgement';
-    if (/net\s*meter/.test(lower)) return 'ci_net_metering_agreement';
-    if (/quotation|\bquote\b|\bpo\b|purchase\s*order/.test(lower)) return 'ci_quotation_po';
-    if (/epc|vendor.*agreement|customer.*agreement/.test(lower)) return 'ci_vendor_customer_agreement';
-    if (/\bsld\b|single\s*line|roof\s*layout/.test(lower)) return 'ci_sld_layout';
-    if (/sit(e)?\s*feasibility\s*report/.test(lower)) return 'ci_site_feasibility_report';
-    if (/pre[\s-]*install|feasibility.*photo/.test(lower)) return 'ci_feasibility_site_photo';
-    if (/geo|pv\s*system|pv\s*plant|installed\s*pv/.test(lower)) return 'ci_photo_solar_pv_plant';
-    if (/meter\s*(test|install)|testing\s*cert/.test(lower)) return 'ci_meter_installation_certificate';
-    if (/invert(o|e)r/.test(lower)) return 'ci_solar_invertor_warranty';
-    if (/module\s*warranty|panel\s*warranty/.test(lower)) return 'ci_solar_module_warranty';
-    if (/\bcei\b|electrical\s*inspector|\bpwd\b/.test(lower)) return 'ci_cei_approval';
-    if (/feasibility\s*(letter|doc|approval)/.test(lower)) return 'ci_feasibility_document';
-    if (/commission|\bwcr\b|sync.*cert/.test(lower)) return 'ci_commissioning_report';
+    if (/aadha?ar|adhar/.test(lower)) return 'aadhaar_card';
+    if (/generation\s*meter\s*test/.test(lower)) return 'ci_gen_meter_testing_app';
+    if (/net\s*meter/.test(lower)) return 'net_metering_agreement';
+    if (/electricity|mseb|msedcl|light\s*bill|\bbill\b/.test(lower)) return 'electricity_bill';
+    if (/geo|pv\s*system|pv\s*plant|installed\s*pv/.test(lower)) return 'photo_solar_pv_plant';
+    if (/meter\s*(test|install)|testing\s*cert/.test(lower)) return 'meter_installation_certificate';
+    if (/invert(o|e)r/.test(lower)) return 'solar_invertor_warranty';
+    if (/module\s*warranty|panel\s*warranty/.test(lower)) return 'solar_module_warranty';
+    if (/annexure[\s_-]*2|net\s*metering\s*app/.test(lower)) return 'ci_annexure2_net_metering_app';
+    if (/sanction\s*letter/.test(lower)) return 'ci_sanction_letter';
+    if (/work\s*completion|\bwcr\b/.test(lower)) return 'work_completion_report';
+    if (/annexure[\s_-]*1|proforma[\s_-]*a|installation\s*report|commissioning/.test(lower)) return 'installation_report_re';
     return null;
   }
 

@@ -69,6 +69,12 @@ import {
   buildInstallationReportHtml,
   buildInstallationReportPdf,
 } from "./installationReportGenerator.js";
+import {
+  ANNX2_DEFAULTS,
+  defaultRegistrationFeeText,
+  buildAnnexure2Html,
+  buildAnnexure2Pdf,
+} from "./annexure2AppGenerator.js";
 
 const INTERNAL_PASSPHRASE_KEY = "puneSolarInternalPassphrase";
 
@@ -12914,6 +12920,10 @@ async function handleCrmDocsIframeAction(data = {}) {
     await openIreGeneratorModal(docTrackerState.lead, flatKey);
     return;
   }
+  if (op === "generate_annx2") {
+    await openAnnx2GeneratorModal(docTrackerState.lead, flatKey);
+    return;
+  }
   if (op === "toggle_subsidy_mode") {
     const nextVal = Boolean(data.isSubsidy);
     const activeFlat = docTrackerState.flats.find((f) => f.flatKey === flatKey) || docTrackerState.flats[0] || {};
@@ -14278,6 +14288,183 @@ function initIreGeneratorUI() {
 
 initIreGeneratorUI();
 window.openIreGeneratorModal = openIreGeneratorModal;
+
+// ==============================================================================
+// ANNEXURE-2 Net Metering Application Form Modal Controller (Slot #9)
+// Plain official MSEDCL format — NO letterhead
+// ==============================================================================
+const annx2GenState = { lead: null, flatKey: "MAIN" };
+
+function readAnnx2FormData() {
+  return {
+    adminOffice: $("annx2AdminOfficeInput")?.value?.trim() || "",
+    applicationNo: $("annx2AppNoInput")?.value?.trim() || "",
+    receiptDate: $("annx2ReceiptDateInput")?.value?.trim() || formatDashedDate(),
+    signDate: $("annx2SignDateInput")?.value?.trim() || formatDashedDate(),
+    applicantName: $("annx2ApplicantInput")?.value?.trim() || "",
+    consumerNumber: $("annx2ConsumerNoInput")?.value?.trim() || "",
+    mobileNumber: $("annx2MobileInput")?.value?.trim() || "",
+    emailAddress: $("annx2EmailInput")?.value?.trim() || "",
+    installAddress: $("annx2InstallAddrInput")?.value?.trim() || "",
+    alternateAddress: $("annx2AltAddrInput")?.value?.trim() || "",
+    connectionCategory: $("annx2CategoryInput")?.value?.trim() || ANNX2_DEFAULTS.connectionCategory,
+    sanctionedLoadKw: $("annx2SanctionedKwInput")?.value || "",
+    proposedAcKw: $("annx2ProposedKwInput")?.value || "",
+    supplyVoltage: $("annx2SupplyVoltInput")?.value?.trim() || ANNX2_DEFAULTS.supplyVoltage,
+    inverterVoltage: $("annx2InvVoltInput")?.value?.trim() || ANNX2_DEFAULTS.inverterVoltage,
+    registrationFee: $("annx2RegFeeInput")?.value?.trim() || "",
+    availingRpo: $("annx2RpoInput")?.value || "",
+    ackReceiptDate: $("annx2AckDateInput")?.value?.trim() || "",
+  };
+}
+
+function renderAnnx2Preview() {
+  const host = $("annx2PreviewHost");
+  if (host) host.innerHTML = buildAnnexure2Html(readAnnx2FormData());
+}
+
+async function openAnnx2GeneratorModal(lead = null, flatKey = "MAIN") {
+  annx2GenState.lead = lead || docTrackerState.lead || null;
+  annx2GenState.flatKey = flatKey || docTrackerState.activeFlatKey || "MAIN";
+  const activeFlat = docTrackerState.flats.find((f) => f.flatKey === annx2GenState.flatKey) || docTrackerState.flats[0] || {};
+  const prop = annx2GenState.lead ? await resolveProposalForLead(annx2GenState.lead) : null;
+  const specs = extractProposalSpecsForDocument({
+    lead: annx2GenState.lead || {},
+    proposalObj: prop,
+    flatKey: annx2GenState.flatKey,
+    activeFlat,
+  });
+  setDocSourceBadge("annx2SourceBadge", specs);
+
+  const today = formatDashedDate();
+  const sancKw = Number(annx2GenState.lead?.sanctioned_load) > 0
+    ? Number(annx2GenState.lead.sanctioned_load)
+    : (Number(specs.capacityKw) || 5);
+  const propKw = Number(specs.capacityKw) || sancKw;
+  const isThree = String(specs.inverterPhaseLabel || "").toLowerCase().includes("three") || propKw > 5;
+  const volt = isThree ? "415 volts" : "240 volts";
+  const addr = specs.customerAddress || annx2GenState.lead?.customer_address || "Pune, Maharashtra";
+
+  if ($("annx2ReceiptDateInput")) $("annx2ReceiptDateInput").value = today;
+  if ($("annx2SignDateInput")) $("annx2SignDateInput").value = today;
+  if ($("annx2ApplicantInput")) $("annx2ApplicantInput").value = (specs.customerName || activeFlat.customerName || annx2GenState.lead?.customer_name || "").toUpperCase();
+  if ($("annx2ConsumerNoInput")) $("annx2ConsumerNoInput").value = specs.consumerNumber || activeFlat.consumerNumber || "";
+  if ($("annx2MobileInput")) $("annx2MobileInput").value = activeFlat.phone || annx2GenState.lead?.mobile_number || "";
+  if ($("annx2EmailInput")) $("annx2EmailInput").value = annx2GenState.lead?.email_address || "";
+  if ($("annx2InstallAddrInput")) $("annx2InstallAddrInput").value = addr;
+  if ($("annx2AltAddrInput")) $("annx2AltAddrInput").value = addr;
+  if ($("annx2SanctionedKwInput")) $("annx2SanctionedKwInput").value = String(sancKw);
+  if ($("annx2ProposedKwInput")) $("annx2ProposedKwInput").value = String(propKw);
+  if ($("annx2SupplyVoltInput")) $("annx2SupplyVoltInput").value = volt;
+  if ($("annx2InvVoltInput")) $("annx2InvVoltInput").value = volt;
+  if ($("annx2RegFeeInput")) $("annx2RegFeeInput").value = defaultRegistrationFeeText(sancKw);
+  if ($("annx2AckDateInput")) $("annx2AckDateInput").value = "";
+
+  renderAnnx2Preview();
+  const d = $("annx2GeneratorDialog");
+  if (d) {
+    if (typeof d.showModal === "function") {
+      if (!d.open) d.showModal();
+    } else {
+      d.setAttribute("open", "");
+      d.style.display = "block";
+    }
+  }
+}
+
+function closeAnnx2GeneratorModal() {
+  const d = $("annx2GeneratorDialog");
+  if (!d) return;
+  if (typeof d.close === "function" && d.open) d.close();
+  else {
+    d.removeAttribute("open");
+    d.style.display = "none";
+  }
+}
+
+function initAnnx2GeneratorUI() {
+  $("annx2CloseBtn")?.addEventListener("click", closeAnnx2GeneratorModal);
+  [
+    "annx2AdminOfficeInput", "annx2AppNoInput", "annx2ReceiptDateInput", "annx2SignDateInput",
+    "annx2ApplicantInput", "annx2ConsumerNoInput", "annx2MobileInput", "annx2EmailInput",
+    "annx2InstallAddrInput", "annx2AltAddrInput", "annx2CategoryInput",
+    "annx2SanctionedKwInput", "annx2ProposedKwInput", "annx2SupplyVoltInput",
+    "annx2InvVoltInput", "annx2RegFeeInput", "annx2RpoInput", "annx2AckDateInput",
+  ].forEach((id) => {
+    $(id)?.addEventListener("input", renderAnnx2Preview);
+    $(id)?.addEventListener("change", renderAnnx2Preview);
+  });
+
+  $("annx2PrintBtn")?.addEventListener("click", () => {
+    const html = buildAnnexure2Html(readAnnx2FormData());
+    const win = window.open("", "_blank", "width=860,height=1000");
+    if (!win) return;
+    win.document.write(`<!doctype html><html><head><title>ANNEXURE-2 Net Metering Application Form</title><style>@page{size:A4;margin:8mm;}body{margin:0;}.annx2-wrapper{background:#fff!important;gap:0!important;}.annx2-page{min-height:auto!important;}</style></head><body>${html}<script>window.onload=()=>window.print();</script></body></html>`);
+    win.document.close();
+  });
+
+  $("annx2DownloadPdfBtn")?.addEventListener("click", () => {
+    try {
+      const data = readAnnx2FormData();
+      const doc = buildAnnexure2Pdf(data, null);
+      const safeName = (data.applicantName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      doc.save(`Annexure_2_Application_${safeName}.pdf`);
+      showLoadToast("Downloaded ANNEXURE-2 Application Form PDF!");
+    } catch (err) {
+      safeAlert("Could not generate ANNEXURE-2 PDF: " + (err?.message || err));
+    }
+  });
+
+  $("annx2SaveToDriveBtn")?.addEventListener("click", async () => {
+    const lead = annx2GenState.lead || docTrackerState.lead;
+    if (!lead) {
+      safeAlert("Open this generator from a customer's Docs Tracker to save directly to Google Drive.");
+      return;
+    }
+    const btn = $("annx2SaveToDriveBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const data = readAnnx2FormData();
+      const doc = buildAnnexure2Pdf(data, null);
+      const dataUri = doc.output("datauristring");
+      const activeFlat = docTrackerState.flats.find((f) => f.flatKey === annx2GenState.flatKey) || docTrackerState.flats[0] || {};
+      const safeName = (data.applicantName || "Customer").replace(/[^a-zA-Z0-9]+/g, "_");
+      const res = await fetch("/api/documents", {
+        method: "POST",
+        headers: getVendorAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          action: "upload",
+          leadId: lead.id,
+          flatKey: annx2GenState.flatKey,
+          docCode: "ci_annexure2_net_metering_app",
+          filename: `Annexure_2_Application_${safeName}.pdf`,
+          mimeType: "application/pdf",
+          fileBase64: dataUri,
+          customerName: activeFlat.customerName || lead.customer_name || "",
+          consumerNumber: data.consumerNumber || activeFlat.consumerNumber || "",
+          isSubsidy: activeFlat.isSubsidy,
+          docMode: activeFlat.isSubsidy === false ? "commercial" : "residential",
+          proposalSerialNo: lead.proposal_serial_no || "",
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        safeAlert("Could not save ANNEXURE-2: " + (json.error || `HTTP ${res.status}`));
+        return;
+      }
+      closeAnnx2GeneratorModal();
+      await refreshDocumentTrackerSite(annx2GenState.flatKey, { skipBackgroundSync: true });
+      showLoadToast("✓ ANNEXURE-2 saved to Google Drive (Slot #9)!");
+    } catch (err) {
+      safeAlert("Error saving ANNEXURE-2: " + (err?.message || err));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+initAnnx2GeneratorUI();
+window.openAnnx2GeneratorModal = openAnnx2GeneratorModal;
 
 window.openCrmPaymentStatusModal = openCrmPaymentStatusModal;
 window.closeCrmPaymentStatusModal = closeCrmPaymentStatusModal;
