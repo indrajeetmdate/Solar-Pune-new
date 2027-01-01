@@ -1,7 +1,7 @@
 import { DEFAULT_CONFIG, TARIFF_PROFILES, PANEL_LABELS, STRUCTURE_LABELS, SYSTEM_LABELS, getPanelSpecificationText, INVERTER_PRICE_CATALOG, findPanelMakePreset, calculatePaymentSchedule, DEFAULT_PARTNER_COMPANY, resolvePartnerCompany } from "./config.js";
 import { calculateEstimate, calculateSolarFinancing, getPanelConfigurations, calculateSingleMeterSubsidy, distributeCapacityAcrossMeters, calculateLifetimeSavings, calculatePerformanceFactor, findInverterForCapacity, calculatePanelTierOptions, getPanelTierRate, getPanelTierWp, normalizePanelCategory } from "./calculator.js";
 import { buildLoanScheduleSummary } from "./loanEngine.js";
-import { parseMsebBillFile, parseMultipleMsebBillFiles } from "./billParser.js";
+import { parseMsebBillFile, parseMultipleMsebBillFiles, mapCategory } from "./billParser.js";
 import { isSupportedBillFile } from "./ocrExtractor.js";
 import { drawPanelArray, initRooftopCAD, getActiveRooftopCAD } from "./panelDiagram.js";
 import { openPdfSampleView, initPdfSampleView, runProposalQualityChecks, openPdfQualityCheckDialog } from "./pdfSampleView.js";
@@ -77,6 +77,7 @@ import {
 } from "./annexure2AppGenerator.js";
 
 const INTERNAL_PASSPHRASE_KEY = "puneSolarInternalPassphrase";
+let pendingNewProposalBill = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -1635,18 +1636,11 @@ function applyExtractedBill() {
   if (fields.billAmountRs && $("monthlyBill")) $("monthlyBill").value = Math.round(fields.billAmountRs);
   if (fields.sanctionedLoadKw && $("sanctionedLoad")) $("sanctionedLoad").value = fields.sanctionedLoadKw;
 
-  // Auto-set category from extracted tariff
+  // Auto-set category from extracted tariff (uses boundary-safe mapping so LT-II / LT-III aren't misread as LT-I)
   if (fields.tariffCategory) {
     const cat = $("consumerCategory");
     if (cat) {
-      const tc = fields.tariffCategory.toUpperCase();
-      if (tc.includes("LT-I") && tc.includes("GHS")) cat.value = "LT-I-GHS";
-      else if (tc.includes("LT-I") || tc.includes("RESIDENTIAL")) cat.value = "LT-I";
-      else if (tc.includes("LT-II") || tc.includes("COMMERCIAL")) cat.value = "LT-II";
-      else if (tc.includes("LT-III") || tc.includes("INDUSTRIAL")) cat.value = "LT-III";
-      else if (tc.includes("HT-I")) cat.value = "HT-I";
-      else if (tc.includes("HT-II")) cat.value = "HT-II";
-      else if (tc.includes("AG")) cat.value = "LT-AG";
+      cat.value = mapCategory(fields.tariffCategory);
       cat.dispatchEvent(new Event("change"));
     }
   }
@@ -7333,6 +7327,8 @@ function createNewProposal() {
   state.currentServerId = null;
   state.currentProposalSerialNo = nextSerial;
   state.extractedBill = null;
+  pendingNewProposalBill = null;
+  if ($("reqFormBillStatus")) $("reqFormBillStatus").textContent = "";
   state.billBreakdownManualOverride = false;
   state.selectedSystemIndex = null;
 
@@ -8333,21 +8329,43 @@ function attachEvents() {
       buildingAddressInput: $("buildingAddressInput")?.value || "Pune, Maharashtra",
       buildingRoofAreaInput: $("buildingRoofAreaInput")?.value || "2000",
     };
+    const saveBillChecked = $("reqFormSaveBillToDrive") ? Boolean($("reqFormSaveBillToDrive").checked) : true;
+    const queuedBillName = escapeHtml(pendingNewProposalBill?.filename || "");
     const safeJson = JSON.stringify(defaults).replace(/</g, "\\u003c");
     const safeMode = initialMode === "multi_building" ? "multi_building" : "single";
     return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><style>
-*{box-sizing:border-box}body{margin:0;padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f8fafc;color:#0f172a}
-.mode-row{display:flex;gap:8px;margin-bottom:12px}
+*{box-sizing:border-box}body{margin:0;padding:14px 16px 16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f8fafc;color:#0f172a}
+.mode-row{display:flex;gap:8px;margin-bottom:10px}
 .mode-btn{flex:1;padding:8px 10px;border-radius:8px;border:1.5px solid #cbd5e1;background:#fff;color:#334155;font-weight:700;font-size:12.5px;cursor:pointer}
 .mode-btn.active{border-color:#0284c7;background:#e0f2fe;color:#0369a1}
-.banner{padding:8px 11px;border-radius:7px;font-size:12px;font-weight:600;margin-bottom:12px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af}
+.banner{padding:8px 11px;border-radius:7px;font-size:12px;font-weight:600;margin-bottom:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af}
 .banner.error{background:#fef2f2;border-color:#fca5a5;color:#991b1b}
+.ocr-card{display:flex;flex-direction:column;gap:6px;padding:10px 12px;margin-bottom:12px;border:1.5px dashed #3b82f6;background:linear-gradient(135deg,#eff6ff 0%,#f0f9ff 100%);border-radius:9px}
+.ocr-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ocr-title{font-size:12.5px;font-weight:800;color:#1e3a8a}
+.ocr-sub{font-size:11px;color:#475569;line-height:1.35;margin-top:2px}
+.ocr-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:7px;background:#1d4ed8;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;border:none;box-shadow:0 2px 6px rgba(29,78,216,.24)}
+.ocr-btn:hover{background:#1e40af}
+.ocr-btn.busy{opacity:.7;pointer-events:none}
+.ocr-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px}
+.ocr-save{display:inline-flex;align-items:center;gap:5px;color:#334155;font-weight:600;cursor:pointer}
+.ocr-status{font-weight:700;color:#0369a1}
+.ocr-status.ok{color:#047857}
+.ocr-status.warn{color:#b45309}
+.ocr-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+.ocr-chip{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:#ffffff;border:1px solid #bfdbfe;color:#1e40af}
+.ocr-chip.res{background:#ecfdf5;border-color:#6ee7b7;color:#047857}
+.ocr-chip.ci{background:#fff7ed;border-color:#fdba74;color:#c2410c}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
-.field{display:flex;flex-direction:column;gap:3px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;background:#fff}
+.field{display:flex;flex-direction:column;gap:3px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;transition:border-color .15s,background .15s}
 .field.missing{border-color:#dc2626;background:#fef2f2;box-shadow:0 0 0 2px rgba(220,38,38,.12)}
-.field label{font-size:11px;font-weight:700;color:#334155;display:flex;justify-content:space-between}
+.field.ocr-filled{border-color:#10b981;background:#f0fdf4}
+.field label{font-size:11px;font-weight:700;color:#334155;display:flex;justify-content:space-between;align-items:center;gap:6px}
 .field.missing label{color:#b91c1c}
+.cat-badge{font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:999px}
+.cat-badge.res{background:#d1fae5;color:#065f46}
+.cat-badge.ci{background:#ffedd5;color:#9a3412}
 .field input,.field select{width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:5px;font-size:12.5px;color:#0f172a;background:#fff}
 .field.missing input,.field.missing select{border-color:#dc2626}
 .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0}
@@ -8360,12 +8378,31 @@ function attachEvents() {
   <button type="button" class="mode-btn ${safeMode === "single" ? "active" : ""}" id="mSingle">👤 Single Customer</button>
   <button type="button" class="mode-btn ${safeMode === "multi_building" ? "active" : ""}" id="mBldg">🏢 Multi-Customer Building</button>
 </div>
-<div id="banner" class="banner">Ref: <strong>${serialVal}</strong> — Fill all required essentials (*) below to unlock Project Inputs &amp; Solar Portal.</div>
+<div id="banner" class="banner">Ref: <strong>${serialVal}</strong> — Fill all required essentials (*) below or scan an electricity bill to auto-fill.</div>
+<div class="ocr-card">
+  <div class="ocr-top">
+    <div style="flex:1;min-width:220px;">
+      <div class="ocr-title">📎 Scan Bill &amp; OCR Auto-Fill</div>
+      <div class="ocr-sub">Upload MSEB electricity bill (PDF or image) to auto-fill name, load, units, bill, phase &amp; meter type (Residential vs Commercial/Industrial) and save it to Google Drive.</div>
+    </div>
+    <label class="ocr-btn" id="iframeBillBtn">
+      <span>📎 Scan Bill (OCR)</span>
+      <input type="file" id="iframeBillUpload" accept=".pdf,.jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,.txt,.csv" style="display:none;">
+    </label>
+  </div>
+  <div class="ocr-meta">
+    <label class="ocr-save">
+      <input type="checkbox" id="iframeSaveBillToDrive" ${saveBillChecked ? "checked" : ""}> Save electricity bill to Google Drive when proposal is saved
+    </label>
+    <span id="iframeBillOcrStatus" class="ocr-status">${queuedBillName ? `Queued: ${queuedBillName}` : ""}</span>
+  </div>
+  <div id="iframeBillExtractedChips" class="ocr-chips hidden"></div>
+</div>
 <form id="f" novalidate>
   <div id="singleFields" class="grid ${safeMode === "multi_building" ? "hidden" : ""}">
     <div class="field" data-f="customerName"><label>Customer Name *</label><input id="customerName" type="text" placeholder="e.g. Rahul Sharma"></div>
     <div class="field" data-f="sanctionedLoad"><label>Sanction Load (kW) *</label><input id="sanctionedLoad" type="number" min="0.1" step="0.5"></div>
-    <div class="field" data-f="consumerCategory"><label>Customer Category *</label><select id="consumerCategory"><option value="LT-I">LT-I Residential</option><option value="LT-I-GHS">LT-I Group Housing</option><option value="LT-II">LT-II Commercial</option><option value="LT-III">LT-III Industrial</option><option value="LT-AG">LT-AG Agricultural</option><option value="HT-I">HT-I Industrial</option><option value="HT-II">HT-II Commercial</option></select></div>
+    <div class="field" data-f="consumerCategory"><label><span>Customer Category *</span><span id="catModeBadge" class="cat-badge res">🏠 Residential</span></label><select id="consumerCategory"><option value="LT-I">LT-I Residential</option><option value="LT-I-GHS">LT-I Group Housing</option><option value="LT-II">LT-II Commercial</option><option value="LT-III">LT-III Industrial</option><option value="LT-AG">LT-AG Agricultural</option><option value="HT-I">HT-I Industrial</option><option value="HT-II">HT-II Commercial</option></select></div>
     <div class="field" data-f="connectionPhase"><label>Phase *</label><select id="connectionPhase"><option value="1-phase">Single Phase</option><option value="3-phase">Three Phase</option></select></div>
     <div class="field" data-f="monthlyUnits"><label>Avg Units / Mo *</label><input id="monthlyUnits" type="number" min="1" step="1" placeholder="e.g. 450"></div>
     <div class="field" data-f="monthlyBill"><label>Monthly Bill (₹) *</label><input id="monthlyBill" type="number" min="1" step="50" placeholder="e.g. 5200"></div>
@@ -8394,17 +8431,77 @@ function attachEvents() {
   </div>
 </form>
 <script>
-const D=${safeJson};let mode="${safeMode}";
+const D=${safeJson};let mode="${safeMode}";let scannedConsumerNo="";
 Object.keys(D).forEach(k=>{const el=document.getElementById(k);if(el)el.value=D[k];});
 document.getElementById("bPanelMake").value=D.panelMake||"";
 document.getElementById("bPanelWp").value=D.panelWp||"550";
 document.getElementById("bPanelRate").value=D.panelRate||"22";
+function isResCat(v){const u=String(v||"").toUpperCase().trim();return u==="LT-I"||u==="LT-I-GHS"||u.includes("RESIDENTIAL")||u.includes("DOMESTIC")||u.includes("GROUP HOUSING");}
+function syncCatBadge(){const el=document.getElementById("consumerCategory");const b=document.getElementById("catModeBadge");if(!el||!b)return;const r=isResCat(el.value);b.className="cat-badge "+(r?"res":"ci");b.textContent=r?"🏠 Residential":"🏭 Commercial/Ind.";}
+document.getElementById("consumerCategory").addEventListener("change",syncCatBadge);syncCatBadge();
 function syncLoan(){const l=document.getElementById("paymentMode").value==="loan";document.getElementById("loanIntWrap").classList.toggle("hidden",!l);document.getElementById("loanDpWrap").classList.toggle("hidden",!l);}
 document.getElementById("paymentMode").addEventListener("change",syncLoan);syncLoan();
 function setMode(m){mode=m;document.getElementById("mSingle").classList.toggle("active",m==="single");document.getElementById("mBldg").classList.toggle("active",m==="multi_building");document.getElementById("singleFields").classList.toggle("hidden",m!=="single");document.getElementById("bldgFields").classList.toggle("hidden",m!=="multi_building");}
 document.getElementById("mSingle").onclick=()=>setMode("single");
 document.getElementById("mBldg").onclick=()=>setMode("multi_building");
 document.getElementById("cancelBtn").onclick=()=>window.parent.postMessage({type:"dc_energy_essentials_cancel"},"*");
+const saveDriveCb=document.getElementById("iframeSaveBillToDrive");
+saveDriveCb.addEventListener("change",()=>window.parent.postMessage({type:"dc_energy_essentials_bill_save_toggle",saveToDrive:saveDriveCb.checked},"*"));
+function setFieldVal(id,val){if(val===undefined||val===null||val==="")return;const el=document.getElementById(id);if(!el)return;el.value=val;const wrap=el.closest(".field");if(wrap){wrap.classList.remove("missing");wrap.classList.add("ocr-filled");}}
+document.getElementById("iframeBillUpload").addEventListener("change",e=>{
+  const file=e.target&&e.target.files&&e.target.files[0];
+  if(!file)return;
+  const statusEl=document.getElementById("iframeBillOcrStatus");
+  const btnEl=document.getElementById("iframeBillBtn");
+  const chipsEl=document.getElementById("iframeBillExtractedChips");
+  statusEl.className="ocr-status";
+  statusEl.textContent="⏳ Scanning "+file.name+" (OCR)…";
+  btnEl.classList.add("busy");
+  if(chipsEl){chipsEl.classList.add("hidden");chipsEl.innerHTML="";}
+  window.parent.postMessage({type:"dc_energy_essentials_bill",file,filename:file.name,mimeType:file.type||"application/pdf",sizeBytes:file.size||0,saveToDrive:saveDriveCb.checked,mode},"*");
+});
+window.addEventListener("message",ev=>{
+  const d=ev&&ev.data;if(!d||typeof d!=="object"||d.type!=="dc_energy_essentials_bill_result")return;
+  const statusEl=document.getElementById("iframeBillOcrStatus");
+  const btnEl=document.getElementById("iframeBillBtn");
+  const chipsEl=document.getElementById("iframeBillExtractedChips");
+  btnEl.classList.remove("busy");
+  if(!d.ok){
+    statusEl.className="ocr-status warn";
+    statusEl.textContent="⚠ OCR failed ("+(d.error||"fill manually")+") — bill still queued for Drive";
+    return;
+  }
+  const f=d.fields||{};
+  if(f.consumerNo)scannedConsumerNo=f.consumerNo;
+  if(mode==="multi_building"){
+    setFieldVal("buildingNameInput",f.customerName);
+    setFieldVal("buildingAddressInput",f.address);
+  } else {
+    setFieldVal("customerName",f.customerName);
+    setFieldVal("sanctionedLoad",f.sanctionedLoad);
+    setFieldVal("consumerCategory",f.consumerCategory);
+    setFieldVal("connectionPhase",f.connectionPhase);
+    setFieldVal("monthlyUnits",f.monthlyUnits);
+    setFieldVal("monthlyBill",f.monthlyBill);
+    if(f.consumerCategory==="LT-I-GHS")setFieldVal("subsidyCategory","ghs");
+    syncCatBadge();
+  }
+  const banner=document.getElementById("banner");
+  if(banner){banner.className="banner";banner.textContent="Bill scanned! Review the green auto-filled fields, complete any remaining (*) items, then continue.";}
+  statusEl.className="ocr-status ok";
+  statusEl.textContent="✓ Scanned via "+(d.method||"OCR")+" · "+(f.consumerCategory||"LT-I")+" → "+(d.isResidential?"🏠 Residential":"🏭 Commercial/Industrial")+(saveDriveCb.checked?" · Queued for Drive":"");
+  if(chipsEl){
+    chipsEl.innerHTML="";
+    const addChip=(txt,cls)=>{const s=document.createElement("span");s.className="ocr-chip"+(cls?" "+cls:"");s.textContent=txt;chipsEl.appendChild(s);};
+    addChip(d.isResidential?"🏠 Residential":"🏭 Commercial/Ind.",d.isResidential?"res":"ci");
+    if(f.consumerNo)addChip("Consumer #: "+f.consumerNo);
+    if(f.sanctionedLoad)addChip("Load: "+f.sanctionedLoad+" kW");
+    if(f.monthlyUnits)addChip("Units: "+f.monthlyUnits+"/mo");
+    if(f.monthlyBill)addChip("Bill: ₹"+Number(f.monthlyBill).toLocaleString("en-IN"));
+    if(f.connectionPhase)addChip(f.connectionPhase==="3-phase"?"3-Phase":"1-Phase");
+    chipsEl.classList.remove("hidden");
+  }
+});
 document.getElementById("f").onsubmit=e=>{
   e.preventDefault();
   document.querySelectorAll(".field.missing").forEach(el=>el.classList.remove("missing"));
@@ -8417,7 +8514,7 @@ document.getElementById("f").onsubmit=e=>{
   const missing=[];
   checks.forEach(([id,fn])=>{const el=document.getElementById(id);if(!el||!fn(String(el.value||""))){missing.push(id);el?.closest(".field")?.classList.add("missing");}});
   if(missing.length){const b=document.getElementById("banner");b.className="banner error";b.textContent="Please fill "+missing.length+" highlighted required field(s) before continuing.";return;}
-  const values={mode};
+  const values={mode,saveBillToDrive:saveDriveCb.checked,consumerNo:scannedConsumerNo};
   if(mode==="multi_building"){
     values.buildingNameInput=document.getElementById("buildingNameInput").value.trim();
     values.buildingAddressInput=document.getElementById("buildingAddressInput").value.trim();
@@ -8453,7 +8550,98 @@ document.getElementById("f").onsubmit=e=>{
     }
   };
 
+  const processBillForNewProposalEssentials = async (payload = {}) => {
+    const file = payload.file;
+    const iframe = $("newProposalEssentialsIframe");
+    const postResult = (msg) => {
+      try {
+        if (iframe?.contentWindow?.postMessage) {
+          iframe.contentWindow.postMessage({ type: "dc_energy_essentials_bill_result", ...msg }, "*");
+        }
+      } catch (_) {}
+    };
+    if (!file) {
+      postResult({ ok: false, error: "No file received" });
+      return { ok: false, error: "No file received" };
+    }
+    const saveToDrive = payload.saveToDrive !== false;
+    if ($("reqFormSaveBillToDrive")) $("reqFormSaveBillToDrive").checked = saveToDrive;
+    const statusEl = $("reqFormBillStatus");
+    if (statusEl) {
+      statusEl.style.color = "#0369a1";
+      statusEl.textContent = "⏳ Scanning electricity bill (OCR)…";
+    }
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      pendingNewProposalBill = {
+        file,
+        dataUrl,
+        filename: payload.filename || file.name || "electricity_bill.pdf",
+        mimeType: payload.mimeType || file.type || "application/pdf",
+        sizeBytes: payload.sizeBytes || file.size || 0,
+        saveToDrive,
+      };
+      const result = await parseMsebBillFile(file);
+      state.extractedBill = result;
+      applyExtractedBill();
+      const rawFields = result?.fields || {};
+      const catVal = rawFields.tariffCategory ? mapCategory(rawFields.tariffCategory) : ($("consumerCategory")?.value || "LT-I");
+      const isRes = isResidentialMeterCategory(catVal);
+      const rawPhase = String(rawFields.connectionPhase || "").toLowerCase();
+      const phaseVal = rawPhase
+        ? ((rawPhase.includes("3") || rawPhase.includes("three")) ? "3-phase" : "1-phase")
+        : "";
+      const targetUnits = rawFields.yearlyAvgUnitsKwh || rawFields.unitsConsumedKwh;
+      const consumerNo = rawFields.consumerNo || rawFields.consumerNumber || "";
+      const mappedFields = {
+        customerName: rawFields.name || "",
+        address: rawFields.address || "",
+        consumerNo,
+        sanctionedLoad: rawFields.sanctionedLoadKw ? String(rawFields.sanctionedLoadKw) : "",
+        consumerCategory: catVal,
+        connectionPhase: phaseVal,
+        monthlyUnits: targetUnits ? String(Math.round(targetUnits)) : "",
+        monthlyBill: rawFields.billAmountRs ? String(Math.round(rawFields.billAmountRs)) : "",
+      };
+      if (pendingNewProposalBill) {
+        pendingNewProposalBill.consumerCategory = catVal;
+        pendingNewProposalBill.consumerNumber = consumerNo;
+        pendingNewProposalBill.saveToDrive = saveToDrive;
+      }
+      if (payload.mode === "multi_building") {
+        if (mappedFields.customerName && $("buildingNameInput")) $("buildingNameInput").value = mappedFields.customerName;
+        if (mappedFields.address && $("buildingAddressInput")) $("buildingAddressInput").value = mappedFields.address;
+      }
+      const method = result?.extractionMethod === "gemini-structured" ? "Gemini AI OCR" : "Text Parser";
+      if (statusEl) {
+        statusEl.style.color = "#047857";
+        statusEl.textContent = `✓ Scanned · ${catVal} → ${isRes ? "🏠 Residential" : "🏭 Commercial/Industrial"} · Ready for Drive`;
+      }
+      showLoadToast(`Bill OCR complete! Auto-selected ${isRes ? "Residential" : "Commercial/Industrial"} (${catVal}).`);
+      const out = { ok: true, fields: mappedFields, isResidential: isRes, method };
+      postResult(out);
+      return out;
+    } catch (err) {
+      const errMsg = err?.message || "fill manually";
+      if (statusEl) {
+        statusEl.style.color = "#b45309";
+        statusEl.textContent = `⚠ OCR failed (${errMsg}) — bill still queued for Drive`;
+      }
+      const out = { ok: false, error: errMsg };
+      postResult(out);
+      return out;
+    }
+  };
+
   const applyProposalEssentialsFromIframe = (values = {}) => {
+    if (values.saveBillToDrive !== undefined) {
+      const saveFlag = Boolean(values.saveBillToDrive);
+      if ($("reqFormSaveBillToDrive")) $("reqFormSaveBillToDrive").checked = saveFlag;
+      if (pendingNewProposalBill) pendingNewProposalBill.saveToDrive = saveFlag;
+    }
+    if (values.consumerNo && pendingNewProposalBill && !pendingNewProposalBill.consumerNumber) {
+      pendingNewProposalBill.consumerNumber = String(values.consumerNo).trim();
+    }
     const isBldg = values.mode === "multi_building";
     if (isBldg) {
       if (!String(values.buildingNameInput || "").trim() || !String(values.buildingAddressInput || "").trim() || !(Number(values.buildingRoofAreaInput) > 0)) {
@@ -8509,12 +8697,19 @@ document.getElementById("f").onsubmit=e=>{
       closeNewProposalEssentialsIframe();
     } else if (data.type === "dc_energy_essentials_submit" && data.values) {
       applyProposalEssentialsFromIframe(data.values);
+    } else if (data.type === "dc_energy_essentials_bill") {
+      processBillForNewProposalEssentials(data);
+    } else if (data.type === "dc_energy_essentials_bill_save_toggle") {
+      const saveFlag = Boolean(data.saveToDrive);
+      if ($("reqFormSaveBillToDrive")) $("reqFormSaveBillToDrive").checked = saveFlag;
+      if (pendingNewProposalBill) pendingNewProposalBill.saveToDrive = saveFlag;
     }
   });
 
   if (typeof window !== "undefined") {
     window.openNewProposalEssentialsIframe = openNewProposalEssentialsIframe;
     window.applyProposalEssentialsFromIframe = applyProposalEssentialsFromIframe;
+    window.processBillForNewProposalEssentials = processBillForNewProposalEssentials;
     window.startNewProposalFlow = startNewProposalFlow;
   }
 
@@ -8749,11 +8944,17 @@ function updateRequiredFieldsHighlights() {
 }
 
 let pendingRequiredFormCallback = null;
-let pendingNewProposalBill = null;
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
+    const ReaderCtor = (typeof window !== "undefined" && window.FileReader)
+      ? window.FileReader
+      : (typeof FileReader !== "undefined" ? FileReader : null);
+    if (!ReaderCtor) {
+      reject(new Error("FileReader is not available."));
+      return;
+    }
+    const reader = new ReaderCtor();
     reader.onload = () => resolve(String(reader.result || ""));
     reader.onerror = () => reject(new Error("Could not read file."));
     reader.readAsDataURL(file);
@@ -8864,6 +9065,7 @@ async function uploadPendingElectricityBillToDrive({
   consumerNumber,
 }) {
   if (!pendingNewProposalBill || !leadId) return false;
+  if (pendingNewProposalBill.saveToDrive === false) return false;
   const saveChecked = $("reqFormSaveBillToDrive") ? Boolean($("reqFormSaveBillToDrive").checked) : true;
   if (!saveChecked) return false;
   const isRes = isResidentialMeterCategory(consumerCategory);

@@ -296,16 +296,16 @@ export async function parseMultipleMsebBillFiles(files, onProgress = () => {}) {
   return results;
 }
 
-function mapCategory(tc) {
+export function mapCategory(tc) {
   if (!tc) return "LT-I";
-  const upper = tc.toUpperCase();
-  if (upper.includes("LT-I") && upper.includes("GHS")) return "LT-I-GHS";
-  if (upper.includes("LT-I") || upper.includes("RESIDENTIAL")) return "LT-I";
-  if (upper.includes("LT-II") || upper.includes("COMMERCIAL")) return "LT-II";
-  if (upper.includes("LT-III") || upper.includes("INDUSTRIAL")) return "LT-III";
-  if (upper.includes("HT-I")) return "HT-I";
-  if (upper.includes("HT-II")) return "HT-II";
-  if (upper.includes("AG")) return "LT-AG";
+  const upper = String(tc).toUpperCase().replace(/[\s_]+/g, "-");
+  if (/HT[-]?II/.test(upper)) return "HT-II";
+  if (/HT[-]?I(?!I)/.test(upper)) return "HT-I";
+  if (/LT[-]?III/.test(upper) || upper.includes("INDUSTRIAL")) return "LT-III";
+  if (/LT[-]?II(?!I)/.test(upper) || upper.includes("COMMERCIAL")) return "LT-II";
+  if ((/LT[-]?I(?!I)/.test(upper) && upper.includes("GHS")) || upper.includes("GROUP-HOUSING")) return "LT-I-GHS";
+  if (/LT[-]?I(?!I)/.test(upper) || upper.includes("RESIDENTIAL") || upper.includes("DOMESTIC")) return "LT-I";
+  if (/\bAG\b|LT[-]?AG|AGRICULT/.test(upper)) return "LT-AG";
   return "LT-I";
 }
 

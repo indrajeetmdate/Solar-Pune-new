@@ -297,7 +297,41 @@ test("Solar Calculator - Cloned User Authentication, Customer Mode & Solar CRM S
     assert.ok(iframeDialog.open || iframeDialog.hasAttribute("open") || iframeDialog.style.display === "block", "Clicking New Proposal must open essentials iframe dialog");
     const iframeSrcdoc = essentialsIframe.getAttribute("srcdoc") || "";
     assert.ok(iframeSrcdoc.includes("Customer Name *") && iframeSrcdoc.includes("Monthly Bill"), "Iframe must display Required Proposal Essentials form");
+    assert.ok(iframeSrcdoc.includes("Scan Bill &amp; OCR") && iframeSrcdoc.includes('id="iframeBillUpload"') && iframeSrcdoc.includes('id="iframeSaveBillToDrive"'), "Iframe must include Scan Bill & OCR uploader with Drive save toggle");
+    assert.ok(iframeSrcdoc.includes("dc_energy_essentials_bill") && iframeSrcdoc.includes("dc_energy_essentials_bill_result"), "Iframe must wire bill OCR postMessage protocol");
     assert.equal(sidebarPanel.style.display, "none", "Project Inputs must remain hidden while iframe form is unfilled");
+
+    // Verify embedded iframe script has valid JavaScript syntax
+    const scriptMatch = iframeSrcdoc.match(/<script>([\s\S]*?)<\/script>/i);
+    assert.ok(scriptMatch, "Iframe must include inline script");
+    assert.doesNotThrow(() => new Function(scriptMatch[1]), "Iframe inline JS must be syntactically valid");
+
+    // Verify Scan Bill & OCR processing in New Proposal Setup iframe (including LT-II Commercial auto-detection!)
+    assert.equal(typeof window.processBillForNewProposalEssentials, "function", "window.processBillForNewProposalEssentials must be exposed");
+    const FileCtor = typeof window.File === "function" ? window.File : File;
+    const sampleCommercialBill = new FileCtor(
+      [
+        "Consumer Name: M/S OM ENTERPRISES\n" +
+        "Consumer No: 160260099988\n" +
+        "Tariff Category: LT-II Commercial\n" +
+        "Sanctioned Load: 10 kW\n" +
+        "Billing Units: 1200 kWh\n" +
+        "Net Payable Amount: Rs 18500\n" +
+        "Phase: 3 Phase\n"
+      ],
+      "om_commercial_bill.txt",
+      { type: "text/plain" }
+    );
+    const ocrOut = await window.processBillForNewProposalEssentials({
+      file: sampleCommercialBill,
+      filename: sampleCommercialBill.name,
+      mimeType: "text/plain",
+      sizeBytes: sampleCommercialBill.size,
+      saveToDrive: true,
+      mode: "single",
+    });
+    assert.equal(ocrOut.ok, true, `Bill OCR processing must succeed on sample bill (got: ${ocrOut.error || "unknown"})`);
+    assert.equal(ocrOut.fields.consumerNo, "160260099988", "Extracted consumer number must be returned");
 
     // Incomplete submission must be rejected and keep Project Inputs locked
     assert.equal(window.applyProposalEssentialsFromIframe({ mode: "single", customerName: "", monthlyUnits: 0 }), false, "Incomplete essentials must not unlock Project Inputs");
